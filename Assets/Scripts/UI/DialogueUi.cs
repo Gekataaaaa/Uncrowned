@@ -81,6 +81,7 @@ namespace Uncrowned.UI
             name.font = UiKit.TitleFont;
             UiKit.Divider(panel, new Vector2(0, 1), new Vector2(560, -80), 560);
             body = UiKit.Text(panel, "", 21, new Vector2(0, 1), new Vector2(620, -200), new Vector2(700, 230), TextAnchor.UpperLeft);
+            UiKit.CloseButton(panel, new Vector2(1, 1), new Vector2(-4, -4), Close);
             answers = UiKit.Rect(panel, "Answers", new Vector2(1, 0.5f), new Vector2(-290, 0), new Vector2(520, 300));
             Show(node);
         }
@@ -113,7 +114,7 @@ namespace Uncrowned.UI
         {
             var kb = Keyboard.current;
             if (kb == null || Time.frameCount == openedFrame) return;
-            if (kb.escapeKey.wasPressedThisFrame) { GameMenus.ConsumedFrame = Time.frameCount; Close(); return; }
+            if (kb.escapeKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame) { GameMenus.ConsumedFrame = Time.frameCount; Close(); return; }
             if (kb.digit1Key.wasPressedThisFrame) Pick(0);
             else if (kb.digit2Key.wasPressedThisFrame) Pick(1);
             else if (kb.digit3Key.wasPressedThisFrame) Pick(2);

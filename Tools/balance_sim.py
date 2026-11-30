@@ -1,23 +1,25 @@
 """
 Full progression balance model, level 1 to the end of Hell, with the game's own formulas:
 
-  hero      HeroStats.Compute: base 150 hp + 12/level, attack 10 + 0.3/level; skill-tree passives (SkillTree)
-            bought with level - 1 points; skill levels from tomes (WarriorCombat: +8% per level).
-  gear      7 slots (ItemGen): main stat MainValue x (1 + 0.12 x quality), then (int)quality affixes at
+  hero      HeroStats.Compute: base 1500 hp + 60/level, attack 100 + 1.5/level (big numbers, x10 the old
+            scale); the passive constellation (SkillTree, 331 stars) bought with one point per level (149 at
+            the cap of 150), modelled as an invested build (PASSIVE_BUILD); skill levels from tomes (+8% per level).
+  gear      7 slots (ItemGen; curves run on p = item level / 2, flat damage / health x10):
+            main stat MainValue x (1 + 0.12 x quality), then (int)quality affixes at
             AffixValue x 0.925 (avg roll) x (1 + 0.08 x quality); the forge multiplies every stat of the item
             by 1 + 0.08 x upgrade (Item.UpgradeMult); gems in sockets (Gems: tier 1..5 x TierMult).
   enchant   the Enchanter re-rolls the random affixes: an "invested" hero keeps re-rolling until he has
             the stats he wants; a plain one wears whatever dropped (random stats out of ~30).
   monsters  Enemy.Create / ApplyTier / MakeElite with the curves below; tier = location tier (0..99)
-            + 50 per difficulty step (WorldMapData.PowerTier); monster / item level = 1 + tier / 2.
+            + 50 per difficulty step (WorldMapData.PowerTier); monster / item level = 1 + tier (1..150).
 
 Three players per checkpoint (the boss of every zone, on Normal, Nightmare and Hell):
   plain     wears drops one zone old, mostly lower quality, little forging, few gems, never enchants;
   invested  forges, enchants, fills sockets with gems of the zone's tier  <- the balance target;
   max       Legendary everything, +10, Perfect gems, ideal rolls.
-Targets for the invested hero: a grunt kills him in ~20-30 hits, an elite in ~12-18, a boss in ~7-10;
-he kills a boss in 30-45 s. The plain hero must still be able to win (boss under ~90 s, >= 5 hits),
-the maxed one must not one-shot everything (boss >= ~12 s).
+Targets for the invested hero (harder than before, Darkrise-like): a grunt kills him in ~18-24 hits, an
+elite in ~10-14, a boss in ~6-8; he kills a boss in 35-50 s. The plain hero must still be able to win
+(boss under ~120 s, >= 4 hits), the maxed one must not one-shot everything (boss >= ~12 s).
 
 Run:  python Tools/balance_sim.py            (table)
       python Tools/balance_sim.py fit        (also prints what the monster curve would need per checkpoint)
@@ -29,23 +31,23 @@ import sys
 # ---------------------------------------------------------------- monster curves (Enemy.ApplyTier)
 # health and damage of a monster of tier t (0..149), relative to tier 0, and the flat multiplier for difficulty d.
 # Keep in step with Enemy.ApplyTier.
-DIFF_HP = [1.0, 2.3, 3.7]
-DIFF_DMG = [1.0, 1.65, 2.25]
+DIFF_HP = [1.0, 3.93, 7.19]
+DIFF_DMG = [1.0, 2.48, 3.33]
 
 
 def monster_hp(t, d):
-    return (1 + 0.057 * t + 0.0045 * t * t) * DIFF_HP[d]
+    return (1 + 0.0366 * t + 0.003415 * t * t) * DIFF_HP[d]
 
 
 def monster_dmg(t, d):
-    return (1 + 0.074 * t + 0.0035 * t * t) * DIFF_DMG[d]
+    return (1 + 0.0753 * t + 0.001957 * t * t) * DIFF_DMG[d]
 
 
-GRUNT_HP, BRUTE_HP, BOSS_HP = 40, 160, 2400        # Enemy.Create
-GRUNT_DMG, BRUTE_DMG, BOSS_DMG = 13, 26, 42
+GRUNT_HP, BRUTE_HP, BOSS_HP = 400, 1600, 24000     # Enemy.Create (x10: big numbers)
+GRUNT_DMG, BRUTE_DMG, BOSS_DMG = 130, 260, 420
 ELITE_HP, ELITE_DMG = 4.0, 1.8                       # Enemy.MakeElite
-XP_PER_TIER = 0.12                                   # Enemy.OnDied
-CURVE_BASE, CURVE_POW, MAX_LEVEL = 30.0, 1.7, 50     # HeroProgress
+XP_PER_TIER, XP_DIFF = 0.02, 1.0                     # Enemy.OnDied: xp x (1 + tier x XP_PER_TIER) x (1 + XP_DIFF x difficulty)
+CURVE_BASE, CURVE_POW, CURVE_EXP, MAX_LEVEL = 80.0, 1.0, 1.0, 150    # HeroProgress.XpToNext (fitted with "xpfit")
 
 NAMES = ["Normal", "Nightmare", "Hell"]
 ZONES = ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "3-1", "3-2", "3-3"]
@@ -53,21 +55,26 @@ COMMON, MAGIC, RARE, EPIC, LEGENDARY = 0, 1, 2, 3, 4
 
 
 def monster_level(t):
-    return 1 + t // 2   # LootTable.MonsterLevel
+    return min(MAX_LEVEL, 1 + t)   # LootTable.MonsterLevel
 
 
 # ---------------------------------------------------------------- items (ItemGen, Gems)
-def main_value(slot, lvl):
-    return {"weapon": 6 + lvl * 1.6, "helmet": 10 + lvl * 4, "armor": 6 + lvl * 2.5, "gloves": 3 + lvl * 1.2,
-            "boots": 4 + lvl * 0.08, "ring": 2 + lvl * 0.05, "amulet": 8 + lvl * 3}[slot]
+BIG = 10   # LootTable.Big: flat damage and health
+
+
+def main_value(slot, level):
+    lvl = level / 2
+    return {"weapon": (6 + lvl * 1.6) * BIG, "helmet": (10 + lvl * 4) * BIG, "armor": 6 + lvl * 2.5, "gloves": 3 + lvl * 1.2,
+            "boots": 4 + lvl * 0.08, "ring": 2 + lvl * 0.05, "amulet": (8 + lvl * 3) * BIG}[slot]
 
 
 MAIN_STAT = {"weapon": "Damage", "helmet": "Health", "armor": "Armor", "gloves": "Armor",
              "boots": "MoveSpeed", "ring": "CritChance", "amulet": "Health"}
 
 
-def affix_value(stat, lvl):
-    return {"Damage": 2 + lvl * 0.6, "DamagePct": 3 + lvl * 0.15, "Health": 8 + lvl * 3, "HealthPct": 3 + lvl * 0.12,
+def affix_value(stat, level):
+    lvl = level / 2
+    return {"Damage": (2 + lvl * 0.6) * BIG, "DamagePct": 3 + lvl * 0.15, "Health": (8 + lvl * 3) * BIG, "HealthPct": 3 + lvl * 0.12,
             "Armor": 3 + lvl * 1.5, "CritChance": 1 + lvl * 0.06, "CritDamage": 6 + lvl * 0.4,
             "AttackSpeed": 3 + lvl * 0.1, "SkillDamage": 4 + lvl * 0.2, "BasicDamage": 4 + lvl * 0.2,
             "DamageReduction": 1 + lvl * 0.05, "DodgeChance": 1 + lvl * 0.06, "BlockChance": 1.5 + lvl * 0.08,
@@ -90,7 +97,7 @@ SOCKETS = {COMMON: 0.15, MAGIC: 0.5, RARE: 1.35, EPIC: 2, LEGENDARY: 2.4}
 
 
 def gem_tier(ml):
-    return max(1, min(5, 1 + ml // 13))   # Gems.Roll (most common tier)
+    return max(1, min(5, 1 + ml // 26))   # Gems.Roll (most common tier)
 
 
 def gear(lvl, quality, upgrade, enchant, gem_t, gem_fill):
@@ -126,41 +133,38 @@ def gear_q(lvl, quality, upgrade, enchant, gem_t, gem_fill):
 
 
 # ---------------------------------------------------------------- the hero (HeroStats.Compute, SkillTree)
-PASSIVE_ORDER = [  # what a player buys, in order, with the level each row opens (SkillTree.RowLevels)
-    # 66 points in the tree, 49 at level 50: Blade and Bulwark finished, Crown begun (keystones need 15 / 20
-    # points in their branch, SkillTree.KeystonePoints).
-    ("honed_edge", 5, 2), ("thick_hide", 5, 2), ("brutal", 5, 5), ("plated", 5, 5), ("savage", 5, 10),
-    ("second_wind", 5, 10), ("bloodlust", 5, 15), ("stand_firm", 5, 15), ("executioner", 1, 25), ("unbroken", 1, 25),
-    ("thousand_cuts", 1, 35), ("undying", 1, 35), ("focus", 5, 2)]
+# The passive constellation (SkillTree): one point per level. An invested build spends ~60% of its points in
+# offence (FURY / PRECISION: damage, attack speed, crits) and ~40% in defence (BULWARK / VIGOR: health, armor,
+# damage reduction); a notable comes about every sixth star and is worth ~3 small ones, so a point averages
+# NOTABLE_GAIN small stars. Keystones on the way: Executioner (+50% below 30% health, ~+8% over a fight).
+PASSIVE_BUILD = {"offence": 0.6, "defence": 0.4}
+NOTABLE_GAIN = 1.3
 
 
 def passives(level):
-    pts, ranks = level - 1, {}
-    for nid, mx, req in PASSIVE_ORDER:
-        if level < req:
-            continue
-        r = min(mx, pts)
-        ranks[nid] = r
-        pts -= r
-    return ranks
+    pts = level - 1
+    o, d = pts * PASSIVE_BUILD["offence"] * NOTABLE_GAIN, pts * PASSIVE_BUILD["defence"] * NOTABLE_GAIN
+    return dict(dmg=0.02 * 0.4 * o, crit=0.008 * 0.2 * o, crit_mult=0.05 * 0.2 * o, speed=0.02 * 0.2 * o,
+                execute=1.08 if pts * PASSIVE_BUILD["offence"] >= 11 else 1.0,
+                health=0.02 * 0.5 * d, dr=0.008 * 0.25 * d, armor=(3 + level // 10) * 0.25 * d)
 
 
 def hero(level, g, skill_lv):
     r = passives(level)
-    attack = 10 + 0.3 * (level - 1) + 0.5 * g.get("Damage", 0)
-    dmg = 1 + g.get("DamagePct", 0) / 100 + 0.04 * r.get("honed_edge", 0)
-    crit = min(0.75, 0.05 + g.get("CritChance", 0) / 100 + 0.03 * r.get("brutal", 0))
-    crit_mult = 1.5 + g.get("CritDamage", 0) / 100 + 0.10 * r.get("savage", 0)
-    speed = 1 + g.get("AttackSpeed", 0) / 100
+    attack = 100 + 1.5 * (level - 1) + 0.5 * g.get("Damage", 0)
+    dmg = 1 + g.get("DamagePct", 0) / 100 + r["dmg"]
+    crit = min(0.75, 0.05 + g.get("CritChance", 0) / 100 + r["crit"])
+    crit_mult = 1.5 + g.get("CritDamage", 0) / 100 + r["crit_mult"]
+    speed = 1 + g.get("AttackSpeed", 0) / 100 + r["speed"]
     basic = 1 + g.get("BasicDamage", 0) / 100
     combo = (10 + 10 + 16) / (3 * 0.28)            # WarriorCombat: three hits ~0.84 s at 100% speed
-    dps = combo * (1 + 0.08 * (skill_lv - 1)) * basic * attack / 10 * dmg * (1 + crit * (crit_mult - 1)) * speed
+    dps = combo * (1 + 0.08 * (skill_lv - 1)) * basic * attack / 10 * dmg * (1 + crit * (crit_mult - 1)) * speed * r["execute"]
     boss_dps = dps * (1 + g.get("BossDamage", 0) / 100)
 
-    hp = (150 + 12 * (level - 1) + g.get("Health", 0)) * (1 + g.get("HealthPct", 0) / 100 + 0.04 * r.get("thick_hide", 0))
-    armor = g.get("Armor", 0) + (5 + level // 2) * r.get("plated", 0)
-    red = armor / (armor + 100 + 10 * level)
-    taken = (1 - red) * (1 - 0.03 * r.get("stand_firm", 0)) * (1 - min(0.5, g.get("DamageReduction", 0) / 100))
+    hp = (1500 + 60 * (level - 1) + g.get("Health", 0)) * (1 + g.get("HealthPct", 0) / 100 + r["health"])
+    armor = g.get("Armor", 0) + r["armor"]
+    red = armor / (armor + 100 + 5 * level)
+    taken = (1 - red) * (1 - min(0.5, g.get("DamageReduction", 0) / 100 + r["dr"]))
     taken *= (1 - min(0.4, g.get("DodgeChance", 0) / 100)) * (1 - 0.5 * min(0.5, g.get("BlockChance", 0) / 100))
     return dps, boss_dps, hp, taken
 
@@ -180,9 +184,9 @@ BEST_IL = {}
 def profile(kind, stage, ml):
     """(item level, quality, upgrade, enchant strength, gem tier, gem fill) at checkpoint stage 0..29.
     Gear is kept between checkpoints: on a new difficulty the hero still wears his best old items until the
-    drops catch up (a level-50 hero wears anything: Item.RequiredLevel is capped at 50)."""
+    drops catch up; items need level - 4 (Item.RequiredLevel)."""
     if kind == "plain":
-        il = max(1, ml - 5)
+        il = max(1, ml - 10)
         q = ramp(stage, [(0, 1.2), (9, 2.3), (19, 2.8), (29, 3.2)])
         up = round(ramp(stage, [(0, 0), (9, 3), (19, 4), (29, 5)]))
         gems = (max(1, gem_tier(ml) - 1), 0.5)
@@ -196,8 +200,12 @@ def profile(kind, stage, ml):
     else:
         il, q, up, gems, ench = ml, LEGENDARY, 10, (5, 1.0), 1.1
     il = max(il, BEST_IL.get((kind, stage - 1), 0))
+    il = min(il, HERO_LEVEL.get(stage, MAX_LEVEL) + 4)   # can't wear what needs a higher level
     BEST_IL[(kind, stage)] = il
     return il, q, up, ench, gems[0], gems[1]
+
+
+HERO_LEVEL = {}
 
 
 def checkpoints():
@@ -208,29 +216,30 @@ def checkpoints():
         for z in range(10):
             for loc in range(1, 11):
                 t = z * 10 + loc - 1 + 50 * d
-                xp += xp_for(t, loc == 10) * (1 + 0.5 * d)
+                xp += xp_for(t, loc == 10) * (1 + XP_DIFF * d)
                 while level < MAX_LEVEL and xp >= xp_to_next(level):
                     xp -= xp_to_next(level)
                     level += 1
+            HERO_LEVEL[len(out)] = level
             out.append((d, z, z * 10 + 9 + 50 * d, level))
     return out
 
 
 def xp_to_next(l):
-    return round(CURVE_BASE * l ** CURVE_POW)
+    return round(CURVE_BASE * l ** CURVE_POW * CURVE_EXP ** l)
 
 
 def enemies_in(t, boss):
     t0 = t % 50 if t >= 100 else t   # layouts follow the location tier, not the difficulty
-    sections = 3 if boss else min(14, 6 + t0 // 12)
-    group = 3 + (3 + t0 // 25) / 2
+    sections = 4 if boss else min(20, 9 + t0 // 8)    # LocationBuilder.Plan
+    group = min(8, 3 + (3 + t0 // 25) / 2)
     grunts = sections * (group - 0.5) * 0.85
     brutes = sections * (0.15 + t0 * 0.006) * 0.8
     if not boss and t0 >= 1:
         waves = 3 if t0 > 50 else 2
-        grunts += min(2, 1 + t0 // 40) * 0.5 * waves * (3 + t0 // 30)
+        grunts += min(1 + t0 // 30, sections / 7) * waves * (3 + t0 // 30)
         grunts += sections * 0.3 * 0.3 * (2 + t0 // 30)
-    elites = sections * (0.06 + t0 * 0.003)
+    elites = sections * (0.08 + t0 * 0.0035)
     return grunts, brutes, elites
 
 
@@ -252,18 +261,39 @@ def row(kind, d, z, t, level, stage):
     hits = lambda dmg: hp / max(1e-6, dmg * md * taken)
     return dict(grunt_ttk=GRUNT_HP * mh / dps, elite_ttk=GRUNT_HP * ELITE_HP * mh / dps, boss_ttk=BOSS_HP * mh / boss_dps,
                 grunt_hits=hits(GRUNT_DMG), elite_hits=hits(GRUNT_DMG * ELITE_DMG), boss_hits=hits(BOSS_DMG),
-                dps=dps, hp=hp, il=il, q="CMREL"[round(q)], up=up)
+                dps=dps, hp=hp, il=il, q="CMREL"[round(q)], up=up, hit=dps * 0.28)
+
+
+TARGET_BOSS_S, TARGET_BOSS_HITS = 42.0, 7.0
+
+
+def xp_fit():
+    """Search CURVE_BASE / CURVE_POW so that a Normal clear ends near level 55, Nightmare near 105, Hell near 148."""
+    global CURVE_BASE, CURVE_POW, CURVE_EXP, XP_PER_TIER, XP_DIFF
+    best = None
+    for xt in (0.02, 0.04, 0.08, 0.12):
+        for xd in (0.0, 0.5, 1.0):
+            for ex in [1 + x / 1000 for x in range(0, 31, 3)]:
+                for pw in [x / 10 for x in range(8, 24, 2)]:
+                    for base in [5, 10, 20, 40, 80, 160, 320]:
+                        CURVE_BASE, CURVE_POW, CURVE_EXP, XP_PER_TIER, XP_DIFF = float(base), pw, ex, xt, xd
+                        lv = [l for (d, z, t, l) in checkpoints()]
+                        e = 0.3 * ((lv[9] - 60) ** 2 + (lv[19] - 105) ** 2 + (lv[4] - 30) ** 2) + (lv[29] - 148) ** 2 + 6 * (lv[0] - 8) ** 2
+                        if best is None or e < best[0]:
+                            best = (e, base, pw, ex, xt, xd, lv[0], lv[4], lv[9], lv[19], lv[29])
+    print("XP: %d x L^%.1f x %.3f^L, xp per tier %.2f, per difficulty %.2f -> level %d / %d / %d / %d / %d "
+          "after 1-1 / 1-5 / Normal / Nightmare / Hell" % best[1:])
 
 
 def fit_curves():
     """Least squares (in log space) of the monster curves to what the invested hero needs at every
-    checkpoint: boss dies in 37.5 s, boss kills him in 8.5 hits."""
+    checkpoint: boss dies in TARGET_BOSS_S, boss kills him in TARGET_BOSS_HITS hits."""
     cps = list(enumerate(checkpoints()))
     need_hp, need_dmg = [], []
     for stage, (d, z, t, level) in cps:
         a = row("invested", d, z, t, level, stage)
-        need_hp.append((t, d, monster_hp(t, d) * 37.5 / a["boss_ttk"]))
-        need_dmg.append((t, d, monster_dmg(t, d) * a["boss_hits"] / 8.5))
+        need_hp.append((t, d, monster_hp(t, d) * TARGET_BOSS_S / a["boss_ttk"]))
+        need_dmg.append((t, d, monster_dmg(t, d) * a["boss_hits"] / TARGET_BOSS_HITS))
     import math
 
     def fit(data, start):
@@ -344,6 +374,9 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "crystals":
         crystals()
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "xpfit":
+        xp_fit()
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "fitcurve":
         fit_curves()
         return
@@ -356,10 +389,11 @@ def main():
               f" {a['grunt_ttk']:5.2f}s {a['elite_ttk']:5.2f}s {a['boss_ttk']:5.1f}s |"
               f" {a['grunt_hits']:7.0f} {a['elite_hits']:5.0f} {a['boss_hits']:4.1f} |"
               f" {p['boss_ttk']:7.1f}s {p['boss_hits']:5.1f}  | {m['boss_ttk']:6.1f}s {m['boss_hits']:5.1f}"
-              + (f"   fit hp x{37.5 / a['boss_ttk']:.2f} dmg x{a['boss_hits'] / 8.5:.2f}" if fit else ""))
+              + f"  | hit {a['hit']:>7,.0f}  hp {a['hp']:>9,.0f}  boss {BOSS_HP * monster_hp(t, d):>12,.0f}"
+              + (f"   fit hp x{TARGET_BOSS_S / a['boss_ttk']:.2f} dmg x{a['boss_hits'] / TARGET_BOSS_HITS:.2f}" if fit else ""))
     need = sum(xp_to_next(l) for l in range(1, MAX_LEVEL))
     total = sum(xp_for(t, loc == 10) for t in range(100) for loc in [t % 10 + 1])
-    print(f"\nXP: one Normal clear {total:,.0f}; level 1->50 needs {need:,.0f}")
+    print(f"\nXP: one Normal clear {total:,.0f}; level 1->{MAX_LEVEL} needs {need:,.0f}")
 
 
 if __name__ == "__main__":

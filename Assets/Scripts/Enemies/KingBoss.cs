@@ -36,6 +36,8 @@ namespace Uncrowned.Enemies
         public float maxHealth = 1400f;
 
         Enemy enemy;
+        /// <summary>The king's own blows grow like any boss's hit (Enemy.ApplyTier on its 420 base damage).</summary>
+        float DamageScale => enemy != null ? enemy.damage / 420f : 1f;
         Health hp;
         Health target;
         Rigidbody2D rb;
@@ -61,10 +63,10 @@ namespace Uncrowned.Enemies
             rb = GetComponent<Rigidbody2D>();
             body = transform.Find("Body").GetComponent<SpriteRenderer>();
             target = enemy.Target;
-            hp.SetMax(maxHealth * 3f * (1f + enemy.Tier * 0.10f));   // the final boss: scaled like every boss
+            hp.SetMax(hp.max * 1.5f);   // the final boss: a boss of its tier (Enemy.ApplyTier), half again as tough
             idle = ArtKit.Sprite(Root + "idle_p1");
             body.sprite = idle;
-            hp.Died += () => { foreach (var g in guards) if (g != null) g.Health.TakeDamage(9999f); };
+            hp.Died += () => { foreach (var g in guards) if (g != null) g.Health.TakeDamage(g.Health.max * 100f); };
             nextAttack = Time.time + 1.2f;
             nextGuard = Time.time + 4f;
         }
@@ -110,7 +112,7 @@ namespace Uncrowned.Enemies
             if (dashing && !dashHit && TargetAlive && Mathf.Abs(ToTarget) < 1.6f && Mathf.Abs(target.transform.position.y - transform.position.y) < 2.5f)
             {
                 dashHit = true;
-                target.TakeDamage(24f, true);
+                target.TakeDamage(240f * DamageScale, true);
                 GameFeel.Shake(0.25f, 0.25f);
             }
         }
@@ -186,7 +188,7 @@ namespace Uncrowned.Enemies
                 if (i == 5)
                 {
                     GameFeel.Shake(0.2f, 0.25f);
-                    if (TargetAlive && Mathf.Abs(target.transform.position.x - x) < 0.9f) target.TakeDamage(30f, true);
+                    if (TargetAlive && Mathf.Abs(target.transform.position.x - x) < 0.9f) target.TakeDamage(300f * DamageScale, true);
                 }
             });
             if (eye != null) Destroy(eye.gameObject);

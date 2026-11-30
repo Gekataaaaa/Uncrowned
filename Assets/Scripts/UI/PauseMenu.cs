@@ -48,6 +48,7 @@ namespace Uncrowned.UI
             if (open != null) return;
             InventoryUi.Close();
             SkillTreeUi.Close();
+            SkillsUi.Close();
             open = new GameObject("Pause Menu").AddComponent<PauseMenu>();
         }
 
@@ -65,6 +66,7 @@ namespace Uncrowned.UI
             var root = UiKit.Canvas("Pause Canvas", 490);
             root.SetParent(transform, false);
             UiKit.Fill(root, "Dim", new Color(0.02f, 0.01f, 0.04f, 0.78f)).raycastTarget = true;
+            UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), Close);
             UiKit.Banner(root, "PAUSED", new Vector2(0.5f, 1), new Vector2(0, -70), 420);
 
             // Left: the menu.
@@ -74,7 +76,8 @@ namespace Uncrowned.UI
             {
                 ("Resume (Esc)", Close),
                 ("Inventory (I)", () => { Close(); InventoryUi.Open(); }),
-                ("Skill tree (K)", () => { Close(); SkillTreeUi.Open(); }),
+                ("Passives (K)", () => { Close(); SkillTreeUi.Open(); }),
+                ("Skills (U)", () => { Close(); SkillsUi.Open(); }),
                 ("Crown Shop", () => { Close(); ShopUi.Open(); }),
                 ("World map (M)", () => { Close(); WorldMapBootstrap.OpenOverlay(); }),
                 ("Journal", ShowJournal),
@@ -85,7 +88,7 @@ namespace Uncrowned.UI
             for (int i = 0; i < items.Count; i++)
             {
                 var (label, act) = items[i];
-                UiKit.Button(menu, label, new Vector2(0.5f, 1), new Vector2(0, -70 - i * 82), new Vector2(300, 66), act, 24);
+                UiKit.Button(menu, label, new Vector2(0.5f, 1), new Vector2(0, -66 - i * 70), new Vector2(300, 58), act, 23);
             }
 
             // Right: the page (journal or settings).

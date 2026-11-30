@@ -10,6 +10,36 @@ namespace Uncrowned.UI
     /// <summary>Small helpers to build uGUI screens in code (menus, map, town prompts).</summary>
     public static class UiKit
     {
+        /// <summary>
+        /// A big number the Darkrise way: up to 9,999 in full, then 12.3K / 456K, 1.25M / 12.5M, 1.25B.
+        /// </summary>
+        public static string Num(float v)
+        {
+            float a = Mathf.Abs(v);
+            string sign = v < 0 ? "-" : "";
+            if (a < 10000f) return sign + a.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+            if (a < 1e6f) return sign + (a / 1e3f).ToString(a < 1e5f ? "0.#" : "0", System.Globalization.CultureInfo.InvariantCulture) + "K";
+            if (a < 1e9f) return sign + (a / 1e6f).ToString(a < 1e7f ? "0.##" : a < 1e8f ? "0.#" : "0", System.Globalization.CultureInfo.InvariantCulture) + "M";
+            return sign + (a / 1e9f).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "B";
+        }
+
+        /// <summary>
+        /// HUD numbers (health, mana, gold, cooldowns, counts): bigger, bold, with a dark outline so they read
+        /// over any bar colour or background.
+        /// </summary>
+        public static Text Numeric(Text t, int size)
+        {
+            t.font = Font;   // the body face: its numerals read better than the title capitals
+            t.fontSize = size;
+            t.fontStyle = FontStyle.Bold;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0.02f, 0.01f, 0.03f, 0.95f);
+            o.effectDistance = new Vector2(2f, -2f);
+            return t;
+        }
+
         static Font font;
         /// <summary>
         /// The RPG text face: Resources/Fonts/rpg_body if the project has one, else a book serif from the
@@ -42,6 +72,16 @@ namespace Uncrowned.UI
             img.sprite = Skin(skin);
             img.type = UnityEngine.UI.Image.Type.Sliced;
             img.pixelsPerUnitMultiplier = 100f / (ArtKit.PPU * UiPixel);
+            return img;
+        }
+
+        /// <summary>Dark pill with half-circle ends (badges, purses), scaled to its height.</summary>
+        public static Image Pill(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size)
+        {
+            var img = Image(parent, "Pill", Color.white, anchor, pos, size, Skin("pill_9s7"));
+            img.type = UnityEngine.UI.Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = 100f / (ArtKit.PPU * Mathf.Max(2f, size.y / 16f));
+            img.raycastTarget = false;
             return img;
         }
 

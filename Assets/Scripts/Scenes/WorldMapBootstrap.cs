@@ -44,6 +44,7 @@ namespace Uncrowned.Scenes
             if (openOverlay != null) return;
             InventoryUi.Close();
             SkillTreeUi.Close();
+            SkillsUi.Close();
             var go = new GameObject("World Map Overlay");
             openOverlay = go.AddComponent<WorldMapBootstrap>();
             openOverlay.overlay = true;
@@ -89,12 +90,15 @@ namespace Uncrowned.Scenes
 
             BuildPanel(root);
             if (overlay)
+            {
                 UiKit.Button(root, "Back (M)", new Vector2(0, 1), new Vector2(140, -50), new Vector2(220, 56), CloseOverlay, 22);
+                UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), CloseOverlay);
+            }
             else
                 UiKit.Button(root, "Main Menu", new Vector2(0, 1), new Vector2(140, -50), new Vector2(220, 56),
                     () => SceneTransition.Load(GameState.MainMenuScene), 22);
             UiKit.Button(root, "Inventory (I)", new Vector2(0, 1), new Vector2(390, -50), new Vector2(240, 56), () => InventoryUi.Toggle(), 22);
-            UiKit.Button(root, "Skills (K)", new Vector2(0, 1), new Vector2(620, -50), new Vector2(200, 56), () => SkillTreeUi.Toggle(), 22);
+            UiKit.Button(root, "Passives (K)", new Vector2(0, 1), new Vector2(620, -50), new Vector2(200, 56), () => SkillTreeUi.Toggle(), 22);
             UiKit.Button(root, "Shop", new Vector2(0, 1), new Vector2(810, -50), new Vector2(160, 56), ShopUi.Open, 22);
             // Difficulty: its own map progress, stronger monsters, better loot. Opens after the king falls.
             if (!overlay)
@@ -292,7 +296,7 @@ namespace Uncrowned.Scenes
 
             if (SceneTransition.Busy) return;
             // In a location the stage reads I / K / Esc for the menus (GameMenus); on the map scene, this does.
-            if (overlay ? (InventoryUi.IsOpen || SkillTreeUi.IsOpen) : GameMenus.Handle()) return;
+            if (overlay ? (InventoryUi.IsOpen || SkillTreeUi.IsOpen || SkillsUi.IsOpen) : GameMenus.Handle()) return;
             var kb = Keyboard.current;
             if (kb == null) return;
             if (overlay)

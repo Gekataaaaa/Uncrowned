@@ -22,6 +22,7 @@ namespace Uncrowned.Items
             Close();
             InventoryUi.Close();
             SkillTreeUi.Close();
+            SkillsUi.Close();
             open = new GameObject("Service UI").AddComponent<ServiceUi>();
             open.service = s;
         }
@@ -82,6 +83,18 @@ namespace Uncrowned.Items
 
             Inventory.Changed += Rebuild;
             Rebuild();
+        }
+
+        int openedFrame = -1;
+
+        /// <summary>E (the key that opened it) closes the window, as Esc and the cross do.</summary>
+        void Update()
+        {
+            if (openedFrame < 0) openedFrame = Time.frameCount;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null || Time.frameCount == openedFrame || !kb.eKey.wasPressedThisFrame) return;
+            GameMenus.ConsumedFrame = Time.frameCount;
+            Close();
         }
 
         void OnDestroy()

@@ -43,7 +43,7 @@ namespace Uncrowned.Items
             GemKind.Sapphire => ("Sapphire", GemFit.Artifact, Stat.CritChance, 1f),
             GemKind.Emerald => ("Emerald", GemFit.Artifact, Stat.CooldownReduction, 1.5f),
             GemKind.Amethyst => ("Amethyst", GemFit.Artifact, Stat.MagicFind, 5f),
-            _ => ("Diamond", GemFit.Any, Stat.Health, 12f),
+            _ => ("Diamond", GemFit.Any, Stat.Health, 120f),
         };
 
         public static string Name(GemStone g)
@@ -94,7 +94,7 @@ namespace Uncrowned.Items
         /// <summary>A gem that drops: tier follows the monster level, now and then one better.</summary>
         public static GemStone Roll(int monsterLevel, System.Random rng)
         {
-            int tier = Mathf.Clamp(1 + monsterLevel / 13 + (rng.NextDouble() < 0.15 ? 1 : 0) - (rng.NextDouble() < 0.3 ? 1 : 0), 1, MaxTier);
+            int tier = Mathf.Clamp(1 + monsterLevel / 26 + (rng.NextDouble() < 0.15 ? 1 : 0) - (rng.NextDouble() < 0.3 ? 1 : 0), 1, MaxTier);
             return new GemStone((GemKind)rng.Next(Enum.GetValues(typeof(GemKind)).Length), tier);
         }
 

@@ -76,7 +76,7 @@ namespace Uncrowned.Enemies
             rb = GetComponent<Rigidbody2D>();
             body = transform.Find("Body").GetComponent<SpriteRenderer>();
             next = Time.time + 4f;
-            hp.Died += () => { foreach (var m in minions) if (m != null) m.Health.TakeDamage(99999f); };
+            hp.Died += () => { foreach (var m in minions) if (m != null) m.Health.TakeDamage(m.Health.max * 100f); };
         }
 
         Health Target => enemy.Target;

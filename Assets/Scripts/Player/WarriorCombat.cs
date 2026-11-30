@@ -20,6 +20,25 @@ namespace Uncrowned.Player
         public void CollectStatus(System.Collections.Generic.List<StatusEntry> into)
         {
             if (WarCryActive) into.Add(new StatusEntry { icon = "s_warcry", name = "War Cry", left = warCryTimer, total = warCryDuration });
+            if (shield > 0 && WarCryActive) into.Add(new StatusEntry { icon = "s_stoneskin", name = "Iron Will", left = warCryTimer, total = warCryDuration });
+        }
+
+        /// <summary>The hero in the running location (for HeroStats' incoming-damage hook).</summary>
+        public static WarriorCombat Live { get; private set; }
+
+        // Skill stages (SkillBooks.Stages): [ability, stage] from the skill levels.
+        readonly bool[,] stage = new bool[5, 2];
+        bool Stage(Ability a, int i) => stage[(int)a, i];
+        float shield;
+        bool tempest;
+
+        /// <summary>Iron Will: the War Cry shield soaks damage first; returns what gets through.</summary>
+        public float Absorb(float amount)
+        {
+            if (shield <= 0 || !WarCryActive) return amount;
+            float soak = Mathf.Min(shield, amount);
+            shield -= soak;
+            return amount - soak;
         }
 
         [Header("Movement while attacking")]
@@ -117,6 +136,9 @@ namespace Uncrowned.Player
         float DamageMult => (WarCryActive ? warCryDamage : 1f) * Stats.SkillMult * (PotionBelt.Live != null ? PotionBelt.Live.DamageMult : 1f)
                             * (Stats.unbroken && health != null && health.Current < health.max * 0.35f ? 1.2f : 1f);
 
+        void OnEnable() => Live = this;
+        void OnDisable() { if (Live == this) Live = null; }
+
         void Awake()
         {
             controller = GetComponent<PlayerController>();
@@ -137,6 +159,9 @@ namespace Uncrowned.Player
             ultLaunchDamage *= 1f + 0.1f * L(Ability.Ultimate);
             ultSlamDamage *= 1f + 0.1f * L(Ability.Ultimate);
             ultCooldown *= 1f - 0.03f * L(Ability.Ultimate);
+            for (int a = 0; a < 5; a++)
+                for (int i = 0; i < 2; i++) stage[a, i] = SkillBooks.Has((Ability)a, i);
+            if (Stage(Ability.WideSwing, 1)) wideCuts *= 2;   // Tempest
 
             // Gear and skill-tree passives (HeroStats).
             var st = Stats;
@@ -147,6 +172,8 @@ namespace Uncrowned.Player
             wideCuts += st.extraCuts;
             warCryDuration += st.warCryBonus;
             ultSlamDamage *= st.ultDamageMult;
+            dashCooldown *= st.dashCooldownMult;   // Wind Walker
+            dashDamage *= st.dashDamageMult;
             // Item stats: skill / basic damage, reach, mana cost.
             for (int i = 0; i < comboDamage.Length; i++) comboDamage[i] *= 1f + st.basicDamage;
             dashDamage *= 1f + st.skillDamage;
@@ -198,8 +225,8 @@ namespace Uncrowned.Player
                     ? Color.Lerp(BerserkDark, BerserkBright, 0.5f + 0.5f * Mathf.Sin(Time.time * 9f))
                     : null;
 
-            controller.FacingLocked = actionLock > 0 || ulting;
-            if (!ulting) controller.SpeedMultiplier = busy > 0 ? attackMoveSpeed : 1f;
+            controller.FacingLocked = (actionLock > 0 && !tempest) || ulting;
+            if (!ulting) controller.SpeedMultiplier = busy > 0 && !tempest ? attackMoveSpeed : 1f;
             if (health.IsDead || ulting || actionLock > 0) return;
 
             var kb = Keyboard.current;
@@ -231,8 +258,11 @@ namespace Uncrowned.Player
             bool finisher = comboIndex == 2;
             float arc = finisher ? comboFinisherArc : comboArc;
             float range = finisher ? comboRange * 1.15f : comboRange;
-            int hits = Strike(controller.Aim, range, arc, comboDamage[comboIndex] * (finisher ? Stats.finisherMult : 1f), finisher ? 6f : 3f,
-                finisher && Stats.finisherCrit);
+            float hitDamage = comboDamage[comboIndex] * (finisher ? Stats.finisherMult : 1f);
+            // Rending Blows: the heavy third hit makes them bleed.
+            System.Action<Enemy, float> bleed = finisher && Stage(Ability.Combo, 0) ? (e, dealt) => e.Bleed(dealt * 0.4f, 3f) : null;
+            int hits = Strike(controller.Aim, range, arc, hitDamage, finisher ? 6f : 3f, finisher && Stats.finisherCrit, bleed);
+            if (finisher && Stage(Ability.Combo, 1)) BladeWave(hitDamage * 0.8f);
             if (hits > 0) Mana.Restore(manaPerHit);
             // Echo of the First Crown: the hit may land a second time.
             if (hits > 0 && Stats.echoStrike > 0 && Random.value < Stats.echoStrike)
@@ -252,13 +282,34 @@ namespace Uncrowned.Player
             comboTimer = comboWindow;
         }
 
+        /// <summary>Blade Storm: a crescent that flies ahead along the ground, cutting everything in a line.</summary>
+        void BladeWave(float damage)
+        {
+            var dir = new Vector2(controller.Facing, 0);
+            const float length = 8f;
+            foreach (var e in CombatUtil.EnemiesInArc(transform.position, dir, length, 360f).ToArray())
+            {
+                Vector2 to = e.transform.position - transform.position;
+                if (to.x * dir.x < -0.3f || Mathf.Abs(to.y) > 1.6f) continue;
+                Deal(e, damage * DamageMult);
+                e.Knockback(new Vector2(dir.x * 4f, 0f));
+            }
+            var c = new Color(1f, 0.85f, 0.45f, 0.85f);
+            for (int i = 1; i <= 5; i++)
+                FadeAndDie.Spawn(SpriteFactory.Arc, new Color(c.r, c.g, c.b, c.a * (1f - i * 0.12f)), transform.position + (Vector3)(dir * (i * 1.5f)),
+                    dir.x > 0 ? 0f : 180f, 1.6f, 0.1f + i * 0.04f, 1.3f);
+        }
+
         IEnumerator WideSwing()
         {
             // Hits both sides: the crowd-control swing. Damage lands while the blade goes round,
             // in cuts spread evenly over the spin, alternating front and behind.
-            float duration = 0.4f / AttackSpeed;
+            bool storm = Stage(Ability.WideSwing, 1);
+            float duration = (storm ? 0.8f : 0.4f) / AttackSpeed;
             busy = duration;
+            tempest = storm;
             Animate(Spin, duration);
+            if (Stage(Ability.WideSwing, 0)) Pull(wideRange * 1.5f);   // Vortex
 
             var fx = new Color(0.7f, 0.9f, 1f, 0.85f);
             float elapsed = 0f;
@@ -273,13 +324,28 @@ namespace Uncrowned.Player
                 int hits = Strike(side, wideRange, 360f, wideDamage, last ? 7f : 1.5f);
                 SpawnArcFx(side, wideRange, fx);
                 if (hits > 0) { GameFeel.HitStop(last ? 0.05f : 0.025f); GameFeel.Shake(last ? 0.12f : 0.06f, 0.08f); }
+                if (storm && i % 3 == 2 && Stage(Ability.WideSwing, 0)) Pull(wideRange * 1.5f);
             }
+            tempest = false;
+        }
+
+        /// <summary>Vortex: drags enemies within `radius` toward the hero.</summary>
+        void Pull(float radius)
+        {
+            foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, radius, 360f))
+            {
+                float side = Mathf.Sign(e.transform.position.x - transform.position.x);
+                float dist = Mathf.Abs(e.transform.position.x - transform.position.x);
+                if (dist > 1f) e.Knockback(new Vector2(-side * Mathf.Min(9f, dist * 2.2f), 0f), 0.25f);
+            }
+            FadeAndDie.Spawn(SpriteFactory.Ring, new Color(0.6f, 0.85f, 1f, 0.6f), transform.position, 0, radius * 0.9f, 0.3f, 0.4f);
         }
 
         IEnumerator Dash()
         {
             // The only horizontal-only skill: dashes toward the side the mouse is on.
             Vector2 dir = new Vector2(controller.Facing, 0);
+            Vector2 start = transform.position;
             float gravity = rb.gravityScale;
             rb.gravityScale = 0f;
             health.Invulnerable = true;
@@ -296,6 +362,7 @@ namespace Uncrowned.Player
                     if (!hitSet.Add(e)) continue;
                     Deal(e, dashDamage * DamageMult);
                     e.Knockback(new Vector2(dir.x * 3f, 6f));
+                    if (Stage(Ability.Dash, 0)) e.Stun(1f);   // Shoulder Charge
                 }
                 FadeAndDie.Spawn(SpriteFactory.Square, new Color(0.9f, 0.9f, 1f, 0.35f), transform.position, 0, 0.8f, 0.15f);
                 yield return null;
@@ -306,12 +373,45 @@ namespace Uncrowned.Player
             rb.gravityScale = gravity;
             health.Invulnerable = false;
             if (hitSet.Count > 0) GameFeel.Shake(0.08f, 0.08f);
+            if (Stage(Ability.Dash, 1)) StartCoroutine(PhantomRush(start, dir));
+        }
+
+        /// <summary>Phantom Rush: an echo runs the dash again and cuts everyone in its path; Sword Chain goes to its third hit.</summary>
+        IEnumerator PhantomRush(Vector2 from, Vector2 dir)
+        {
+            comboIndex = 2;
+            comboTimer = comboWindow + 1f;
+            yield return new WaitForSeconds(0.3f);
+            if (health.IsDead) yield break;
+            Vector2 to = transform.position;
+            float minX = Mathf.Min(from.x, to.x) - dashHitRadius, maxX = Mathf.Max(from.x, to.x) + dashHitRadius;
+            var mid = (from + to) / 2f;
+            foreach (var e in CombatUtil.EnemiesInArc(mid, dir, Mathf.Abs(to.x - from.x) / 2f + dashHitRadius * 2f, 360f).ToArray())
+            {
+                var p = e.transform.position;
+                if (p.x < minX || p.x > maxX || Mathf.Abs(p.y - mid.y) > 2f) continue;
+                Deal(e, dashDamage * 1.5f * DamageMult);
+                e.Knockback(new Vector2(dir.x * 2f, 4f));
+            }
+            for (int i = 0; i <= 6; i++)
+                FadeAndDie.Spawn(SpriteFactory.Square, new Color(0.7f, 0.75f, 1f, 0.45f), Vector2.Lerp(from, to, i / 6f), 0, 0.8f, 0.25f);
+            GameFeel.Shake(0.1f, 0.1f);
         }
 
         void WarCry()
         {
             warCryTimer = warCryDuration;
             if (Stats.cryHeals) { health.Heal(health.max * 0.2f); Mana.Restore(30f); }
+            if (Stage(Ability.WarCry, 0)) shield = health.max * 0.15f;   // Iron Will
+            if (Stage(Ability.WarCry, 1))   // Lord of War
+            {
+                foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, 6f, 360f))
+                {
+                    e.Stun(2f);
+                    e.VulnerableUntil = Time.time + warCryDuration;
+                }
+                FadeAndDie.Spawn(SpriteFactory.Ring, new Color(1f, 0.25f, 0.15f, 0.7f), transform.position, 0, 1f, 0.5f, 8f);
+            }
             Animate(Shout, 0.5f);
             FadeAndDie.Spawn(SpriteFactory.Ring, new Color(1f, 0.4f, 0.2f, 0.8f), transform.position, 0, 0.5f, 0.35f, 4f);
             GameFeel.Shake(0.1f, 0.2f);
@@ -337,8 +437,10 @@ namespace Uncrowned.Player
             Animate(UltSlam, UltSlam.Length * UltTick);
 
             // Phase 2: slam them back into the ground for fixed damage.
+            int slammed = 0;
             foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, ultSlamRadius, 360f))
             {
+                slammed++;
                 Deal(e, ultSlamDamage * DamageMult, big: true);
                 float side = Mathf.Sign(e.transform.position.x - transform.position.x);
                 e.Knockback(new Vector2(side * 10f, -14f), 0.5f);
@@ -349,9 +451,29 @@ namespace Uncrowned.Player
             FadeAndDie.Spawn(SpriteFactory.Circle, new Color(slamColor.r, slamColor.g, slamColor.b, 0.5f), transform.position, 0, 1.5f, 0.3f, 3f);
             GameFeel.Shake(0.5f, 0.35f);
             GameFeel.HitStop(0.18f);
+            if (Stage(Ability.Ultimate, 0) && slammed > 0) health.Heal(health.max * Mathf.Min(0.15f, 0.03f * slammed));   // Royal Decree
+            if (Stage(Ability.Ultimate, 1)) StartCoroutine(Aftershocks(transform.position));
 
             yield return new WaitForSeconds(UltSlam.Length * UltTick); // locked until the whole cleave animation has played
             ulting = false;
+        }
+
+        /// <summary>Sovereign's Fall: three burning aftershocks around where the slam landed.</summary>
+        IEnumerator Aftershocks(Vector2 at)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                yield return new WaitForSeconds(0.5f);
+                if (health.IsDead) yield break;
+                foreach (var e in CombatUtil.EnemiesInArc(at, Vector2.right, ultSlamRadius, 360f).ToArray())
+                {
+                    Deal(e, ultSlamDamage * 0.4f * DamageMult);
+                    e.Stun(0.8f);
+                }
+                FadeAndDie.Spawn(SpriteFactory.Ring, new Color(1f, 0.45f, 0.1f, 0.9f), at, 0, 0.5f, 0.35f, ultSlamRadius * 1.9f);
+                FadeAndDie.Spawn(SpriteFactory.Circle, new Color(1f, 0.35f, 0.05f, 0.35f), at, 0, 1.2f, 0.3f, ultSlamRadius * 1.4f);
+                GameFeel.Shake(0.2f, 0.15f);
+            }
         }
 
         // ---------- Helpers ----------
@@ -373,29 +495,33 @@ namespace Uncrowned.Player
         /// <summary>
         /// Every hit goes through here: Executioner, critical hits, lifesteal and Second Wind (HeroStats).
         /// </summary>
-        void Deal(Enemy e, float damage, bool big = false, bool forceCrit = false)
+        float Deal(Enemy e, float damage, bool big = false, bool forceCrit = false)
         {
             var st = Stats;
             var hp = e.Health;
             if (st.executeBonus > 0 && hp.Current < hp.max * 0.3f) damage *= 1f + st.executeBonus;
             if (e.Elite) damage *= 1f + st.eliteDamage;
             if (e.Kind == EnemyKind.Boss) damage *= 1f + st.bossDamage;
+            if (!e.Elite && e.Kind != EnemyKind.Boss) damage *= st.commonDamageMult;   // Giant Slayer
+            if (e.Vulnerable) damage *= Enemy.VulnerableMult;                         // Lord of War
             bool crit = forceCrit || Random.value < st.critChance;
-            if (crit) damage *= st.critMult;
+            damage *= crit ? st.critMult : st.nonCritMult;                             // Deadeye
             float before = hp.Current;
             hp.TakeDamage(damage, big || crit);
             float dealt = before - hp.Current;
             if (st.lifesteal > 0 && dealt > 0) health.Heal(dealt * st.lifesteal, silent: true);
             if (hp.IsDead && before > 0 && (st.killHeal > 0 || st.lifeOnKill > 0)) health.Heal(health.max * st.killHeal + st.lifeOnKill, silent: true);
+            return dealt;
         }
 
-        int Strike(Vector2 dir, float range, float arc, float damage, float knock, bool forceCrit = false)
+        int Strike(Vector2 dir, float range, float arc, float damage, float knock, bool forceCrit = false, System.Action<Enemy, float> onHit = null)
         {
             var targets = CombatUtil.EnemiesInArc(transform.position, dir, range, arc);
             int count = targets.Count;
             foreach (var e in targets.ToArray())
             {
-                Deal(e, damage * DamageMult, forceCrit: forceCrit);
+                float dealt = Deal(e, damage * DamageMult, forceCrit: forceCrit);
+                if (onHit != null && dealt > 0) onHit(e, dealt);
                 float side = Mathf.Sign(e.transform.position.x - transform.position.x);
                 e.Knockback(new Vector2(side * knock, 0f));
             }

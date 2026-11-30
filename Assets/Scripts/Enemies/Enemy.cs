@@ -15,7 +15,7 @@ namespace Uncrowned.Enemies
     public class Enemy : MonoBehaviour
     {
         public float speed = 2.4f;
-        public float damage = 13f;
+        public float damage = 130f;
         public float reach = 1.2f;
         public float windup = 0.45f;
         public float attackCooldown = 1.2f;
@@ -106,7 +106,7 @@ namespace Uncrowned.Enemies
             col.size = size;
 
             var hp = go.AddComponent<Health>();
-            hp.SetMax(kind switch { EnemyKind.Brute => 160f, EnemyKind.Boss => 2400f, _ => 40f });
+            hp.SetMax(kind switch { EnemyKind.Brute => 1600f, EnemyKind.Boss => 24000f, _ => 400f });   // big numbers: x10
             hp.body = sr;
 
             var e = go.AddComponent<Enemy>();
@@ -128,20 +128,20 @@ namespace Uncrowned.Enemies
                 go.AddComponent<BossMoves>().kit = BossMoves.For(look);
             if (kind == EnemyKind.Brute)
             {
-                e.speed = 1.7f; e.damage = 26f; e.reach = 1.8f; e.windup = 0.7f; e.poise = 0.4f;
+                e.speed = 1.7f; e.damage = 260f; e.reach = 1.8f; e.windup = 0.7f; e.poise = 0.4f;
             }
             else if (kind == EnemyKind.Boss)
             {
-                e.speed = 1.5f; e.damage = 42f; e.reach = 2.6f; e.windup = 0.9f; e.attackCooldown = 1.6f; e.poise = 0.15f;
+                e.speed = 1.5f; e.damage = 420f; e.reach = 2.6f; e.windup = 0.9f; e.attackCooldown = 1.6f; e.poise = 0.15f;
             }
             return e;
         }
 
-        /// <summary>Enemy level: health and damage grow with the location's tier (0..99).</summary>
+        /// <summary>Enemy level: health and damage grow with the location's tier power tier (location 0..99 + 50 per difficulty).</summary>
         public int Tier { get; private set; }
 
-        static readonly float[] DifficultyHealth = { 1f, 2.3f, 3.7f };
-        static readonly float[] DifficultyDamage = { 1f, 1.65f, 2.25f };
+        static readonly float[] DifficultyHealth = { 1f, 3.93f, 7.19f };
+        static readonly float[] DifficultyDamage = { 1f, 2.48f, 3.33f };
 
         public void ApplyTier(int tier)
         {
@@ -149,11 +149,12 @@ namespace Uncrowned.Enemies
             // Full-progression balance (Tools/balance_sim.py): the hero's power grows with level, item level and
             // quality, forging, enchanting and gems, which multiply (attack x damage% x crits), so monsters grow
             // faster than linearly with the tier (location tier + 50 per difficulty). For a hero who forges,
-            // enchants and fills his sockets: a grunt kills him in ~25 hits, a boss in ~8, a boss lives 30-45 s.
+            // enchants and fills his sockets (level cap 150, big numbers): a grunt kills him in ~18-27 hits, a boss in
+            // ~6-8, a boss lives 30-50 s; an end-of-Hell boss has ~25M health, the hero hits for ~100-170K.
             int d = Mathf.Clamp(Core.GameState.Difficulty, 0, 2);
             float t = tier;
-            Health.SetMax(Health.max * (1f + 0.057f * t + 0.0045f * t * t) * DifficultyHealth[d]);
-            damage *= (1f + 0.074f * t + 0.0035f * t * t) * DifficultyDamage[d];
+            Health.SetMax(Health.max * (1f + 0.0366f * t + 0.003415f * t * t) * DifficultyHealth[d]);
+            damage *= (1f + 0.0753f * t + 0.001957f * t * t) * DifficultyDamage[d];
         }
 
         /// <summary>Affixes of an empowered monster (empty for ordinary ones). See EliteAffixes.</summary>
@@ -227,6 +228,35 @@ namespace Uncrowned.Enemies
             if (force.y != 0) rb.linearVelocity = new Vector2(rb.linearVelocity.x, force.y * Mathf.Max(poise, 0.3f));
             stunTimer = Mathf.Max(stunTimer, stun * poise);
             if (poise >= 0.5f) CancelWindup();
+        }
+
+        /// <summary>Stunned in place (skill stages); bosses shake it off three times faster.</summary>
+        public void Stun(float seconds)
+        {
+            stunTimer = Mathf.Max(stunTimer, Kind == EnemyKind.Boss ? seconds * 0.3f : seconds);
+            CancelWindup();
+        }
+
+        /// <summary>Until this time the monster takes VulnerableMult more damage from the hero (War Cry, Lord of War).</summary>
+        public float VulnerableUntil;
+        public const float VulnerableMult = 1.25f;
+        public bool Vulnerable => Time.time < VulnerableUntil;
+
+        /// <summary>Bleeding (Sword Chain, Rending Blows): `total` damage over `seconds`, in half-second ticks.</summary>
+        public void Bleed(float total, float seconds)
+        {
+            if (!Health.IsDead) StartCoroutine(BleedTicks(total, seconds));
+        }
+
+        System.Collections.IEnumerator BleedTicks(float total, float seconds)
+        {
+            int ticks = Mathf.Max(1, Mathf.RoundToInt(seconds / 0.5f));
+            for (int i = 0; i < ticks && !Health.IsDead; i++)
+            {
+                yield return new WaitForSeconds(0.5f);
+                Health.TakeDamage(total / ticks);
+                FadeAndDie.Spawn(SpriteFactory.Circle, new Color(0.8f, 0.05f, 0.05f, 0.7f), transform.position + (Vector3)Random.insideUnitCircle * 0.4f, 0, 0.35f, 0.3f, 0.6f);
+            }
         }
 
         /// <summary>Launch into the air; helpless until it lands. Bosses only stagger.</summary>
@@ -376,14 +406,15 @@ namespace Uncrowned.Enemies
         {
             FadeAndDie.Spawn(SpriteFactory.Circle, new Color(1f, 0.5f, 0.3f, 0.8f), transform.position, 0, 1f, 0.3f, Kind == EnemyKind.Boss ? 5f : 2.2f);
             if (Kind == EnemyKind.Boss) { GameFeel.Shake(0.4f, 0.5f); GameFeel.HitStop(0.2f); }
-            int gold = Kind switch { EnemyKind.Boss => 30, EnemyKind.Brute => 3, _ => 1 } * (Elite ? 5 : 1);
-            Coin.Burst(transform.position, gold);
+            // Coins: more of them than before, and each worth 1 + tier / 6 (rewards keep up with the prices of level-150 gear).
+            int gold = Kind switch { EnemyKind.Boss => 40, EnemyKind.Brute => 4, _ => 2 } * (Elite ? 5 : 1);
+            Coin.Burst(transform.position, gold, value: 1 + Tier / 6);
             if (Has(EliteAffix.Explosive)) EliteBlast.Spawn(transform.position, target, damage * 1.5f);
             int crystals = Kind == EnemyKind.Boss ? 5 + Random.Range(0, 4) : Elite ? 1 + Random.Range(0, 2) : 0;
             if (crystals > 0) Coin.Burst(transform.position, crystals, crystals: true);
             // Experience and loot (see LootTable for the chances).
             int xp = Kind switch { EnemyKind.Boss => 150, EnemyKind.Brute => 15, _ => 5 } * (Elite ? 4 : 1);
-            Player.HeroProgress.AddXp(Mathf.RoundToInt(xp * (1f + Tier * 0.12f) * (1f + Player.HeroStats.Current.xpBonus) * (1f + 0.5f * GameState.Difficulty)));
+            Player.HeroProgress.AddXp(Mathf.RoundToInt(xp * (1f + Tier * 0.02f) * (1f + Player.HeroStats.Current.xpBonus) * (1f + GameState.Difficulty)));   // balance_sim xpfit
             var source = Kind == EnemyKind.Boss ? Items.DropSource.Boss : Elite ? Items.DropSource.Elite
                        : Kind == EnemyKind.Brute ? Items.DropSource.Brute : Items.DropSource.Monster;
             Items.ItemDrop.Spawn(source, transform.position);

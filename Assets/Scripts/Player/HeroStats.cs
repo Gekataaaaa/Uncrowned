@@ -45,12 +45,23 @@ namespace Uncrowned.Player
         public float ultCooldownMult = 1f;
         public float finisherMult = 1f;
         public bool finisherCrit, unbroken, undying, cryHeals;
+        /// <summary>Share of max health regenerated per second (Mending, Troll Blood); turned into healthRegen in Compute.</summary>
+        public float regenPct;
+        public float armorMult = 1f;
+        /// <summary>Damage to monsters that are neither elite nor boss (Giant Slayer).</summary>
+        public float commonDamageMult = 1f;
+        /// <summary>Damage of hits that do not crit (Deadeye).</summary>
+        public float nonCritMult = 1f;
+        public float lifestealMult = 1f;
+        public float dodgeCap = 0.4f;
+        public float dashCooldownMult = 1f, dashDamageMult = 1f;
+        public bool noRegen, phantom;
 
         /// <summary>The damage multiplier skills use: attack power and % damage together.</summary>
         public float SkillMult => attack / 10f * damageMult;
 
-        /// <summary>Share of incoming damage that armor stops: armor / (armor + 100 + 10 x level).</summary>
-        public float ArmorReduction => armor / (armor + 100f + 10f * level);
+        /// <summary>Share of incoming damage that armor stops: armor / (armor + 100 + 5 x level).</summary>
+        public float ArmorReduction => armor / (armor + 100f + 5f * level);
 
         static HeroStats current;
         public static HeroStats Current => current ??= Compute();
@@ -84,8 +95,9 @@ namespace Uncrowned.Player
         public static HeroStats Compute()
         {
             var s = new HeroStats { level = HeroProgress.Level };
-            s.maxHealth = 150f + 12f * (s.level - 1);
-            s.attack = 10f + 0.3f * (s.level - 1);
+            // Big numbers (Docs/Darkrise.md, "Balance"): 1500 health and 100 attack at level 1, x10 the old scale.
+            s.maxHealth = 1500f + 60f * (s.level - 1);
+            s.attack = 100f + 1.5f * (s.level - 1);
             float pctHealth = 0, pctDamage = 0;
             foreach (var it in Inventory.AllEquipped)
             {
@@ -138,11 +150,14 @@ namespace Uncrowned.Player
             s.healthMult += pctHealth;
             SkillTree.ApplyAll(s);
             s.maxHealth = Mathf.Round(s.maxHealth * s.healthMult);
+            s.armor *= s.armorMult;
+            s.lifesteal *= s.lifestealMult;
+            s.healthRegen = s.noRegen ? 0f : s.healthRegen + s.regenPct * s.maxHealth;
             s.critChance = Mathf.Min(s.critChance, 0.75f);
             s.cooldownMult = Mathf.Max(s.cooldownMult, 0.4f);
             s.moveSpeed = Mathf.Min(s.moveSpeed, 1.6f);
             // Caps that keep the hero mortal.
-            s.dodge = Mathf.Min(s.dodge, 0.4f);
+            s.dodge = Mathf.Min(s.dodge, s.dodgeCap);
             s.block = Mathf.Min(s.block, 0.5f);
             s.damageReduction = Mathf.Min(s.damageReduction, 0.5f);
             s.fireRes = Mathf.Min(s.fireRes, 0.75f); s.frostRes = Mathf.Min(s.frostRes, 0.75f); s.poisonRes = Mathf.Min(s.poisonRes, 0.75f);
@@ -169,11 +184,17 @@ namespace Uncrowned.Player
         /// <summary>Dodge, block, armor, damage reduction, Stand Firm and Unbroken on every hit the hero takes.</summary>
         float IncomingDamage(Health hp, float amount)
         {
-            if (Random.value < dodge) { DamageText(hp, "Dodge"); return 0f; }
+            if (Random.value < dodge)
+            {
+                DamageText(hp, "Dodge");
+                if (phantom && hp.TryGetComponent<Mana>(out var m)) m.Restore(5f);   // Phantom
+                return 0f;
+            }
             if (Random.value < block) { amount *= 0.5f; DamageText(hp, "Block"); }
             amount *= (1f - ArmorReduction) * damageTaken * (1f - damageReduction);
             if (unbroken && hp.Current < hp.max * 0.35f) amount *= 0.6f;
             if (PotionBelt.Live != null) amount *= PotionBelt.Live.DamageTakenMult;   // Stoneskin Tonic
+            if (WarriorCombat.Live != null) amount = WarriorCombat.Live.Absorb(amount);   // War Cry, Iron Will
             if (abyssalWard > 0 && hp.TryGetComponent<Mana>(out var mana)) mana.Restore(amount * abyssalWard);
             return amount;
         }
@@ -182,7 +203,7 @@ namespace Uncrowned.Player
         public (string icon, string label, string value)[] Rows() => new[]
         {
             ("", "OFFENCE", ""),
-            ("i_damage", "Attack power", $"{attack:0.#}  (x{SkillMult:0.00})"),
+            ("i_damage", "Attack power", $"{UI.UiKit.Num(attack)}  (x{SkillMult:0.0})"),
             ("i_damage", "Damage", $"+{(damageMult - 1) * 100:0}%"),
             ("i_damage", "Sword Chain damage", $"+{basicDamage * 100:0}%"),
             ("i_damage", "Skill damage", $"+{skillDamage * 100:0}%"),
@@ -194,9 +215,9 @@ namespace Uncrowned.Player
             ("i_crit", "Attack reach", $"+{area * 100:0}%"),
             ("i_lifesteal", "Lifesteal", $"{lifesteal * 100:0.#}%"),
             ("", "DEFENCE", ""),
-            ("i_health", "Health", $"{maxHealth:0}"),
-            ("i_health", "Health regen", $"{healthRegen:0.#}/s"),
-            ("i_health", "Health per kill", $"{lifeOnKill + killHeal * maxHealth:0}"),
+            ("i_health", "Health", UI.UiKit.Num(maxHealth)),
+            ("i_health", "Health regen", $"{UI.UiKit.Num(healthRegen)}/s"),
+            ("i_health", "Health per kill", UI.UiKit.Num(lifeOnKill + killHeal * maxHealth)),
             ("i_armor", "Armor", $"{armor:0}  (-{ArmorReduction * 100:0}%)"),
             ("i_armor", "Damage reduction", $"{(1 - (1 - damageReduction) * damageTaken) * 100:0.#}%"),
             ("i_move", "Dodge chance", $"{dodge * 100:0.#}%"),

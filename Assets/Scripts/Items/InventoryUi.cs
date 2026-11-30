@@ -23,6 +23,7 @@ namespace Uncrowned.Items
         {
             if (open != null) return;
             SkillTreeUi.Close();
+            SkillsUi.Close();
             open = new GameObject("Inventory UI").AddComponent<InventoryUi>();
         }
 
@@ -59,7 +60,7 @@ namespace Uncrowned.Items
             dim.raycastTarget = true;
 
             UiKit.Banner(root, "INVENTORY", new Vector2(0.5f, 1), new Vector2(0, -52), 520);
-            UiKit.Button(root, "Skill tree (K)", new Vector2(1, 1), new Vector2(-230, -50), new Vector2(240, 56), () => SkillTreeUi.Open(), 22);
+            UiKit.Button(root, "Passives (K)", new Vector2(1, 1), new Vector2(-230, -50), new Vector2(240, 56), () => SkillTreeUi.Open(), 22);
             UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), Close);
 
             // Left: worn gear and stats.

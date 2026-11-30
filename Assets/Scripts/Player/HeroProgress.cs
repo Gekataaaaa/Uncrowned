@@ -6,12 +6,12 @@ using UnityEngine;
 namespace Uncrowned.Player
 {
     /// <summary>
-    /// Hero level (1..50), experience from kills, and the ranks spent in the skill tree (one point per level).
+    /// Hero level (1..150), experience from kills, and the stars learned in the passive constellation (one point per level).
     /// Saved in PlayerPrefs.
     /// </summary>
     public static class HeroProgress
     {
-        public const int MaxLevel = 50;
+        public const int MaxLevel = 150;
         const string Key = "uncrowned.hero";
 
         [Serializable]
@@ -45,6 +45,8 @@ namespace Uncrowned.Player
         }
 
         static Save data;
+        /// <summary>The save held nodes of the old tree: they were taken back (the tree window says so once).</summary>
+        public static bool TreeWasReset;
         public static event Action Changed;
 
         static Save D
@@ -54,20 +56,30 @@ namespace Uncrowned.Player
                 if (data != null) return data;
                 var json = PlayerPrefs.GetString(Key, "");
                 data = string.IsNullOrEmpty(json) ? new Save() : JsonUtility.FromJson<Save>(json) ?? new Save();
+                // The passive tree became a star web: points spent in nodes that no longer exist come back.
+                foreach (var id in data.skillIds)
+                    if (SkillTree.Get(id) == null)
+                    {
+                        data.skillIds.Clear();
+                        data.skillRanks.Clear();
+                        TreeWasReset = true;
+                        PlayerPrefs.SetString(Key, JsonUtility.ToJson(data));
+                        break;
+                    }
                 return data;
             }
         }
 
         public static int Level => D.level;
         public static int Xp => D.xp;
-        /// <summary>30 x L^1.7: one clear of all 100 locations reaches about level 43; level 50 is endgame farming (balance_sim.py).</summary>
-        public static int XpToNext => Level >= MaxLevel ? 0 : Mathf.RoundToInt(30f * Mathf.Pow(Level, 1.7f));
+        /// <summary>80 x L: level ~8 after the first zone, ~57 after Normal, ~107 after Nightmare, ~148 at the end of Hell (balance_sim.py xpfit).</summary>
+        public static int XpToNext => Level >= MaxLevel ? 0 : 80 * Level;
 
         public static int SpentPoints
         {
             get { int n = 0; foreach (var r in D.skillRanks) n += r; return n; }
         }
-        public static int FreePoints => Level - 1 - SpentPoints;
+        public static int FreePoints => SkillTree.PointsPerLevel * (Level - 1) - SpentPoints;
 
         public static int Rank(string id)
         {

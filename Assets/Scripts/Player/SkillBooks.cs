@@ -6,7 +6,8 @@ namespace Uncrowned.Player
     /// <summary>
     /// Active skill levels (1..10) for the Warrior's five skills. Points come from reading tomes (Minor 1,
     /// Greater 3, Ancient 8), which drop from elites, bosses and hidden caches. Every level costs more than the
-    /// last and makes its skill stronger (see Describe); WarriorCombat reads the levels when the hero is built.
+    /// last and makes its skill stronger (see Describe); at levels IV and X the skill changes (Stages: a small
+    /// twist, then a mastery that remakes it). WarriorCombat reads the levels when the hero is built.
     /// </summary>
     public static class SkillBooks
     {
@@ -34,6 +35,42 @@ namespace Uncrowned.Player
             };
         }
 
+        /// <summary>Levels at which a skill changes (as in Darkrise): a small twist, then the mastery that remakes it.</summary>
+        public const int StageOne = 4, StageTwo = 10;
+
+        /// <summary>(name, effect) of stage 0 (level IV) and stage 1 (level X) for each skill (Ability order).</summary>
+        public static readonly (string name, string desc)[][] Stages =
+        {
+            new[]
+            {
+                ("Rending Blows", "The third hit makes enemies bleed for 40% of its damage over 3 s."),
+                ("Blade Storm", "The third hit also looses a crescent wave that flies 8 m ahead and cuts everything in its path for 80% of its damage."),
+            },
+            new[]
+            {
+                ("Shoulder Charge", "Enemies you dash through are stunned for 1 s."),
+                ("Phantom Rush", "An echo of you runs the dash again 0.3 s later for 150% damage, and your next Sword Chain hit is its heavy third one."),
+            },
+            new[]
+            {
+                ("Vortex", "The spin pulls enemies around you in, out to half again its reach."),
+                ("Tempest", "The spin lasts twice as long with twice the cuts, and you run at full speed while it turns."),
+            },
+            new[]
+            {
+                ("Iron Will", "The cry also gives a shield that soaks up damage equal to 15% of your maximum health while it lasts."),
+                ("Lord of War", "The cry stuns enemies within 6 m for 2 s, and they take 25% more damage from you while War Cry lasts."),
+            },
+            new[]
+            {
+                ("Royal Decree", "The slam heals you 3% of maximum health for every enemy it hits (up to 15%)."),
+                ("Sovereign's Fall", "The slam leaves a crown of fire: three aftershocks, 0.5 s apart, each deal 40% of its damage and stun for 0.8 s."),
+            },
+        };
+
+        /// <summary>Whether a skill at this level has stage 0 (IV) or stage 1 (X).</summary>
+        public static bool Has(Ability a, int stage) => HeroProgress.AbilityLevel(a) >= (stage == 0 ? StageOne : StageTwo);
+
         public static string TomeIdFor(int t) => TomeId(t);
 
         /// <summary>Reads one tome of this kind from the pouch: its points go to the skill pool.</summary>
@@ -51,6 +88,8 @@ namespace Uncrowned.Player
             if (HeroProgress.TomePoints < Cost(lvl)) return "Not enough tome points";
             HeroProgress.SpendTomePoints(Cost(lvl));
             HeroProgress.SetAbilityLevel(a, lvl + 1);
+            if (lvl + 1 == StageOne || lvl + 1 == StageTwo)
+                return $"Level {lvl + 1}: {Stages[(int)a][lvl + 1 == StageOne ? 0 : 1].name}!";
             return $"Level {lvl + 1}: {Describe(a, lvl + 1)}";
         }
 

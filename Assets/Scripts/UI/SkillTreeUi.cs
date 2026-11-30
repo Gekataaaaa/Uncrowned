@@ -1,14 +1,19 @@
+using System.Collections.Generic;
+using Uncrowned.Core;
 using Uncrowned.Items;
 using Uncrowned.Player;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace Uncrowned.UI
 {
     /// <summary>
-    /// The Warrior's skill tree (K): three branches of passives, rows opening at levels 2, 5, 10, 15, 25, 35;
-    /// the last two rows are unique passives. Click a node to spend a point; respec is free.
+    /// Hero / Passive skills (K): the star web of SkillTree on a dark field, as in Darkrise. Drag to move it, the
+    /// wheel zooms toward the cursor. Learned paths glow gold, the rest is dim violet; nodes that can be learned
+    /// now are lit in their arm's colour. Click a node for its card (name, effect, Learn). Respec is free.
+    /// Active skills have their own window (SkillsUi, U).
     /// </summary>
     public class SkillTreeUi : MonoBehaviour
     {
@@ -21,6 +26,7 @@ namespace Uncrowned.UI
         {
             if (open != null) return;
             InventoryUi.Close();
+            SkillsUi.Close();
             open = new GameObject("Skill Tree UI").AddComponent<SkillTreeUi>();
         }
 
@@ -30,156 +36,328 @@ namespace Uncrowned.UI
             open = null;
         }
 
-        Transform root, nodesRoot, skillsRoot, passiveRoot;
-        bool skillsPage;
-        Text points, detail;
-        SkillNode focus;
-
-        static readonly Color[] BranchColor = { new(0.95f, 0.45f, 0.4f), new(0.5f, 0.7f, 0.95f), new(0.95f, 0.8f, 0.35f) };
-        static readonly string[] BranchText =
+        /// <summary>FURY, PRECISION, CROWN, BULWARK, VIGOR, SHADOW (SkillTree.Branches); Fortune nodes are pale green-white.</summary>
+        static readonly Color[] ArmColor =
         {
-            "Damage, critical hits, lifesteal",
-            "Health, armor, healing",
-            "Mana, cooldowns, skills",
+            new(0.95f, 0.42f, 0.36f), new(0.98f, 0.8f, 0.35f), new(0.76f, 0.5f, 0.98f),
+            new(0.5f, 0.72f, 0.98f), new(0.5f, 0.88f, 0.55f), new(0.4f, 0.88f, 0.92f),
         };
+        static readonly Color FortuneColor = new(0.86f, 0.95f, 0.82f);
+        static readonly string[] SectorBlurb =
+        {
+            "damage  ·  attack speed  ·  Sword Chain", "crits  ·  elites and bosses", "skills  ·  mana  ·  cooldowns",
+            "armor  ·  block  ·  damage taken", "health  ·  regeneration  ·  lifesteal  ·  resistances", "dodge  ·  movement  ·  reach",
+        };
+        static readonly Color LearnedGold = new(1f, 0.74f, 0.3f);
+        static readonly Color Dim = new(0.52f, 0.48f, 0.66f);
+        static readonly Color DimLine = new(0.42f, 0.38f, 0.55f, 0.9f);
+
+        Canvas canvas;
+        RectTransform web, viewport;
+        Text points, cardTitle, cardKind, cardBody, cardState;
+        Button learnButton;
+        GameObject card;
+        SkillNode focus;
+        float zoom = 0.255f;
+
+        class NodeView { public SkillNode n; public Image ring, icon, glow; }
+        readonly List<NodeView> views = new();
+        readonly List<(SkillNode a, SkillNode b, Image img)> lines = new();
 
         void Start()
         {
-            root = UiKit.Canvas("Skill Tree Canvas", 510);
+            var root = UiKit.Canvas("Skill Tree Canvas", 510);
             root.SetParent(transform, false);
-            UiKit.Fill(root, "Dim", new Color(0.02f, 0.01f, 0.04f, 0.97f)).raycastTarget = true;
-            UiKit.Banner(root, "WARRIOR  ·  SKILL TREE", new Vector2(0.5f, 1), new Vector2(0, -52), 700);
-            points = UiKit.Text(root, "", 26, new Vector2(0.5f, 1), new Vector2(0, -112), new Vector2(900, 36), color: new Color(0.8f, 0.6f, 1f));
-            UiKit.Button(root, "Inventory (I)", new Vector2(1, 1), new Vector2(-380, -50), new Vector2(240, 56), () => InventoryUi.Open(), 22);
-            UiKit.Button(root, "Close (K)", new Vector2(1, 1), new Vector2(-140, -50), new Vector2(200, 56), Close, 22);
-            UiKit.Button(root, "Reset points", new Vector2(0, 1), new Vector2(150, -50), new Vector2(240, 56), HeroProgress.Respec, 22);
+            canvas = root.GetComponent<Canvas>();
+            UiKit.Fill(root, "Field", new Color(0.03f, 0.026f, 0.048f, 1f)).raycastTarget = true;
 
-            for (int b = 0; b < 3; b++)
+            // The web lives in a clipped viewport under the top bar; dragging the field moves it.
+            var vp = UiKit.Fill(root, "Viewport", new Color(0, 0, 0, 0.001f));
+            viewport = vp.rectTransform;
+            viewport.offsetMax = new Vector2(0, -120);
+            vp.gameObject.AddComponent<RectMask2D>();
+            vp.gameObject.AddComponent<TreeDrag>().tree = this;
+            web = UiKit.Rect(viewport, "Web", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            Vector2 lo = Vector2.positiveInfinity, hi = Vector2.negativeInfinity;
+            foreach (var n in SkillTree.Nodes) { lo = Vector2.Min(lo, n.pos); hi = Vector2.Max(hi, n.pos); }
+            web.anchoredPosition = -(lo + hi) / 2f * zoom;
+            Stars();
+            BuildWeb();
+            SectorLabels();
+
+            // Top bar: book, title, points, buttons.
+            var bar = UiKit.Image(root, "Top Bar", new Color(0.09f, 0.075f, 0.12f, 0.96f), new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(1920, 120));
+            bar.raycastTarget = true;
+            UiKit.Image(bar.transform, "Rule", new Color(0.79f, 0.65f, 0.25f, 0.6f), new Vector2(0.5f, 0), new Vector2(0, 1), new Vector2(1920, 3));
+            UiKit.Image(bar.transform, "Book", Color.white, new Vector2(0, 0.5f), new Vector2(70, 0), new Vector2(72, 72), UiKit.Skin("icon_book")).raycastTarget = false;
+            var title = UiKit.Text(bar.transform, "Hero  /  Passive skills", 40, new Vector2(0, 0.5f), new Vector2(430, 0), new Vector2(620, 60), TextAnchor.MiddleLeft, new Color(0.92f, 0.88f, 0.8f));
+            title.font = UiKit.TitleFont;
+            points = UiKit.Text(bar.transform, "", 26, new Vector2(0.5f, 0.5f), new Vector2(60, 0), new Vector2(520, 40), color: new Color(0.85f, 0.7f, 1f));
+            UiKit.Button(bar.transform, "Reset", new Vector2(1, 0.5f), new Vector2(-590, 0), new Vector2(150, 52), () => { HeroProgress.Respec(); focus = null; ShowCard(); }, 20);
+            UiKit.Button(bar.transform, "Skills (U)", new Vector2(1, 0.5f), new Vector2(-400, 0), new Vector2(190, 52), () => { Close(); SkillsUi.Open(); }, 20);
+            CornerClose(bar.transform, new Vector2(-90, 0), Close);
+            TextPlate.Add(UiKit.Text(root, "Drag - move   ·   Wheel - zoom   ·   Click a star - its card   ·   K / Esc - close", 18,
+                new Vector2(0, 0), new Vector2(330, 30), new Vector2(620, 28), TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.45f)));
+
+            // The node card, bottom right.
+            var c = UiKit.Frame(root, "Card", new Vector2(1, 0), new Vector2(-330, 170), new Vector2(600, 300));
+            card = c.gameObject;
+            cardTitle = UiKit.Text(c.transform, "", 30, new Vector2(0.5f, 1), new Vector2(0, -46), new Vector2(540, 40), TextAnchor.MiddleLeft, UiKit.Gold);
+            cardTitle.font = UiKit.TitleFont;
+            cardKind = UiKit.Text(c.transform, "", 18, new Vector2(0.5f, 1), new Vector2(0, -80), new Vector2(540, 26), TextAnchor.MiddleLeft, UiKit.Muted);
+            cardBody = UiKit.Text(c.transform, "", 22, new Vector2(0.5f, 1), new Vector2(0, -140), new Vector2(540, 90), TextAnchor.UpperLeft);
+            cardState = UiKit.Text(c.transform, "", 19, new Vector2(0, 0), new Vector2(200, 52), new Vector2(340, 40), TextAnchor.MiddleLeft);
+            learnButton = UiKit.Button(c.transform, "Learn", new Vector2(1, 0), new Vector2(-120, 52), new Vector2(190, 58), () =>
             {
-                float x = (b - 1) * 520f;
-                UiKit.Text(root, SkillTree.Branches[b], 30, new Vector2(0.5f, 1), new Vector2(x, -160), new Vector2(480, 40), color: BranchColor[b]).fontStyle = FontStyle.Bold;
-                UiKit.Text(root, BranchText[b], 18, new Vector2(0.5f, 1), new Vector2(x, -192), new Vector2(480, 26), color: UiKit.Muted);
-                // The spine the nodes hang on.
-                UiKit.Image(root, "Spine", new Color(BranchColor[b].r, BranchColor[b].g, BranchColor[b].b, 0.25f),
-                    new Vector2(0.5f, 1), new Vector2(x, -520), new Vector2(6, 600)).raycastTarget = false;
+                if (focus != null) HeroProgress.Raise(focus.id);
+            }, 22);
+
+            if (HeroProgress.TreeWasReset)
+            {
+                HeroProgress.TreeWasReset = false;
+                Hud.Toast("The passive tree changed - your points are back");
             }
-            for (int r = 0; r < SkillTree.RowLevels.Length; r++)
-                UiKit.Text(root, "Lv " + SkillTree.RowLevels[r], 20, new Vector2(0.5f, 1), new Vector2(-860, -260 - r * 104), new Vector2(120, 30), color: UiKit.Muted);
-
-            nodesRoot = UiKit.Rect(root, "Nodes", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1920, 1080));
-            skillsRoot = UiKit.Rect(root, "Skills", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1920, 1080));
-            UiKit.Button(root, "Passives", new Vector2(0.5f, 1), new Vector2(-640, -112), new Vector2(240, 52), () => { skillsPage = false; Rebuild(); }, 20);
-            UiKit.Button(root, "Active skills (tomes)", new Vector2(0.5f, 1), new Vector2(640, -112), new Vector2(280, 52), () => { skillsPage = true; Rebuild(); }, 20);
-            var panel = UiKit.Frame(root, "Detail", new Vector2(0.5f, 0), new Vector2(0, 80), new Vector2(1200, 110));
-            detail = UiKit.Text(panel.transform, "", 22, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1160, 100));
-            detail.supportRichText = true;
-
-            HeroProgress.Changed += Rebuild;
-            Rebuild();
+            Apply();
+            HeroProgress.Changed += Refresh;
+            Refresh();
         }
 
         void OnDestroy()
         {
-            HeroProgress.Changed -= Rebuild;
+            HeroProgress.Changed -= Refresh;
             if (open == this) open = null;
         }
 
-        void Rebuild()
+        /// <summary>Round close button (a cross) for a window's top-right corner.</summary>
+        public static Button CornerClose(Transform parent, Vector2 pos, System.Action onClick)
         {
-            if (nodesRoot == null) return;
-            foreach (Transform c in nodesRoot) Destroy(c.gameObject);
-            foreach (Transform c in skillsRoot) Destroy(c.gameObject);
-            // The branch headers and spines belong to the passives page.
-            foreach (Transform c in root)
-                if (c.name is "Text" or "Spine" && c.GetComponent<RectTransform>().anchoredPosition.y < -150 && c.GetComponent<RectTransform>().anchoredPosition.y > -900)
-                    c.gameObject.SetActive(!skillsPage);
-            if (skillsPage) { BuildSkills(); return; }
-            int free = HeroProgress.FreePoints;
-            points.text = $"Level {HeroProgress.Level}   ·   {free} point{(free == 1 ? "" : "s")} to spend";
+            var img = UiKit.Image(parent, "Back", Color.white, new Vector2(1, 0.5f), pos, new Vector2(84, 84), UiKit.Skin("round_button"));
+            var b = img.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.SpriteSwap;
+            b.spriteState = new SpriteState { highlightedSprite = UiKit.Skin("round_button_hover"), pressedSprite = UiKit.Skin("round_button_down"), selectedSprite = UiKit.Skin("round_button") };
+            b.onClick.AddListener(() => onClick());
+            var t = UiKit.Text(img.transform, "X", 34, new Vector2(0.5f, 0.5f), new Vector2(0, 2), new Vector2(84, 84), color: UiKit.Gold);
+            t.font = UiKit.TitleFont;
+            t.fontStyle = FontStyle.Bold;
+            return b;
+        }
+
+        // ---------------------------------------------------------------- the web
+
+        /// <summary>Faint dust of stars behind the web.</summary>
+        /// <summary>
+        /// Dust of faint stars and dim decorative constellations (rings and chains no one can learn) around the
+        /// real web, so it sits in a sky like the Darkrise tree rather than on a blank field.
+        /// </summary>
+        void Stars()
+        {
+            var rng = new System.Random(11);
+            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+            for (int i = 0; i < 260; i++)
+            {
+                float sz = R(2f, 5f);
+                UiKit.Image(web, "Star", new Color(0.6f, 0.55f, 0.8f, R(0.08f, 0.22f)), new Vector2(0.5f, 0.5f), new Vector2(R(-2400, 2400), R(-2000, 2000)), new Vector2(sz, sz)).raycastTarget = false;
+            }
+            bool Free(Vector2 p)
+            {
+                foreach (var n in SkillTree.Nodes) if ((n.pos - p).sqrMagnitude < 220f * 220f) return false;
+                return p.magnitude > 1000f;
+            }
+            var faint = new Color(0.4f, 0.36f, 0.5f, 0.11f);
+            for (int c = 0, tries = 0; c < 26 && tries < 400; tries++)
+            {
+                var centre = new Vector2(R(-2300, 2300), R(-1900, 1900));
+                if (!Free(centre)) continue;
+                c++;
+                int k = rng.Next(4, 8);
+                float rad = R(60, 120), turn = R(0, 6.28f);
+                bool ring = rng.NextDouble() < 0.5;
+                Vector2 prev = Vector2.zero, first = Vector2.zero;
+                for (int i = 0; i < k; i++)
+                {
+                    float t = turn + i * (ring ? 6.283f / k : 0.7f);
+                    var p = ring ? centre + new Vector2(Mathf.Cos(t), Mathf.Sin(t)) * rad : centre + new Vector2(i * 70 - k * 35, Mathf.Sin(t) * 50);
+                    UiKit.Image(web, "Dim Star", faint, new Vector2(0.5f, 0.5f), p, new Vector2(26, 26), UiKit.Skin(i == 0 && ring ? "tree_notable" : "tree_minor")).raycastTarget = false;
+                    if (i > 0) Line(prev, p, faint, 3f);
+                    else first = p;
+                    prev = p;
+                }
+                if (ring) Line(prev, first, faint, 3f);
+            }
+        }
+
+        Image Line(Vector2 a, Vector2 b, Color c, float w)
+        {
+            var d = b - a;
+            var img = UiKit.Image(web, "Line", c, new Vector2(0.5f, 0.5f), (a + b) / 2f, new Vector2(d.magnitude, w));
+            img.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+            img.raycastTarget = false;
+            return img;
+        }
+
+        void BuildWeb()
+        {
+            var seen = new HashSet<string>();
+            foreach (var n in SkillTree.Nodes)
+                foreach (var l in n.links)
+                {
+                    string key = string.CompareOrdinal(n.id, l) < 0 ? n.id + "|" + l : l + "|" + n.id;
+                    if (!seen.Add(key)) continue;
+                    var m = SkillTree.Get(l);
+                    var d = m.pos - n.pos;
+                    var img = UiKit.Image(web, "Link", DimLine, new Vector2(0.5f, 0.5f), (n.pos + m.pos) / 2f, new Vector2(d.magnitude, 4f));
+                    img.rectTransform.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                    img.raycastTarget = false;
+                    lines.Add((n, m, img));
+                }
 
             foreach (var n in SkillTree.Nodes)
             {
                 var node = n;
-                int rank = HeroProgress.Rank(n.id);
-                bool can = SkillTree.CanRaise(n);
-                bool locked = SkillTree.Lock(n) != "";
-                var bc = BranchColor[n.branch];
-                var border = rank >= n.maxRank ? UiKit.Gold : can ? bc : locked ? new Color(0.2f, 0.18f, 0.24f) : bc * 0.6f;
-                var pos = new Vector2((n.branch - 1) * 520f, 280 - n.row * 104);
-                var frame = UiKit.Sliced(UiKit.Image(nodesRoot, n.id, border, new Vector2(0.5f, 0.5f), pos, new Vector2(n.keystone ? 400 : 360, 86)), "slot_9s4");
-                if (n.keystone)
+                float size = n.kind switch { StarKind.Origin => 110, StarKind.Keystone => 104, StarKind.Notable => 64, _ => 36 };
+                var v = new NodeView { n = n };
+                if (n.kind != StarKind.Minor)
                 {
-                    var warm = UiKit.Image(frame.transform, "Warm", new Color(0.6f, 0.35f, 0.1f, 0.22f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(384, 70));
-                    warm.raycastTarget = false;
+                    v.glow = UiKit.Image(web, "Glow", new Color(1, 0.7f, 0.3f, 0f), new Vector2(0.5f, 0.5f), n.pos, new Vector2(size * 2.4f, size * 2.4f), ItemDrop.SoftGlow);
+                    v.glow.raycastTarget = false;
                 }
-                var title = UiKit.Text(frame.transform, (n.keystone ? "★ " : "") + n.name, 22, new Vector2(0.5f, 0.5f), new Vector2(0, 14), new Vector2(380, 30),
-                    color: locked ? new Color(0.45f, 0.42f, 0.5f) : n.keystone ? new Color(1f, 0.7f, 0.3f) : Color.white);
-                title.fontStyle = FontStyle.Bold;
-                UiKit.Text(frame.transform, n.keystone ? (rank > 0 ? "UNIQUE - learned" : "UNIQUE") : $"{rank} / {n.maxRank}", 18,
-                    new Vector2(0.5f, 0.5f), new Vector2(0, -18), new Vector2(380, 26), color: rank > 0 ? UiKit.Gold : UiKit.Muted);
-                var btn = frame.gameObject.AddComponent<Button>();
-                btn.onClick.AddListener(() =>
+                string sprite = n.kind switch { StarKind.Keystone => "tree_hex", StarKind.Minor => "tree_minor", _ => "tree_notable" };
+                v.ring = UiKit.Image(web, n.id, Dim, new Vector2(0.5f, 0.5f), n.pos, new Vector2(size, size), UiKit.Skin(sprite));
+                if (n.kind != StarKind.Minor && n.icon != null)
                 {
-                    focus = node;
-                    if (!HeroProgress.Raise(node.id)) ShowDetail();
-                });
+                    v.icon = UiKit.Image(v.ring.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size * 0.5f, size * 0.5f), UiKit.Skin(n.icon));
+                    v.icon.raycastTarget = false;
+                }
+                var b = v.ring.gameObject.AddComponent<Button>();
+                b.transition = Selectable.Transition.None;
+                b.onClick.AddListener(() => { focus = node; ShowCard(); });
+                views.Add(v);
             }
-            ShowDetail();
         }
 
-        /// <summary>Active skills: level 1..10 each, raised with tome points; tomes are read here.</summary>
-        void BuildSkills()
+        static string Sector(SkillNode n) => SkillTree.SectorName(n);
+
+        /// <summary>Each sector's name and what it grows, beyond its star point; FORTUNE in the hollows.</summary>
+        void SectorLabels()
         {
-            points.text = $"Tome points: {HeroProgress.TomePoints}";
-            var abilities = new[] { Ability.Combo, Ability.Dash, Ability.WideSwing, Ability.WarCry, Ability.Ultimate };
-            string[] names = { "Sword Chain", "Dash", "Sweeping Arc", "War Cry", "Crown's Judgement" };
-            for (int i = 0; i < abilities.Length; i++)
+            for (int s = 0; s < 6; s++)
             {
-                var a = abilities[i];
-                int lvl = HeroProgress.AbilityLevel(a);
-                float y = 250 - i * 110;
-                var row = UiKit.Frame(skillsRoot, names[i], new Vector2(0.5f, 0.5f), new Vector2(-150, y), new Vector2(1100, 96));
-                UiKit.Image(row.transform, "Icon", Color.white, new Vector2(0, 0.5f), new Vector2(60, 0), new Vector2(64, 64), IconFactory.Icon(a)).raycastTarget = false;
-                UiKit.Text(row.transform, $"{names[i]}  ·  level {lvl}/{SkillBooks.MaxLevel}", 24, new Vector2(0, 0.5f), new Vector2(330, 16), new Vector2(460, 34), TextAnchor.MiddleLeft, UiKit.Gold).font = UiKit.TitleFont;
-                string next = lvl < SkillBooks.MaxLevel ? $"Next: {SkillBooks.Describe(a, lvl + 1)}  (cost {SkillBooks.Cost(lvl)})" : "Mastered";
-                UiKit.Text(row.transform, $"Now: {SkillBooks.Describe(a, lvl)}     {next}", 18, new Vector2(0, 0.5f), new Vector2(520, -18), new Vector2(840, 30), TextAnchor.MiddleLeft, UiKit.Muted);
-                var b = UiKit.Button(row.transform, "Upgrade", new Vector2(1, 0.5f), new Vector2(-110, 0), new Vector2(180, 60), () => { detail.text = SkillBooks.Upgrade(a); Rebuild(); }, 22);
-                b.interactable = lvl < SkillBooks.MaxLevel && HeroProgress.TomePoints >= SkillBooks.Cost(lvl);
+                float a = (90f - 60f * s) * Mathf.Deg2Rad;
+                var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                var pos = dir * (SkillTree.TipRadius + (Mathf.Abs(dir.y) > 0.9f ? 150f : 330f));
+                // Top and bottom labels sit beside their point (there is no room above / below it).
+                if (Mathf.Abs(dir.y) > 0.9f) pos = new Vector2(560f, dir.y * (SkillTree.TipRadius - 60f));
+                var t = UiKit.Text(web, SkillTree.Branches[s], 96, new Vector2(0.5f, 0.5f), pos + new Vector2(0, 40), new Vector2(900, 110), color: ArmColor[s] * new Color(1, 1, 1, 0.95f));
+                t.font = UiKit.TitleFont;
+                var b = UiKit.Text(web, SectorBlurb[s], 46, new Vector2(0.5f, 0.5f), pos - new Vector2(0, 48), new Vector2(1100, 64), color: new Color(0.85f, 0.8f, 0.95f, 0.7f));
+                foreach (var x in new[] { t, b })
+                {
+                    x.raycastTarget = false;
+                    x.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    x.verticalOverflow = VerticalWrapMode.Overflow;
+                }
             }
-            // Tomes to read.
-            for (int t = 0; t < 3; t++)
+            for (int s = 0; s < 6; s++)
             {
-                int tt = t;
-                string id = SkillBooks.TomeId(t);
-                float y = 250 - t * 130;
-                var box = UiKit.Frame(skillsRoot, "Tome " + t, new Vector2(0.5f, 0.5f), new Vector2(640, y), new Vector2(300, 120));
-                UiKit.Image(box.transform, "Icon", Color.white, new Vector2(0, 0.5f), new Vector2(50, 10), new Vector2(56, 56), Core.ArtKit.Sprite(Items.Crafting.Icon(id))).raycastTarget = false;
-                UiKit.Text(box.transform, $"{SkillBooks.TomeName(id)} x{Items.Inventory.ResCount(id)}\n+{SkillBooks.PointsOf(t)} points", 18, new Vector2(0, 0.5f), new Vector2(180, 18), new Vector2(200, 50), TextAnchor.MiddleLeft);
-                var rb = UiKit.Button(box.transform, "Read", new Vector2(0, 0.5f), new Vector2(180, -30), new Vector2(150, 44), () => { detail.text = SkillBooks.Read(tt); Rebuild(); }, 18);
-                rb.interactable = Items.Inventory.ResCount(id) > 0;
+                float a = (60f - 60f * s) * Mathf.Deg2Rad;
+                var t = UiKit.Text(web, "FORTUNE", 40, new Vector2(0.5f, 0.5f), new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (SkillTree.TipRadius / Mathf.Sqrt(3f) + 120f), new Vector2(400, 44), color: new Color(FortuneColor.r, FortuneColor.g, FortuneColor.b, 0.45f));
+                t.font = UiKit.TitleFont;
+                t.raycastTarget = false;
             }
-            detail.text ??= "";
         }
 
-        void ShowDetail()
+        void Refresh()
         {
-            if (focus == null) { detail.text = "<color=#a09ab8>Click a passive to learn it. Rows open as the hero levels up; each needs the one above it. The unique passives also need 15 / 20 points spent in their branch - one point per level, 49 in all: enough to finish two branches.</color>"; return; }
-            int rank = HeroProgress.Rank(focus.id);
-            string now = rank > 0 ? $"Now: {focus.describe(rank)}" : "Not learned";
-            string next = rank < focus.maxRank ? $"   ·   Next: {focus.describe(rank + 1)}" : "";
+            if (points == null) return;
+            int free = HeroProgress.FreePoints;
+            points.text = $"Level {HeroProgress.Level}   ·   <color=#eed878>{free}</color> point{(free == 1 ? "" : "s")} to spend   ·   {HeroProgress.SpentPoints} / {SkillTree.Nodes.Count - 1} stars";
+
+            foreach (var (a, b, img) in lines)
+            {
+                bool la = SkillTree.Learned(a), lb = SkillTree.Learned(b);
+                img.color = la && lb ? LearnedGold : la || lb ? new Color(0.62f, 0.5f, 0.42f, 0.8f) : DimLine;
+                img.rectTransform.sizeDelta = new Vector2(img.rectTransform.sizeDelta.x, la && lb ? 6f : 4f);
+            }
+            foreach (var v in views)
+            {
+                bool learned = SkillTree.Learned(v.n);
+                bool can = !learned && SkillTree.Reachable(v.n);
+                var arm = v.n.branch >= 0 ? ArmColor[v.n.branch] : FortuneColor;
+                v.ring.color = learned ? LearnedGold : can ? Color.Lerp(arm, Color.white, 0.2f) : Color.Lerp(Dim, arm, 0.35f);
+                if (v.icon != null) v.icon.color = learned ? Color.white : can ? new Color(1, 1, 1, 0.85f) : new Color(0.6f, 0.55f, 0.7f, 0.45f);
+                if (v.glow != null) v.glow.color = new Color(1f, 0.7f, 0.3f, learned ? 0.35f : 0f);
+                v.ring.rectTransform.localScale = Vector3.one * (v.n == focus ? 1.2f : 1f);
+            }
+            ShowCard();
+        }
+
+        void ShowCard()
+        {
+            if (cardTitle == null) return;
+            card.SetActive(focus != null);
+            if (focus == null) return;
+            cardTitle.text = focus.name;
+            cardKind.text = focus.kind switch
+            {
+                StarKind.Keystone => "UNIQUE PASSIVE  ·  " + Sector(focus),
+                StarKind.Origin => "ORIGIN",
+                StarKind.Notable => "NOTABLE  ·  " + Sector(focus),
+                _ => "PASSIVE  ·  " + Sector(focus),
+            };
+            cardBody.text = focus.desc;
+            bool learned = SkillTree.Learned(focus);
             string why = SkillTree.Lock(focus);
-            string req = why != "" ? $"   <color=#ff5a5a>{why}</color>" : "";
-            detail.text = $"<b>{focus.name}</b>{(focus.keystone ? " <color=#ff9a3c>(unique passive)</color>" : "")}\n{now}{next}{req}";
+            cardState.text = learned ? "<color=#eed878>Learned</color>" : why != "" ? $"<color=#ff8a8a>{why}</color>" : "<color=#9fe09f>Can be learned: 1 point</color>";
+            learnButton.gameObject.SetActive(!learned);
+            learnButton.interactable = SkillTree.CanRaise(focus);
+            foreach (var v in views) v.ring.rectTransform.localScale = Vector3.one * (v.n == focus ? 1.2f : 1f);
+        }
+
+        // ---------------------------------------------------------------- pan and zoom
+
+        void Apply() => web.localScale = Vector3.one * zoom;
+
+        public void Pan(Vector2 screenDelta)
+        {
+            web.anchoredPosition += screenDelta / canvas.scaleFactor;
+            Clamp();
+        }
+
+        public void ZoomAt(float steps, Vector2 screenPos)
+        {
+            float z = Mathf.Clamp(zoom * (steps > 0 ? 1.15f : 1f / 1.15f), 0.22f, 1.4f);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport, screenPos, null, out var p);
+            // Keep the point under the cursor in place.
+            var before = (p - web.anchoredPosition) / zoom;
+            zoom = z;
+            Apply();
+            web.anchoredPosition = p - before * zoom;
+            Clamp();
+        }
+
+        void Clamp()
+        {
+            float lim = (SkillTree.TipRadius + 150f) * zoom;
+            var a = web.anchoredPosition;
+            web.anchoredPosition = new Vector2(Mathf.Clamp(a.x, -lim, lim), Mathf.Clamp(a.y, -lim, lim));
         }
     }
 
-    /// <summary>I / K / Esc for the inventory and skill tree, the same in the stage, the town and the map.</summary>
+    /// <summary>Drag and wheel on the passive web's field.</summary>
+    public class TreeDrag : MonoBehaviour, IDragHandler, IScrollHandler
+    {
+        public SkillTreeUi tree;
+        public void OnDrag(PointerEventData e) => tree.Pan(e.delta);
+        public void OnScroll(PointerEventData e) => tree.ZoomAt(Mathf.Sign(e.scrollDelta.y), e.position);
+    }
+
+    /// <summary>I / K / U / Esc for the inventory, the passive tree and the skills, the same in the stage, the town and the map.</summary>
     public static class GameMenus
     {
         /// <summary>Frame in which Esc closed the inventory or skill tree.</summary>
         public static int ConsumedFrame = -1;
 
-        public static bool AnyOpen => DialogueUi.IsOpen || InventoryUi.IsOpen || SkillTreeUi.IsOpen || PauseMenu.IsOpen || ServiceUi.IsOpen || ShopUi.IsOpen || Scenes.WorldMapBootstrap.OverlayOpen;
+        public static bool AnyOpen => DialogueUi.IsOpen || InventoryUi.IsOpen || SkillTreeUi.IsOpen || SkillsUi.IsOpen || PauseMenu.IsOpen || ServiceUi.IsOpen || ShopUi.IsOpen || Scenes.WorldMapBootstrap.OverlayOpen;
 
         /// <summary>Call every frame. Returns true while a menu is open (the scene should ignore its own keys).</summary>
         public static bool Handle()
@@ -188,10 +366,12 @@ namespace Uncrowned.UI
             if (kb == null) return AnyOpen;
             if (kb.iKey.wasPressedThisFrame) InventoryUi.Toggle();
             else if (kb.kKey.wasPressedThisFrame) SkillTreeUi.Toggle();
-            else if (kb.escapeKey.wasPressedThisFrame && (InventoryUi.IsOpen || SkillTreeUi.IsOpen || PauseMenu.IsOpen || ServiceUi.IsOpen || ShopUi.IsOpen))
+            else if (kb.uKey.wasPressedThisFrame) SkillsUi.Toggle();
+            else if (kb.escapeKey.wasPressedThisFrame && (InventoryUi.IsOpen || SkillTreeUi.IsOpen || SkillsUi.IsOpen || PauseMenu.IsOpen || ServiceUi.IsOpen || ShopUi.IsOpen))
             {
                 InventoryUi.Close();
                 SkillTreeUi.Close();
+                SkillsUi.Close();
                 PauseMenu.Close();
                 ServiceUi.Close();
                 ShopUi.Close();

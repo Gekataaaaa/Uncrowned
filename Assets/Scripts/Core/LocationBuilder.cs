@@ -92,9 +92,9 @@ namespace Uncrowned.Core
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
             bool Chance(float p) => rng.NextDouble() < p;
 
-            int Group(int min) => Mathf.Min(7, min + rng.Next(0, 3 + tier / 25));
+            int Group(int min) => Mathf.Min(8, min + rng.Next(0, 3 + tier / 25));
             int Brutes(int size) => Mathf.Min(size - 1, Chance(0.15f + tier * 0.006f) ? 1 + rng.Next(0, 1 + tier / 40) : 0);
-            float eliteChance = 0.06f + tier * 0.003f;
+            float eliteChance = 0.08f + tier * 0.0035f;
 
             void AddSpawn(float x0, float x1, float floor, int size)
             {
@@ -120,7 +120,8 @@ namespace Uncrowned.Core
             if (tier >= 5) pool.Add(SectionKind.Narrow);
             if (tier >= 1 && !hasBoss) pool.Add(SectionKind.Ambush);
 
-            int count = hasBoss ? 3 : Mathf.Min(14, 6 + tier / 12);
+            // Darkrise-long runs: 9 stretches at the start of the world, up to 20 at its end (balance_sim.enemies_in).
+            int count = hasBoss ? 4 : Mathf.Min(20, 9 + tier / 8);
             int secretAt = hasBoss ? -1 : rng.Next(2, count);
             int ambushes = 0;
             var prev = SectionKind.Start;
@@ -132,7 +133,7 @@ namespace Uncrowned.Core
                 else
                 {
                     do k = pool[rng.Next(pool.Count)];
-                    while (k == prev || k == SectionKind.Ambush && ambushes >= 1 + tier / 40);
+                    while (k == prev || k == SectionKind.Ambush && ambushes >= 1 + tier / 30);
                 }
                 if (k == SectionKind.Ambush) ambushes++;
                 prev = k;
@@ -144,7 +145,7 @@ namespace Uncrowned.Core
                     {
                         float w = R(16f, 22f);
                         AddSpawn(s + w * 0.35f, s + w * 0.8f, 0, Group(4));
-                        if (Chance(0.15f)) L.chests.Add(new ChestPlan { pos = new Vector2(s + w - 2f, 0) });
+                        if (Chance(0.25f)) L.chests.Add(new ChestPlan { pos = new Vector2(s + w - 2f, 0) });
                         // A cleared stretch turns into a fight again: a portal opens behind the hero as he leaves.
                         if (tier >= 1 && Chance(0.3f))
                             L.portals.Add(new PortalPlan { triggerX = s + w - 1f, spawnX = s + w * 0.4f, floor = 0, count = 2 + tier / 30 });
@@ -250,7 +251,7 @@ namespace Uncrowned.Core
             }
             else
             {
-                if (Chance(0.3f)) L.chests.Add(new ChestPlan { pos = new Vector2(x + 4f, 0) });
+                if (Chance(0.45f)) L.chests.Add(new ChestPlan { pos = new Vector2(x + 4f, 0) });
                 Add(SectionKind.Exit, 12f);
                 L.exitX = x - 2f;
                 L.length = x;

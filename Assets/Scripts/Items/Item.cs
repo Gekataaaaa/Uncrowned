@@ -93,7 +93,7 @@ namespace Uncrowned.Items
         public string DisplayName => upgrade > 0 ? $"+{upgrade} {name}" : name;
 
         /// <summary>Wearable four levels early: the hero runs a little behind the monsters on the first climb.</summary>
-        public int RequiredLevel => Mathf.Clamp(level - 4, 1, 50);   // Nightmare / Hell items (level 50+) need the level cap
+        public int RequiredLevel => Mathf.Clamp(level - 4, 1, Player.HeroProgress.MaxLevel);
         public string IconPath => $"Items/{slot.ToString().ToLowerInvariant()}_{variant}_{tier}";
         public Color Color => RarityColor(rarity);
 
@@ -120,9 +120,9 @@ namespace Uncrowned.Items
 
         public static string StatText(Stat s, float v) => s switch
         {
-            Stat.Damage => $"+{v:0} damage",
+            Stat.Damage => $"+{UI.UiKit.Num(v)} damage",
             Stat.DamagePct => $"+{v:0}% damage",
-            Stat.Health => $"+{v:0} health",
+            Stat.Health => $"+{UI.UiKit.Num(v)} health",
             Stat.HealthPct => $"+{v:0}% health",
             Stat.Armor => $"+{v:0} armor",
             Stat.CritChance => $"+{v:0.#}% critical chance",
@@ -139,8 +139,8 @@ namespace Uncrowned.Items
             Stat.EliteDamage => $"+{v:0}% damage to elites",
             Stat.BossDamage => $"+{v:0}% damage to bosses",
             Stat.AreaRadius => $"+{v:0}% attack reach",
-            Stat.HealthRegen => $"+{v:0.#} health per second",
-            Stat.LifeOnKill => $"+{v:0} health per kill",
+            Stat.HealthRegen => $"+{UI.UiKit.Num(v)} health per second",
+            Stat.LifeOnKill => $"+{UI.UiKit.Num(v)} health per kill",
             Stat.DodgeChance => $"+{v:0.#}% dodge chance",
             Stat.BlockChance => $"+{v:0.#}% block chance",
             Stat.DamageReduction => $"-{v:0.#}% damage taken",

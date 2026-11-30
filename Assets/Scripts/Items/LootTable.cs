@@ -11,12 +11,13 @@ namespace Uncrowned.Items
 
     /// <summary>
     /// What a location drops and how items are made. Monster level and item level grow with the location's
-    /// tier (0..99 -> level 1..50); every zone drops two kinds of gear more often; every boss has its own
+    /// power tier (0..199 -> level 1..150); every zone drops two kinds of gear more often; every boss has its own
     /// unique. The world map shows all of this before the player goes in (Preview).
     /// </summary>
     public static class LootTable
     {
-        public static int MonsterLevel(int tier) => 1 + tier / 2;
+        /// <summary>Monster and item level: 1 + the power tier (0..149), so 1..150 like the hero.</summary>
+        public static int MonsterLevel(int tier) => Mathf.Clamp(1 + tier, 1, Player.HeroProgress.MaxLevel);
 
         static readonly float[] BaseRarity = { 70f, 22f, 6.5f, 1.3f, 0.2f, 0.12f };
         public const float BossUniqueChance = 0.06f;
@@ -221,22 +222,36 @@ namespace Uncrowned.Items
             _ => Stat.Health,
         };
 
-        static float MainValue(Slot s, int lvl) => s switch
-        {
-            Slot.Weapon => 6 + lvl * 1.6f,
-            Slot.Helmet => 10 + lvl * 4f,
-            Slot.Armor => 6 + lvl * 2.5f,
-            Slot.Gloves => 3 + lvl * 1.2f,
-            Slot.Boots => 4 + lvl * 0.08f,
-            Slot.Ring => 2 + lvl * 0.05f,
-            _ => 8 + lvl * 3f,
-        };
+        /// <summary>
+        /// Stat curves run on half the item level (p = level / 2, 0.5..75): percentages end where they did when
+        /// levels stopped at 75. Flat damage, health, health regen and life per kill are x10 (Big numbers:
+        /// hero and monsters have ten times the health and damage they used to).
+        /// </summary>
+        const float Big = 10f;
 
-        public static float AffixValue(Stat s, int lvl) => s switch
+        static float MainValue(Slot s, int level)
         {
-            Stat.Damage => 2 + lvl * 0.6f,
+            float lvl = level * 0.5f;
+            return s switch
+            {
+                Slot.Weapon => (6 + lvl * 1.6f) * Big,
+                Slot.Helmet => (10 + lvl * 4f) * Big,
+                Slot.Armor => 6 + lvl * 2.5f,
+                Slot.Gloves => 3 + lvl * 1.2f,
+                Slot.Boots => 4 + lvl * 0.08f,
+                Slot.Ring => 2 + lvl * 0.05f,
+                _ => (8 + lvl * 3f) * Big,
+            };
+        }
+
+        public static float AffixValue(Stat s, int level)
+        {
+            float lvl = level * 0.5f;
+            return s switch
+        {
+            Stat.Damage => (2 + lvl * 0.6f) * Big,
             Stat.DamagePct => 3 + lvl * 0.15f,
-            Stat.Health => 8 + lvl * 3f,
+            Stat.Health => (8 + lvl * 3f) * Big,
             Stat.HealthPct => 3 + lvl * 0.12f,
             Stat.Armor => 3 + lvl * 1.5f,
             Stat.CritChance => 1 + lvl * 0.06f,
@@ -253,8 +268,8 @@ namespace Uncrowned.Items
             Stat.EliteDamage => 5 + lvl * 0.25f,
             Stat.BossDamage => 5 + lvl * 0.25f,
             Stat.AreaRadius => 3 + lvl * 0.1f,
-            Stat.HealthRegen => 0.5f + lvl * 0.2f,
-            Stat.LifeOnKill => 2 + lvl * 1f,
+            Stat.HealthRegen => (0.5f + lvl * 0.2f) * Big,
+            Stat.LifeOnKill => (2 + lvl * 1f) * Big,
             Stat.DodgeChance => 1 + lvl * 0.06f,
             Stat.BlockChance => 1.5f + lvl * 0.08f,
             Stat.DamageReduction => 1 + lvl * 0.05f,
@@ -268,6 +283,7 @@ namespace Uncrowned.Items
             Stat.CrystalFind => 15 + lvl * 0.5f,
             _ => 8 + lvl * 0.5f,   // pickup radius
         };
+        }
 
         /// <summary>Stats only the Crown Shop's relics have: never rolled as random affixes.</summary>
         public static bool IsExclusive(Stat s) => s is Stat.EchoStrike or Stat.AbyssalWard or Stat.Rebirth or Stat.CrystalFind;

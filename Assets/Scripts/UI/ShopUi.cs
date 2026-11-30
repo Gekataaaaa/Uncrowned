@@ -21,6 +21,7 @@ namespace Uncrowned.UI
             if (open != null) return;
             InventoryUi.Close();
             SkillTreeUi.Close();
+            SkillsUi.Close();
             ServiceUi.Close();
             PauseMenu.Close();
             open = new GameObject("Shop UI").AddComponent<ShopUi>();

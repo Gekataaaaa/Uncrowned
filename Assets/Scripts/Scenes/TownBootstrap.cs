@@ -123,7 +123,7 @@ namespace Uncrowned.Scenes
             UiKit.Button(ui, "Crown Shop", new Vector2(1, 1), new Vector2(-130, -50), new Vector2(220, 56), ShopUi.Open, 22);
             UiKit.Banner(ui, town.title.ToUpperInvariant(), new Vector2(0.5f, 1), new Vector2(0, -60), 560, 38);
             TextPlate.Add(UiKit.Text(ui, WorldMapData.Regions[town.region], 22, new Vector2(0.5f, 1), new Vector2(0, -118), new Vector2(800, 30), color: UiKit.Muted));
-            TextPlate.Add(UiKit.Text(ui, "A / D - walk    Space - jump    E - talk    I - inventory    K - skills    Esc - pause", 18, new Vector2(0, 1), new Vector2(390, -40), new Vector2(740, 30),
+            TextPlate.Add(UiKit.Text(ui, "A / D - walk    Space - jump    E - talk    I - inventory    K - passives    U - skills    Esc - pause", 18, new Vector2(0, 1), new Vector2(390, -40), new Vector2(740, 30),
                 TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.5f)));
         }
 
@@ -207,8 +207,8 @@ namespace Uncrowned.Scenes
             var kb = Keyboard.current;
             if (kb == null) return;
             if (kb.escapeKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame) { PauseMenu.Open(); return; }
-            if (near.HasValue && kb.eKey.wasPressedThisFrame) { TalkTo(near.Value.svc, near.Value.name, near.Value.sr); return; }
-            if (atExit && kb.eKey.wasPressedThisFrame)
+            if (near.HasValue && kb.eKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame) { TalkTo(near.Value.svc, near.Value.name, near.Value.sr); return; }
+            if (atExit && kb.eKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame)
                 SceneTransition.Load(GameState.WorldMapScene);
         }
     }

@@ -117,7 +117,7 @@ namespace Uncrowned.Items
             float[] w = { 40, 35, 18, 6, 1 };
             for (int i = 0; i < 8; i++)
             {
-                int lvl = Mathf.Clamp(HeroProgress.Level + rng.Next(-2, 2), 1, 50);
+                int lvl = Mathf.Clamp(HeroProgress.Level + rng.Next(-2, 2), 1, HeroProgress.MaxLevel);
                 stock.Add(ItemGen.Make((Slot)rng.Next(7), (Rarity)LootTable.Pick(w, rng), lvl, rng));
             }
         }

@@ -33,7 +33,7 @@ namespace Uncrowned.Core
             if (Mathf.Abs(d.x) > 0.9f || Mathf.Abs(d.y) > 1f) return;
             opened = true;
             sr.sprite = ArtKit.Sprite("Backgrounds/Props/chest_open");
-            Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? 14 : 6);
+            Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? 16 : 8, value: 1 + WorldMapData.PowerTier(GameState.CurrentStageId, GameState.CurrentLocation) / 6);
             if (secret || Random.value < 0.3f) Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? 3 : 1, crystals: true);
             Items.ItemDrop.Spawn(secret ? Items.DropSource.SecretChest : Items.DropSource.Chest, (Vector2)transform.position + Vector2.up * 0.6f);
             if (secret) Items.ItemDrop.MaybeGem(Enemies.EnemyKind.Boss, false, (Vector2)transform.position + Vector2.up * 0.6f);
@@ -75,8 +75,10 @@ namespace Uncrowned.Core
         Vector2 vel;
         float floor, age;
         bool crystal;
+        int value = 1;
 
-        public static void Burst(Vector2 pos, int count, bool crystals = false)
+        /// <param name="value">Gold each coin is worth (coins grow with the monster's tier).</param>
+        public static void Burst(Vector2 pos, int count, bool crystals = false, int value = 1)
         {
             for (int i = 0; i < count; i++)
             {
@@ -88,6 +90,7 @@ namespace Uncrowned.Core
                 if (crystals) go.transform.localScale = Vector3.one * 0.75f;
                 var c = go.AddComponent<Coin>();
                 c.crystal = crystals;
+                c.value = value;
                 c.vel = new Vector2(Random.Range(-3f, 3f), Random.Range(5f, 9f));
                 var hit = Physics2D.Raycast(pos, Vector2.down, 30f, 1 << 0);
                 c.floor = hit.collider != null ? hit.point.y : Arena.GroundY;
@@ -113,9 +116,9 @@ namespace Uncrowned.Core
                         Destroy(gameObject);
                         return;
                     }
-                    // Gold find: each coin can be worth one more.
-                    float bonus = Player.HeroStats.Current.goldFind / 100f;
-                    GameState.Gold += 1 + (Random.value < bonus % 1f ? 1 : 0) + (int)bonus;
+                    // Gold find multiplies the coin's worth; the fraction is rolled.
+                    float g = value * (1f + Player.HeroStats.Current.goldFind / 100f);
+                    GameState.Gold += (int)g + (Random.value < g % 1f ? 1 : 0);
                     Destroy(gameObject);
                     return;
                 }

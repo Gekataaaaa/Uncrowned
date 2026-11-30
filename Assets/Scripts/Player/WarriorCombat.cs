@@ -15,8 +15,13 @@ namespace Uncrowned.Player
     /// Numbers are first-pass placeholders for tuning.
     /// </summary>
     [RequireComponent(typeof(PlayerController), typeof(Mana), typeof(Health))]
-    public class WarriorCombat : MonoBehaviour
+    public class WarriorCombat : MonoBehaviour, IStatusSource
     {
+        public void CollectStatus(System.Collections.Generic.List<StatusEntry> into)
+        {
+            if (WarCryActive) into.Add(new StatusEntry { icon = "s_warcry", name = "War Cry", left = warCryTimer, total = warCryDuration });
+        }
+
         [Header("Movement while attacking")]
         [Tooltip("Walk speed multiplier while a swing is in progress.")]
         public float attackMoveSpeed = 0.675f;
@@ -107,8 +112,10 @@ namespace Uncrowned.Player
         float warCryTimer;
         bool ulting;
 
-        float AttackSpeed => WarCryActive ? warCryAttackSpeed : 1f;
-        float DamageMult => WarCryActive ? warCryDamage : 1f;
+        static HeroStats Stats => HeroStats.Current;
+        float AttackSpeed => (WarCryActive ? warCryAttackSpeed : 1f) * Stats.attackSpeed * (PotionBelt.Live != null ? PotionBelt.Live.AttackSpeedMult : 1f);
+        float DamageMult => (WarCryActive ? warCryDamage : 1f) * Stats.SkillMult * (PotionBelt.Live != null ? PotionBelt.Live.DamageMult : 1f)
+                            * (Stats.unbroken && health != null && health.Current < health.max * 0.35f ? 1.2f : 1f);
 
         void Awake()
         {
@@ -117,6 +124,43 @@ namespace Uncrowned.Player
             health = GetComponent<Health>();
             rb = GetComponent<Rigidbody2D>();
             look = GetComponent<PlayerAppearance>();
+
+            // Skill levels from tomes (SkillBooks): each level above 1 adds to its skill.
+            float L(Ability a) => HeroProgress.AbilityLevel(a) - 1;
+            for (int i = 0; i < comboDamage.Length; i++) comboDamage[i] *= 1f + 0.08f * L(Ability.Combo);
+            dashDamage *= 1f + 0.08f * L(Ability.Dash);
+            dashCooldown *= 1f - 0.03f * L(Ability.Dash);
+            wideDamage *= 1f + 0.08f * L(Ability.WideSwing);
+            wideCuts += (int)L(Ability.WideSwing) / 4;
+            warCryDuration += 0.5f * L(Ability.WarCry);
+            warCryDamage += 0.02f * L(Ability.WarCry);
+            ultLaunchDamage *= 1f + 0.1f * L(Ability.Ultimate);
+            ultSlamDamage *= 1f + 0.1f * L(Ability.Ultimate);
+            ultCooldown *= 1f - 0.03f * L(Ability.Ultimate);
+
+            // Gear and skill-tree passives (HeroStats).
+            var st = Stats;
+            dashCooldown *= st.cooldownMult;
+            wideCooldown *= st.cooldownMult;
+            warCryCooldown *= st.cooldownMult;
+            ultCooldown *= st.cooldownMult * st.ultCooldownMult;
+            wideCuts += st.extraCuts;
+            warCryDuration += st.warCryBonus;
+            ultSlamDamage *= st.ultDamageMult;
+            // Item stats: skill / basic damage, reach, mana cost.
+            for (int i = 0; i < comboDamage.Length; i++) comboDamage[i] *= 1f + st.basicDamage;
+            dashDamage *= 1f + st.skillDamage;
+            wideDamage *= 1f + st.skillDamage;
+            ultLaunchDamage *= 1f + st.skillDamage;
+            ultSlamDamage *= 1f + st.skillDamage;
+            comboRange *= 1f + st.area * 0.5f;
+            wideRange *= 1f + st.area;
+            ultLaunchRadius *= 1f + st.area;
+            ultSlamRadius *= 1f + st.area;
+            dashMana *= 1f - st.manaCost;
+            wideMana *= 1f - st.manaCost;
+            warCryMana *= 1f - st.manaCost;
+            ultMana *= 1f - st.manaCost;
 
             cooldownMax[(int)Ability.Dash] = dashCooldown;
             cooldownMax[(int)Ability.WideSwing] = wideCooldown;
@@ -182,11 +226,17 @@ namespace Uncrowned.Player
 
         void ComboHit()
         {
+            // Sword Chain turns on the spot: every hit faces the cursor, nothing waits for the last swing to end.
+            controller.FaceAim();
             bool finisher = comboIndex == 2;
             float arc = finisher ? comboFinisherArc : comboArc;
             float range = finisher ? comboRange * 1.15f : comboRange;
-            int hits = Strike(controller.Aim, range, arc, comboDamage[comboIndex], finisher ? 6f : 3f);
+            int hits = Strike(controller.Aim, range, arc, comboDamage[comboIndex] * (finisher ? Stats.finisherMult : 1f), finisher ? 6f : 3f,
+                finisher && Stats.finisherCrit);
             if (hits > 0) Mana.Restore(manaPerHit);
+            // Echo of the First Crown: the hit may land a second time.
+            if (hits > 0 && Stats.echoStrike > 0 && Random.value < Stats.echoStrike)
+                Strike(controller.Aim, range, arc, comboDamage[comboIndex] * (finisher ? Stats.finisherMult : 1f), 1f);
 
             var color = finisher ? new Color(1f, 0.85f, 0.5f, 0.9f) : new Color(1f, 1f, 1f, 0.75f);
             SpawnArcFx(controller.Aim, range, color);
@@ -197,7 +247,7 @@ namespace Uncrowned.Player
             }
 
             busy = comboStep / AttackSpeed;
-            Animate(comboIndex == 1 ? SlashB : SlashA, busy);
+            Animate(comboIndex == 1 ? SlashB : SlashA, busy, lockAction: false);
             comboIndex = (comboIndex + 1) % 3;
             comboTimer = comboWindow;
         }
@@ -244,7 +294,7 @@ namespace Uncrowned.Player
                 foreach (var e in CombatUtil.EnemiesInArc(transform.position, dir, dashHitRadius, 360f))
                 {
                     if (!hitSet.Add(e)) continue;
-                    e.Health.TakeDamage(dashDamage * DamageMult);
+                    Deal(e, dashDamage * DamageMult);
                     e.Knockback(new Vector2(dir.x * 3f, 6f));
                 }
                 FadeAndDie.Spawn(SpriteFactory.Square, new Color(0.9f, 0.9f, 1f, 0.35f), transform.position, 0, 0.8f, 0.15f);
@@ -261,6 +311,7 @@ namespace Uncrowned.Player
         void WarCry()
         {
             warCryTimer = warCryDuration;
+            if (Stats.cryHeals) { health.Heal(health.max * 0.2f); Mana.Restore(30f); }
             Animate(Shout, 0.5f);
             FadeAndDie.Spawn(SpriteFactory.Ring, new Color(1f, 0.4f, 0.2f, 0.8f), transform.position, 0, 0.5f, 0.35f, 4f);
             GameFeel.Shake(0.1f, 0.2f);
@@ -276,7 +327,7 @@ namespace Uncrowned.Player
             // Phase 1: circular swing that launches enemies.
             foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, ultLaunchRadius, 360f))
             {
-                e.Health.TakeDamage(ultLaunchDamage * DamageMult);
+                Deal(e, ultLaunchDamage * DamageMult);
                 e.KnockUp(12f, 0.9f);
             }
             FadeAndDie.Spawn(SpriteFactory.Ring, new Color(1f, 1f, 1f, 0.9f), transform.position, 0, ultLaunchRadius * 0.6f, 0.25f, 1.7f);
@@ -288,7 +339,7 @@ namespace Uncrowned.Player
             // Phase 2: slam them back into the ground for fixed damage.
             foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, ultSlamRadius, 360f))
             {
-                e.Health.TakeDamage(ultSlamDamage * DamageMult, big: true);
+                Deal(e, ultSlamDamage * DamageMult, big: true);
                 float side = Mathf.Sign(e.transform.position.x - transform.position.x);
                 e.Knockback(new Vector2(side * 10f, -14f), 0.5f);
             }
@@ -305,22 +356,46 @@ namespace Uncrowned.Player
 
         // ---------- Helpers ----------
 
-        void Animate(string[] frames, float duration)
+        /// <param name="lockAction">Skills hold their facing and block other actions until the animation ends;
+        /// basic attacks (lockAction false) leave the hero free to turn and act.</param>
+        void Animate(string[] frames, float duration, bool lockAction = true)
         {
-            // Face the cursor once at the start, then hold that side until the animation ends.
             if (!controller.FacingLocked) controller.FaceAim();
-            controller.FacingLocked = true;
-            actionLock = Mathf.Max(actionLock, duration);
+            if (lockAction)
+            {
+                // Face the cursor once at the start, then hold that side until the animation ends.
+                controller.FacingLocked = true;
+                actionLock = Mathf.Max(actionLock, duration);
+            }
             if (look != null) look.PlayAction(frames, duration);
         }
 
-        int Strike(Vector2 dir, float range, float arc, float damage, float knock)
+        /// <summary>
+        /// Every hit goes through here: Executioner, critical hits, lifesteal and Second Wind (HeroStats).
+        /// </summary>
+        void Deal(Enemy e, float damage, bool big = false, bool forceCrit = false)
+        {
+            var st = Stats;
+            var hp = e.Health;
+            if (st.executeBonus > 0 && hp.Current < hp.max * 0.3f) damage *= 1f + st.executeBonus;
+            if (e.Elite) damage *= 1f + st.eliteDamage;
+            if (e.Kind == EnemyKind.Boss) damage *= 1f + st.bossDamage;
+            bool crit = forceCrit || Random.value < st.critChance;
+            if (crit) damage *= st.critMult;
+            float before = hp.Current;
+            hp.TakeDamage(damage, big || crit);
+            float dealt = before - hp.Current;
+            if (st.lifesteal > 0 && dealt > 0) health.Heal(dealt * st.lifesteal, silent: true);
+            if (hp.IsDead && before > 0 && (st.killHeal > 0 || st.lifeOnKill > 0)) health.Heal(health.max * st.killHeal + st.lifeOnKill, silent: true);
+        }
+
+        int Strike(Vector2 dir, float range, float arc, float damage, float knock, bool forceCrit = false)
         {
             var targets = CombatUtil.EnemiesInArc(transform.position, dir, range, arc);
             int count = targets.Count;
             foreach (var e in targets.ToArray())
             {
-                e.Health.TakeDamage(damage * DamageMult);
+                Deal(e, damage * DamageMult, forceCrit: forceCrit);
                 float side = Mathf.Sign(e.transform.position.x - transform.position.x);
                 e.Knockback(new Vector2(side * knock, 0f));
             }

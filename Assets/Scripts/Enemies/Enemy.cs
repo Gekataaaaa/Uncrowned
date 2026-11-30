@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Uncrowned.Combat;
 using Uncrowned.Core;
 using UnityEngine;
@@ -14,7 +15,7 @@ namespace Uncrowned.Enemies
     public class Enemy : MonoBehaviour
     {
         public float speed = 2.4f;
-        public float damage = 8f;
+        public float damage = 13f;
         public float reach = 1.2f;
         public float windup = 0.45f;
         public float attackCooldown = 1.2f;
@@ -27,6 +28,13 @@ namespace Uncrowned.Enemies
 
         public Health Health { get; private set; }
         public EnemyKind Kind { get; private set; }
+        /// <summary>Who it fights.</summary>
+        public Health Target => target;
+        /// <summary>Stronger version with a golden tint: triple health, harder hits, more gold.</summary>
+        public bool Elite { get; private set; }
+        /// <summary>Driven by its own boss script (KingBoss): the generic walk-and-hit AI stays off.</summary>
+        public bool Scripted { get; set; }
+        public bool Flying => flying;
 
         SpriteRenderer bodySr;
         Color baseColor;
@@ -45,6 +53,16 @@ namespace Uncrowned.Enemies
         float knockX;
         float hitFlash;   // seconds left of the red flash after a hit
         const float HitFlashTime = 0.1f;
+
+        // Attack frames (Resources/Art/Mobs/Attacks, see MobAttackFrames): windup is held while winding up,
+        // then strike, impact and recover play out after the hit.
+        string look;
+        Sprite idleSprite;
+        Sprite[] attackFrames;
+        float frameDrop;           // units the current frame hangs below the feet
+        float attackDrop;
+        float attackAnim = -1f;    // seconds since the hit, while strike/impact/recover play
+        static readonly float[] AfterHit = { 0.09f, 0.27f, 0.49f };   // strike until, impact until, recover until
         static readonly Color HitColor = new(1f, 0.3f, 0.3f);
         static readonly Color WindupColor = new(1f, 0.9f, 0.3f);
 
@@ -84,14 +102,16 @@ namespace Uncrowned.Enemies
             rb.freezeRotation = true;
             rb.mass = kind == EnemyKind.Grunt ? 1f : 4f;
             var col = go.AddComponent<BoxCollider2D>();
+            col.sharedMaterial = LevelKit.Slippery;
             col.size = size;
 
             var hp = go.AddComponent<Health>();
-            hp.SetMax(kind switch { EnemyKind.Brute => 160f, EnemyKind.Boss => 900f, _ => 40f });
+            hp.SetMax(kind switch { EnemyKind.Brute => 160f, EnemyKind.Boss => 2400f, _ => 40f });
             hp.body = sr;
 
             var e = go.AddComponent<Enemy>();
             e.Kind = kind;
+            e.look = look;
             e.target = target;
             e.flying = flying;
             e.hoverY = pos.y;
@@ -99,15 +119,78 @@ namespace Uncrowned.Enemies
             e.bodyY = body.transform.localPosition.y;
             if (look == "eyeless_sovereign")
                 go.AddComponent<OrbitingEyes>().center = new Vector2(0, e.bodyY + 2.75f);
+            if (look == "king_aurelian")
+            {
+                e.Scripted = true;
+                go.AddComponent<KingBoss>();
+            }
+            else if (kind == EnemyKind.Boss)
+                go.AddComponent<BossMoves>().kit = BossMoves.For(look);
             if (kind == EnemyKind.Brute)
             {
-                e.speed = 1.7f; e.damage = 18f; e.reach = 1.8f; e.windup = 0.7f; e.poise = 0.4f;
+                e.speed = 1.7f; e.damage = 26f; e.reach = 1.8f; e.windup = 0.7f; e.poise = 0.4f;
             }
             else if (kind == EnemyKind.Boss)
             {
-                e.speed = 1.5f; e.damage = 28f; e.reach = 2.6f; e.windup = 0.9f; e.attackCooldown = 1.6f; e.poise = 0.15f;
+                e.speed = 1.5f; e.damage = 42f; e.reach = 2.6f; e.windup = 0.9f; e.attackCooldown = 1.6f; e.poise = 0.15f;
             }
             return e;
+        }
+
+        /// <summary>Enemy level: health and damage grow with the location's tier (0..99).</summary>
+        public int Tier { get; private set; }
+
+        static readonly float[] DifficultyHealth = { 1f, 2.3f, 3.7f };
+        static readonly float[] DifficultyDamage = { 1f, 1.65f, 2.25f };
+
+        public void ApplyTier(int tier)
+        {
+            Tier = tier;
+            // Full-progression balance (Tools/balance_sim.py): the hero's power grows with level, item level and
+            // quality, forging, enchanting and gems, which multiply (attack x damage% x crits), so monsters grow
+            // faster than linearly with the tier (location tier + 50 per difficulty). For a hero who forges,
+            // enchants and fills his sockets: a grunt kills him in ~25 hits, a boss in ~8, a boss lives 30-45 s.
+            int d = Mathf.Clamp(Core.GameState.Difficulty, 0, 2);
+            float t = tier;
+            Health.SetMax(Health.max * (1f + 0.057f * t + 0.0045f * t * t) * DifficultyHealth[d]);
+            damage *= (1f + 0.074f * t + 0.0035f * t * t) * DifficultyDamage[d];
+        }
+
+        /// <summary>Affixes of an empowered monster (empty for ordinary ones). See EliteAffixes.</summary>
+        public readonly List<EliteAffix> Affixes = new();
+        public bool Has(EliteAffix a) => Affixes.Contains(a);
+
+        /// <summary>
+        /// Empowered: triple health, harder hits, more loot, and 1-3 affixes that change how it fights.
+        /// It keeps its sprite, repainted in the first affix's palette, with that affix's effects around it.
+        /// </summary>
+        public void MakeElite(System.Random rng = null)
+        {
+            Elite = true;
+            Health.SetMax(Health.max * 4f);
+            damage *= 1.8f;
+            poise *= 0.5f;
+            transform.localScale = Vector3.one * 1.2f;
+            Affixes.AddRange(EliteAffixes.Roll(Tier, rng ?? new System.Random()));
+            if (Has(EliteAffix.Swift)) { speed *= 1.6f; attackCooldown *= 0.6f; windup *= 0.75f; }
+            if (Has(EliteAffix.Shielded)) Health.incoming = (_, amount) => amount * 0.55f;
+            var fx = gameObject.AddComponent<EliteFx>();
+            fx.affixes = Affixes;
+            fx.height = GetComponent<BoxCollider2D>().size.y;
+        }
+
+        /// <summary>What an empowered monster's hit does to the hero besides damage.</summary>
+        void OnHitTarget(float dealt)
+        {
+            if (Affixes.Count == 0 || target == null) return;
+            var st = target.GetComponent<Player.HeroStatus>();
+            if (st != null)
+            {
+                if (Has(EliteAffix.Burning)) st.Burn(damage * 0.3f, 3f);
+                if (Has(EliteAffix.Venomous)) st.Poison(damage * 0.2f, 5f);
+                if (Has(EliteAffix.Frozen)) st.Slow(0.55f, 2f);
+            }
+            if (Has(EliteAffix.Vampiric)) Health.Heal(Mathf.Max(dealt, damage) * 0.35f, silent: true);
         }
 
         void Awake()
@@ -120,9 +203,22 @@ namespace Uncrowned.Enemies
         {
             bodySr = transform.Find("Body").GetComponent<SpriteRenderer>();
             baseColor = bodySr.color;
+            idleSprite = bodySr.sprite;
+            LoadAttackFrames();
+            if (Affixes.Count > 0)
+            {
+                // Same drawing, the affix's palette.
+                idleSprite = EliteAffixes.Recolor(idleSprite, Affixes[0]);
+                bodySr.sprite = idleSprite;
+                if (attackFrames != null)
+                    for (int i = 0; i < attackFrames.Length; i++) attackFrames[i] = EliteAffixes.Recolor(attackFrames[i], Affixes[0]);
+                if (Has(EliteAffix.Thorns))
+                    Health.Damaged += amount => { if (target != null && !target.IsDead) target.TakeDamage(amount * 0.15f); };
+            }
             if (shadow != null) { shadowSr = shadow.GetComponent<SpriteRenderer>(); shadowScale = shadow.localScale; }
             Health.Died += OnDied;
             Health.Damaged += _ => { aggro = true; hitFlash = HitFlashTime; };
+            if (Kind != EnemyKind.Boss) gameObject.AddComponent<MobBar>();   // bosses have the HUD bar
         }
 
         public void Knockback(Vector2 force, float stun = 0.15f)
@@ -145,6 +241,47 @@ namespace Uncrowned.Enemies
         void CancelWindup()
         {
             windupTimer = -1f;
+            if (attackAnim < 0) ShowIdle();
+        }
+
+        void LoadAttackFrames()
+        {
+            if (Scripted || look == null || !MobAttackFrames.BelowFeet.TryGetValue(look, out int below)) return;
+            var frames = new Sprite[4];
+            for (int i = 0; i < 4; i++)
+            {
+                frames[i] = ArtKit.Sprite($"Mobs/Attacks/{look}/{look}_attack{i + 1}", warnIfMissing: false);
+                if (frames[i] == null) return;
+            }
+            attackFrames = frames;
+            attackDrop = below / ArtKit.PPU;
+        }
+
+        /// <summary>0 windup, 1 strike, 2 impact, 3 recover.</summary>
+        void ShowFrame(int i)
+        {
+            if (attackFrames == null) return;
+            bodySr.sprite = attackFrames[i];
+            frameDrop = attackDrop;
+            if (!flying) bodySr.transform.localPosition = new Vector3(0, bodyY - frameDrop, 0);
+        }
+
+        void ShowIdle()
+        {
+            if (attackFrames == null || bodySr == null) return;
+            bodySr.sprite = idleSprite;
+            frameDrop = 0;
+            if (!flying) bodySr.transform.localPosition = new Vector3(0, bodyY, 0);
+        }
+
+        void AnimateAfterHit()
+        {
+            if (attackAnim < 0) return;
+            attackAnim += Time.deltaTime;
+            int i = 0;
+            while (i < AfterHit.Length && attackAnim >= AfterHit[i]) i++;
+            if (i >= AfterHit.Length) { attackAnim = -1f; ShowIdle(); }
+            else ShowFrame(i + 1);
         }
 
         /// <summary>
@@ -153,6 +290,7 @@ namespace Uncrowned.Enemies
         /// </summary>
         void LateUpdate()
         {
+            AnimateAfterHit();
             var c = windupTimer >= 0 ? Color.Lerp(baseColor, WindupColor, windupTimer / windup) : baseColor;
             if (hitFlash > 0)
             {
@@ -162,17 +300,20 @@ namespace Uncrowned.Enemies
             bodySr.color = c;
 
             if (shadow == null) return;
-            float feet = transform.position.y + bodyY;
-            float height = Mathf.Max(0, feet - Arena.GroundY);
+            // The floor under the mob: ground, a ledge or a platform.
+            float feet = transform.position.y + bodyY * transform.localScale.y;
+            var hit = Physics2D.Raycast(transform.position, Vector2.down, 30f, 1 << 0);
+            float floor = hit.collider != null ? hit.point.y : Arena.GroundY;
+            float height = Mathf.Max(0, feet - floor);
             float k = Mathf.Clamp01(1f - height / 4f);
-            shadow.position = new Vector3(transform.position.x, Mathf.Min(feet, Arena.GroundY), 0);
+            shadow.position = new Vector3(transform.position.x, Mathf.Min(feet, floor), 0);
             shadow.localScale = shadowScale * Mathf.Lerp(0.5f, 1f, k);
             shadowSr.color = new Color(0, 0, 0, Mathf.Lerp(0.12f, 0.35f, k));
         }
 
         void Update()
         {
-            if (Health.IsDead) return;
+            if (Health.IsDead || Scripted) return;
 
             cooldownTimer -= Time.deltaTime;
             if (stunTimer > 0) { stunTimer -= Time.deltaTime; return; }
@@ -181,7 +322,7 @@ namespace Uncrowned.Enemies
             Vector2 to = target.transform.position - transform.position;
             if (Mathf.Abs(to.x) > 0.1f) bodySr.flipX = to.x > 0;   // sprites face left
             if (flying)
-                bodySr.transform.localPosition = new Vector3(0, bodyY + Mathf.Sin(Time.time * 3f + transform.position.x) * 0.15f, 0);
+                bodySr.transform.localPosition = new Vector3(0, bodyY - frameDrop + Mathf.Sin(Time.time * 3f + transform.position.x) * 0.15f, 0);
             if (!aggro && Mathf.Abs(to.x) < aggroRange) aggro = true;
             if (!aggro) return;
             bool inReach = Mathf.Abs(to.x) <= reach && Mathf.Abs(to.y) < 2f;
@@ -191,20 +332,27 @@ namespace Uncrowned.Enemies
                 windupTimer += Time.deltaTime;
                 if (windupTimer >= windup)
                 {
-                    if (inReach || Mathf.Abs(to.x) <= reach + 0.4f && Mathf.Abs(to.y) < 2f) target.TakeDamage(damage);
-                    CancelWindup();
+                    if (inReach || Mathf.Abs(to.x) <= reach + 0.4f && Mathf.Abs(to.y) < 2f)
+                    {
+                        float before = target.Current;
+                        target.TakeDamage(damage);
+                        OnHitTarget(before - target.Current);
+                    }
+                    windupTimer = -1f;
                     cooldownTimer = attackCooldown;
+                    if (attackFrames != null) { attackAnim = 0f; ShowFrame(1); }
                 }
             }
             else if (inReach && cooldownTimer <= 0)
             {
                 windupTimer = 0f;
+                ShowFrame(0);
             }
         }
 
         void FixedUpdate()
         {
-            if (Health.IsDead) return;
+            if (Health.IsDead || Scripted) return;
             float move = 0;
             if (aggro && stunTimer <= 0 && windupTimer < 0 && target != null && !target.IsDead)
             {
@@ -217,7 +365,9 @@ namespace Uncrowned.Enemies
             rb.linearVelocity = new Vector2(move + knockX, vy);
             knockX = Mathf.Lerp(knockX, 0, 8f * Time.fixedDeltaTime);
 
+            // Kept inside a locked fight (ambush, boss arena); mobs elsewhere in the level are left alone.
             var p = rb.position;
+            if (p.x < Arena.MinX - 1.5f || p.x > Arena.MaxX + 1.5f) return;
             float cx = Arena.ClampX(p.x);
             if (cx != p.x) { rb.position = new Vector2(cx, p.y); knockX = 0; }
         }
@@ -226,6 +376,21 @@ namespace Uncrowned.Enemies
         {
             FadeAndDie.Spawn(SpriteFactory.Circle, new Color(1f, 0.5f, 0.3f, 0.8f), transform.position, 0, 1f, 0.3f, Kind == EnemyKind.Boss ? 5f : 2.2f);
             if (Kind == EnemyKind.Boss) { GameFeel.Shake(0.4f, 0.5f); GameFeel.HitStop(0.2f); }
+            int gold = Kind switch { EnemyKind.Boss => 30, EnemyKind.Brute => 3, _ => 1 } * (Elite ? 5 : 1);
+            Coin.Burst(transform.position, gold);
+            if (Has(EliteAffix.Explosive)) EliteBlast.Spawn(transform.position, target, damage * 1.5f);
+            int crystals = Kind == EnemyKind.Boss ? 5 + Random.Range(0, 4) : Elite ? 1 + Random.Range(0, 2) : 0;
+            if (crystals > 0) Coin.Burst(transform.position, crystals, crystals: true);
+            // Experience and loot (see LootTable for the chances).
+            int xp = Kind switch { EnemyKind.Boss => 150, EnemyKind.Brute => 15, _ => 5 } * (Elite ? 4 : 1);
+            Player.HeroProgress.AddXp(Mathf.RoundToInt(xp * (1f + Tier * 0.12f) * (1f + Player.HeroStats.Current.xpBonus) * (1f + 0.5f * GameState.Difficulty)));
+            var source = Kind == EnemyKind.Boss ? Items.DropSource.Boss : Elite ? Items.DropSource.Elite
+                       : Kind == EnemyKind.Brute ? Items.DropSource.Brute : Items.DropSource.Monster;
+            Items.ItemDrop.Spawn(source, transform.position);
+            Items.ItemDrop.MaybeGem(Kind, Elite, transform.position);
+            Items.Crafting.MaybeDrop(Kind, Elite, transform.position);
+            Player.PotionBelt.MaybeDrop(Kind, Elite, transform.position);
+            Story.Quests.OnKill(GameState.CurrentStageId, Elite);
             Destroy(gameObject);
         }
     }

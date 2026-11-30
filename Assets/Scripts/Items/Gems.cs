@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using Uncrowned.Core;
+using UnityEngine;
+
+namespace Uncrowned.Items
+{
+    /// <summary>Kinds of socket gems. Same order as Tools/ArtGen/gem_icons.py.</summary>
+    public enum GemKind { Ruby, Bloodstone, Sunstone, Onyx, Jade, Sapphire, Emerald, Amethyst, Diamond }
+
+    /// <summary>Which gear a gem fits into.</summary>
+    public enum GemFit { Weapon, Armor, Artifact, Any }
+
+    /// <summary>A gem set into an item's socket.</summary>
+    [Serializable]
+    public struct GemStone
+    {
+        public GemKind kind;
+        public int tier;   // 1..5
+        public GemStone(GemKind k, int t) { kind = k; tier = t; }
+    }
+
+    /// <summary>
+    /// Socket gems: 9 kinds, each with its own bonus and the gear it fits (weapon only, armor pieces only,
+    /// rings and amulets only, or anything), in 5 tiers. Three of a kind and tier combine into the next tier at
+    /// the Artisan; any gem breaks into dust, and dust makes new chipped gems. Gems wait in a pouch
+    /// (Inventory.Gem*), not in the bag, until they are set into an item.
+    /// </summary>
+    public static class Gems
+    {
+        public const int MaxTier = 5;
+        public const int MaxSockets = 3;
+        static readonly string[] TierNames = { "Chipped", "Flawed", "", "Flawless", "Perfect" };
+        static readonly float[] TierMult = { 1f, 2f, 3.5f, 5.5f, 8f };
+
+        public static (string name, GemFit fit, Stat stat, float perTier) Info(GemKind k) => k switch
+        {
+            GemKind.Ruby => ("Ruby of Fury", GemFit.Weapon, Stat.DamagePct, 2.5f),
+            GemKind.Bloodstone => ("Bloodstone", GemFit.Weapon, Stat.Lifesteal, 0.5f),
+            GemKind.Sunstone => ("Sunstone", GemFit.Weapon, Stat.CritDamage, 5f),
+            GemKind.Onyx => ("Onyx", GemFit.Armor, Stat.Armor, 8f),
+            GemKind.Jade => ("Jade", GemFit.Armor, Stat.HealthPct, 2f),
+            GemKind.Sapphire => ("Sapphire", GemFit.Artifact, Stat.CritChance, 1f),
+            GemKind.Emerald => ("Emerald", GemFit.Artifact, Stat.CooldownReduction, 1.5f),
+            GemKind.Amethyst => ("Amethyst", GemFit.Artifact, Stat.MagicFind, 5f),
+            _ => ("Diamond", GemFit.Any, Stat.Health, 12f),
+        };
+
+        public static string Name(GemStone g)
+        {
+            string t = TierNames[g.tier - 1];
+            return (t.Length > 0 ? t + " " : "") + Info(g.kind).name;
+        }
+
+        public static float Value(GemStone g) => Info(g.kind).perTier * TierMult[g.tier - 1];
+        public static string Bonus(GemStone g) => Item.StatText(Info(g.kind).stat, Value(g));
+        public static string Icon(GemStone g) => $"Gems/{g.kind.ToString().ToLowerInvariant()}_{g.tier}";
+
+        public static string FitName(GemFit f) => f switch
+        {
+            GemFit.Weapon => "weapons only",
+            GemFit.Armor => "helmet, armor, gloves, boots",
+            GemFit.Artifact => "rings and amulets only",
+            _ => "any gear",
+        };
+
+        public static bool Fits(GemKind k, Slot s) => Info(k).fit switch
+        {
+            GemFit.Weapon => s == Slot.Weapon,
+            GemFit.Armor => s is Slot.Helmet or Slot.Armor or Slot.Gloves or Slot.Boots,
+            GemFit.Artifact => s is Slot.Ring or Slot.Amulet,
+            _ => true,
+        };
+
+        /// <summary>Dust from breaking a gem; making a chipped gem costs DustForNew.</summary>
+        public static int DustFrom(int tier) => 5 * (int)Mathf.Pow(3, tier - 1);
+        public const int DustForNew = 30;
+        public static int CombineGold(int tier) => 40 * tier * tier;
+        public static int SocketCrystals(Item it) => 3 * (it.sockets + 1);
+        public static int SocketGold(Item it) => 50 + it.level * 10 * (it.sockets + 1);
+        public static int UnsetGold(Item it) => 20 + it.level * 2;
+
+        /// <summary>How many sockets a fresh item gets: better quality, more sockets.</summary>
+        public static int RollSockets(Rarity r, System.Random rng) => r switch
+        {
+            Rarity.Common => rng.NextDouble() < 0.15 ? 1 : 0,
+            Rarity.Magic => rng.NextDouble() < 0.5 ? 1 : 0,
+            Rarity.Rare => 1 + (rng.NextDouble() < 0.35 ? 1 : 0),
+            Rarity.Epic => 2,
+            Rarity.Legendary => 2 + (rng.NextDouble() < 0.4 ? 1 : 0),
+            _ => 1 + (rng.NextDouble() < 0.5 ? 1 : 0),
+        };
+
+        /// <summary>A gem that drops: tier follows the monster level, now and then one better.</summary>
+        public static GemStone Roll(int monsterLevel, System.Random rng)
+        {
+            int tier = Mathf.Clamp(1 + monsterLevel / 13 + (rng.NextDouble() < 0.15 ? 1 : 0) - (rng.NextDouble() < 0.3 ? 1 : 0), 1, MaxTier);
+            return new GemStone((GemKind)rng.Next(Enum.GetValues(typeof(GemKind)).Length), tier);
+        }
+
+        public static float GemDropChance(Enemies.EnemyKind kind, bool elite) => kind == Enemies.EnemyKind.Boss ? 1f : elite ? 0.3f : kind == Enemies.EnemyKind.Brute ? 0.06f : 0.025f;
+
+        // ---------------------------------------------------------------- the Artisan's work
+
+        public static string Combine(GemStone g)
+        {
+            if (g.tier >= MaxTier) return "Already perfect";
+            if (Inventory.GemCount(g) < 3) return "Needs three of the same gem";
+            if (GameState.Gold < CombineGold(g.tier)) return "Not enough gold";
+            GameState.Gold -= CombineGold(g.tier);
+            Inventory.TakeGem(g, 3);
+            var up = new GemStone(g.kind, g.tier + 1);
+            Inventory.AddGem(up);
+            return Name(up) + "!";
+        }
+
+        public static string Shatter(GemStone g)
+        {
+            if (!Inventory.TakeGem(g, 1)) return "";
+            GameState.Dust += DustFrom(g.tier);
+            Inventory.Touched();
+            return $"+{DustFrom(g.tier)} dust";
+        }
+
+        public static string CraftNew(GemKind k)
+        {
+            if (GameState.Dust < DustForNew) return "Not enough dust";
+            GameState.Dust -= DustForNew;
+            var g = new GemStone(k, 1);
+            Inventory.AddGem(g);
+            return Name(g) + " cut from dust";
+        }
+
+        public static string AddSocket(Item it)
+        {
+            if (it.sockets >= MaxSockets) return "No room for another socket";
+            if (GameState.Gold < SocketGold(it) || GameState.Crystals < SocketCrystals(it)) return "Not enough gold or crystals";
+            GameState.Gold -= SocketGold(it);
+            GameState.Crystals -= SocketCrystals(it);
+            it.sockets++;
+            Inventory.Touched();
+            return "A new socket";
+        }
+
+        public static string Insert(Item it, GemStone g)
+        {
+            if (!Fits(g.kind, it.slot)) return $"{Info(g.kind).name} fits {FitName(Info(g.kind).fit)}";
+            if (it.gems.Count >= it.sockets) return "No free socket";
+            if (!Inventory.TakeGem(g, 1)) return "";
+            it.gems.Add(g);
+            Inventory.Touched();
+            return Name(g) + " set";
+        }
+
+        /// <summary>Takes every gem out of an item, back into the pouch (for a small fee).</summary>
+        public static string Unset(Item it)
+        {
+            if (it.gems.Count == 0) return "No gems to remove";
+            if (GameState.Gold < UnsetGold(it)) return "Not enough gold";
+            GameState.Gold -= UnsetGold(it);
+            foreach (var g in it.gems) Inventory.AddGem(g, save: false);
+            it.gems.Clear();
+            Inventory.Touched();
+            return "Gems returned to the pouch";
+        }
+    }
+}

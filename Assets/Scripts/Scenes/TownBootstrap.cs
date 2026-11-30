@@ -1,3 +1,4 @@
+using Uncrowned.Items;
 using Uncrowned.Core;
 using Uncrowned.Player;
 using Uncrowned.UI;
@@ -8,8 +9,9 @@ using UnityEngine.UI;
 namespace Uncrowned.Scenes
 {
     /// <summary>
-    /// Lastlight, the peaceful town in a cave: houses, a forge, the campfire square, townsfolk and the
-    /// road back to the world map. Services (forge, merchant...) will be decided later.
+    /// A town: houses, a forge, the campfire square, townsfolk and the road back to the world map.
+    /// Four towns on the map (Lastlight, Gallows Rest, Cinderwatch, Lowgate) share this scene and its art
+    /// for now; the name comes from the map node. Services (forge, merchant...) will be decided later.
     /// </summary>
     public class TownBootstrap : MonoBehaviour
     {
@@ -18,7 +20,40 @@ namespace Uncrowned.Scenes
         const float CampfireX = 28f;
 
         Transform hero;
-        Text prompt;
+        readonly System.Collections.Generic.List<(float x, Service? svc, string name, float top, SpriteRenderer sr)> npcs = new();
+        string townId;
+        Text elderMark;
+
+        /// <summary>A house with its foot (bottom of the left wall, 16 px in) at x.</summary>
+        static void House(Transform level, string path, float x)
+        {
+            var s = ArtKit.Sprite(path);
+            if (s != null) ArtKit.Place(level, path, new Vector2(x, 0), -30, new Vector2(16, s.rect.height - 1));
+        }
+
+        /// <summary>A townsperson with a service, and their name over their head.</summary>
+        Text Npc(Transform level, string sprite, float x, Service? svc, string name, Color tint, bool flip, float scale = 1f)
+        {
+            var sr = ArtKit.Place(level, sprite, new Vector2(x, 0), 4);
+            sr.color = tint;
+            sr.flipX = flip;
+            sr.transform.localScale = Vector3.one * scale;
+            float labelY = (sr.sprite != null ? sr.sprite.rect.height / ArtKit.PPU * scale : 2f) + 0.45f;
+            npcs.Add((x, svc, name, labelY - 0.3f, sr));   // the "E" plate hangs just under the name
+            var label = new GameObject(name + " Label", typeof(RectTransform));
+            label.transform.position = new Vector3(x, labelY, 0);
+            var canvas = label.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.sortingOrder = 40;
+            ((RectTransform)label.transform).sizeDelta = new Vector2(500, 60);
+            label.transform.localScale = Vector3.one * 0.0075f;
+            var t = UiKit.Text(label.transform, name, 40, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(500, 60), color: UiKit.Gold);
+            t.font = UiKit.TitleFont;
+            t.fontSize = 34;
+            t.rectTransform.anchoredPosition = new Vector2(0, 2);
+            TextPlate.Nameplate(t);
+            return t;
+        }
 
         void Awake()
         {
@@ -31,27 +66,53 @@ namespace Uncrowned.Scenes
             LevelKit.EnsureGlobalLight();
             new GameObject("GameFeel").AddComponent<GameFeel>();
 
-            var level = LevelKit.BuildGround(Length);
-            ArtKit.Backdrop("Town", Camera.main);
-            ArtKit.GroundStrip(level, "Town/ground_tile", -20f, Length + 20f);
+            // Each town has its own look (Tools/ArtGen/towns.py); Lastlight keeps its cave (Art/Town).
+            var town = WorldMapData.Get(GameState.CurrentStageId);
+            if (town == null || town.kind != NodeKind.Town) town = WorldMapData.Get("town");
+            string folder = town.id switch { "town2" => "Towns/GallowsRest", "town3" => "Towns/Cinderwatch", "town4" => "Towns/Lowgate", _ => "Town" };
+            string houses = folder == "Town" ? "Towns/Lastlight" : folder;
 
-            // Buildings: pivots are the bottom of the left wall (the sprites leave room for window glow).
-            ArtKit.Place(level, "Town/Objects/house_small", new Vector2(4f, 0), -30, new Vector2(12, 52));
-            ArtKit.Place(level, "Town/Objects/house_large", new Vector2(15f, 0), -30, new Vector2(12, 60));
+            var level = LevelKit.BuildGround(Length);
+            ArtKit.Backdrop(folder, Camera.main);
+            ArtKit.GroundStrip(level, folder + "/ground_tile", -20f, Length + 20f);
+
+            // Buildings: pivots are the bottom of the left wall (the sprites leave room for glow and smoke).
+            House(level, houses + "/house_large", 1f);
+            House(level, houses + "/house_small", 14f);
             ArtKit.Place(level, "Town/Objects/forge", new Vector2(38f, 0), -30, new Vector2(10, 91));
-            ArtKit.Place(level, "Town/Objects/house_small", new Vector2(47f, 0), -30, new Vector2(12, 52));
+            // The altar of salvage stands alone by the road out (x 53.5).
+            if (folder != "Town") ArtKit.Place(level, folder + "/landmark", new Vector2(30.5f, 0), -32);
             ArtKit.Place(level, "Town/Objects/lantern_string", new Vector2(6.4f, 2.5f), -25, new Vector2(5, 10));
             ArtKit.Place(level, "Town/Objects/lantern_string", new Vector2(28.5f, 2.6f), -25, new Vector2(5, 10));
 
             // Campfire in the square, with its light pool (drawn at x = 150 px of the 320 px layer).
             var fire = ArtKit.Place(level, "Town/Objects/campfire_0", new Vector2(CampfireX, 0), -5);
             SpriteFrames.Play(fire, "Town/Objects/campfire_", 3, 8f);
-            ArtKit.WorldLayer(level, "Town/5_lights", CampfireX + (160 - 150) / ArtKit.PPU, 30);
+            ArtKit.WorldLayer(level, folder + "/5_lights", CampfireX + (160 - 150) / ArtKit.PPU * ArtKit.ViewScale, 30);
 
-            // Townsfolk (roles to be decided).
-            ArtKit.Place(level, "Town/Objects/npc_merchant", new Vector2(13f, 0), 4);
-            ArtKit.Place(level, "Town/Objects/npc_elder", new Vector2(25f, 0), 4);
-            ArtKit.Place(level, "Town/Objects/npc_blacksmith", new Vector2(42.5f, 0), 4).flipX = true;
+            // The same townsfolk in every town (E to talk), and the altar of salvage.
+            Npc(level, "Town/Objects/npc_merchant", 11f, Service.Shop, "Merchant", Color.white, false);
+            Npc(level, "Backgrounds/Props/chest_closed", 19.5f, Service.Stash, "Stash", Color.white, false, 2f);
+            Npc(level, "Town/Objects/npc_elder", 24.5f, Service.Enchanter, "Enchanter", new Color(0.8f, 0.7f, 1f), false);
+            Npc(level, "Town/Objects/npc_merchant", 33.5f, Service.Artisan, "Artisan", new Color(0.7f, 0.95f, 0.9f), true);
+            Npc(level, "Town/Objects/npc_blacksmith", 42.5f, Service.Forge, "Blacksmith", Color.white, true);
+            Npc(level, "Town/Objects/npc_blacksmith", 47f, Service.Craft, "Armorer", new Color(0.85f, 0.9f, 1f), false);
+            Npc(level, "Town/Objects/salvage_altar", 53.5f, Service.Salvage, "Altar of Salvage", Color.white, false, 1.4f);
+
+            // Things of the town's own land between the townsfolk, and its air (Core/Ambience.cs).
+            BiomeProps(level, town.id);
+            Ambience.ForTown(town.id);
+            Ambience.FireLight(level, new Vector2(CampfireX, 0.8f), new Color(1f, 0.6f, 0.3f), 4.5f, 0.45f);
+            Ambience.Smoke(level, new Vector2(CampfireX, 1.4f), new Color(0.35f, 0.32f, 0.36f, 0.35f));
+
+            // The town's elder tells the story and gives quests (Story/Quests.cs); a gold "!" or "?" over the name.
+            townId = town.id;
+            var elder = Story.Talk.ElderOf(town.id);
+            var elderName = Npc(level, elder.sprite, 7.6f, null, elder.title, new Color(1f, 0.88f, 0.7f), false);
+            elderMark = UiKit.Text(elderName.transform.parent, "", 96, new Vector2(0.5f, 0.5f), new Vector2(0, 70), new Vector2(120, 110), color: new Color(1f, 0.85f, 0.3f));
+            elderMark.verticalOverflow = VerticalWrapMode.Overflow;
+            elderMark.font = UiKit.TitleFont;
+            elderMark.fontStyle = FontStyle.Bold;
 
             // Road out.
             LevelKit.Block(level, new Vector2(ExitX, 2f), new Vector2(0.5f, 4f), new Color(0.4f, 0.3f, 0.2f), -3);
@@ -59,22 +120,95 @@ namespace Uncrowned.Scenes
             ArtKit.Place(level, "Town/Objects/lantern", new Vector2(ExitX + 1.3f, 3.05f), -2, new Vector2(7, 0));
 
             var ui = UiKit.Canvas("Town UI");
-            UiKit.Text(ui, "LASTLIGHT", 44, new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(800, 60), color: UiKit.Gold).fontStyle = FontStyle.Bold;
-            UiKit.Text(ui, "A refuge on the rim of the Abyss", 22, new Vector2(0.5f, 1), new Vector2(0, -105), new Vector2(800, 30), color: UiKit.Muted);
-            UiKit.Text(ui, "A / D - walk    Space - jump    Esc - world map", 18, new Vector2(0, 1), new Vector2(260, -40), new Vector2(480, 30),
-                TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.5f));
-            prompt = UiKit.Text(ui, "", 28, new Vector2(0.5f, 0), new Vector2(0, 160), new Vector2(800, 40), color: UiKit.Gold);
+            UiKit.Button(ui, "Crown Shop", new Vector2(1, 1), new Vector2(-130, -50), new Vector2(220, 56), ShopUi.Open, 22);
+            UiKit.Banner(ui, town.title.ToUpperInvariant(), new Vector2(0.5f, 1), new Vector2(0, -60), 560, 38);
+            TextPlate.Add(UiKit.Text(ui, WorldMapData.Regions[town.region], 22, new Vector2(0.5f, 1), new Vector2(0, -118), new Vector2(800, 30), color: UiKit.Muted));
+            TextPlate.Add(UiKit.Text(ui, "A / D - walk    Space - jump    E - talk    I - inventory    K - skills    Esc - pause", 18, new Vector2(0, 1), new Vector2(390, -40), new Vector2(740, 30),
+                TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.5f)));
+        }
+
+        /// <summary>
+        /// The town's props in the gaps between the townsfolk (x 17, 21.8, 26.2, 36, 40.3, 44.8, 50.3): crystals and
+        /// stalagmites in Lastlight's cave, cages on the ropes of Gallows Rest, braziers and banners at Cinderwatch,
+        /// lamp posts and puddles in Lowgate. Hanging things swing, fires flicker and smoke.
+        /// </summary>
+        static void BiomeProps(Transform level, string town)
+        {
+            const string P = "Backgrounds/Props/";
+            void Put(string name, float x, int order = -28) => ArtKit.Place(level, P + name, new Vector2(x, 0), order);
+            void Lamp(float x)
+            {
+                Put("lamp_post", x);
+                Ambience.FireLight(level, new Vector2(x, 2.5f), new Color(1f, 0.78f, 0.45f), 3f, 0.5f);
+            }
+            void Brazier(float x)
+            {
+                Put("iron_brazier", x, -6);
+                Ambience.FireLight(level, new Vector2(x, 1.6f), new Color(1f, 0.55f, 0.25f), 3.5f, 0.55f);
+                Ambience.Smoke(level, new Vector2(x, 2f), new Color(0.3f, 0.28f, 0.3f, 0.3f));
+            }
+            switch (town)
+            {
+                case "town2":   // Gallows Rest
+                    Ambience.Hang(level, P + "hanging_rope", 17f, ArtKit.ScreenTop + 0.3f, -27, 2.5f, 0.6f);
+                    Ambience.Hang(level, P + "hanging_cage", 36f, ArtKit.ScreenTop - 0.2f, -27, 3.5f, 0.7f);
+                    Ambience.Hang(level, P + "hanging_keys", 45.5f, ArtKit.ScreenTop + 0.2f, -27, 4f, 0.9f);
+                    Lamp(21.8f); Put("stake_fence", 26.2f); Put("skull_pile", 40.3f, -6); Lamp(50.3f);
+                    break;
+                case "town3":   // Cinderwatch
+                    Brazier(21.8f); Put("march_banner", 26.2f); Put("ember_pile", 36f, -6); Put("charred_stump", 40.3f, -6);
+                    Put("stake_fence", 44.8f); Brazier(50.3f);
+                    break;
+                case "town4":   // Lowgate
+                    Lamp(21.8f); Put("puddle", 26.2f, -6); Put("eye_banner", 36f); Put("stake_fence", 40.3f); Put("puddle", 44.8f, -6); Lamp(50.3f);
+                    break;
+                default:        // Lastlight, in the cave
+                    Ambience.Hang(level, P + "hanging_cage", 17f, ArtKit.ScreenTop + 0.2f, -27, 3f, 0.6f);
+                    Ambience.Hang(level, P + "hanging_rope", 40.3f, ArtKit.ScreenTop + 0.3f, -27, 2f, 0.5f);
+                    Put("crystal_violet_large", 21.8f); Put("crystal_teal_small", 26.2f, -6); Put("stalagmite", 36f);
+                    Put("skull_pile", 44.8f, -6); Put("crystal_teal_large", 50.3f);
+                    break;
+            }
+        }
+
+        static string Action(Service? svc) => svc switch
+        {
+            Service.Shop => "Buy and sell",
+            Service.Stash => "Store items",
+            Service.Enchanter => "Re-roll stats",
+            Service.Artisan => "Gems and sockets",
+            Service.Forge => "Upgrade gear",
+            Service.Craft => "Craft gear",
+            Service.Salvage => "Break gear into scrap",
+            null => "Talk",
+            _ => "Talk",
+        };
+
+        /// <summary>E at a townsperson: the chest and the altar open at once, everyone else talks first.</summary>
+        void TalkTo(Service? svc, string name, SpriteRenderer sr)
+        {
+            if (svc is Service.Stash or Service.Salvage) { ServiceUi.Open(svc.Value); return; }
+            var node = svc.HasValue ? Story.Talk.ForService(svc.Value, townId) : Story.Talk.Elder(townId);
+            DialogueUi.Open(name, sr.sprite, sr.color, node);
         }
 
         void Update()
         {
             if (SceneTransition.Busy) return;
+            if (GameMenus.Handle()) return;
             bool atExit = hero.position.x > ExitX - 2.5f;
-            prompt.text = atExit ? "E - Leave for the world map" : "";
+            elderMark.text = Story.Quests.Marker(Story.Talk.ElderOf(townId).name);
+            (float x, Service? svc, string name, float top, SpriteRenderer sr)? near = null;
+            foreach (var n in npcs)
+                if (Mathf.Abs(hero.position.x - n.x) < 1.6f) near = n;
+            if (atExit) InteractPrompt.Show(new Vector3(ExitX + 0.6f, 3f, 0), "Leave for the world map");
+            else if (near.HasValue) InteractPrompt.Show(new Vector3(near.Value.x, near.Value.top, 0), Action(near.Value.svc));
 
             var kb = Keyboard.current;
             if (kb == null) return;
-            if (kb.escapeKey.wasPressedThisFrame || (atExit && kb.eKey.wasPressedThisFrame))
+            if (kb.escapeKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame) { PauseMenu.Open(); return; }
+            if (near.HasValue && kb.eKey.wasPressedThisFrame) { TalkTo(near.Value.svc, near.Value.name, near.Value.sr); return; }
+            if (atExit && kb.eKey.wasPressedThisFrame)
                 SceneTransition.Load(GameState.WorldMapScene);
         }
     }

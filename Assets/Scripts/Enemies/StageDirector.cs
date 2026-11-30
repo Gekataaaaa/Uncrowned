@@ -1,122 +1,211 @@
+using System.Collections;
 using System.Collections.Generic;
 using Uncrowned.Combat;
 using Uncrowned.Core;
+using Uncrowned.UI;
 using UnityEngine;
 
 namespace Uncrowned.Enemies
 {
     /// <summary>
-    /// Linear stage, left to right. Enemy groups stand along the road and the camera scrolls freely.
-    /// Only the boss arena (two screens wide) locks: once inside, the way back closes until the boss dies.
-    ///
-    /// Layout rules: at least `minEnemies` per stage, no more than `maxPerGroup` in one spot,
-    /// groups spaced `groupSpacingScreens` screens apart.
+    /// Runs one location (see LocationBuilder, Docs/Darkrise.md): enemy groups stand along the sections,
+    /// portals open behind the hero, ambush sections lock until their waves are dead.
+    /// Locations 1-9 of a zone end at a gate that leads to the next location; location 10 ends in the boss
+    /// arena, which locks once entered and clears the whole zone when the boss falls.
     /// </summary>
     public class StageDirector : MonoBehaviour
     {
-        public enum State { Road, BossFight, Cleared }
+        public enum State { Road, Ambush, BossFight, Cleared }
 
         public Health player;
         public string stageId = "1-1";
-        /// <summary>Who lives on this stage; set before Start (defaults to the stage id's theme).</summary>
+        public int locationIndex = 1;
+        /// <summary>Who lives on this stage; set before Init (defaults to the stage id's theme).</summary>
         [System.NonSerialized] public StageTheme theme;
         public string bossName => theme.bossName;
 
-        [Header("Layout")]
-        public int minEnemies = 50;
-        public int maxPerGroup = 7;
-        public float groupSpacingScreens = 1.5f;
-        public int seed = 11;
-
+        public LocationLayout Layout { get; private set; }
+        public int Tier { get; private set; }
+        public bool HasBoss => Layout.hasBoss;
         public float ScreenWidth { get; private set; }
-        public float BossArenaStart { get; private set; }
-        public float BossArenaEnd { get; private set; }
+        public float BossArenaStart => Layout.bossArenaStart;
+        public float BossArenaEnd => Layout.bossArenaEnd;
+        /// <summary>Where the road ends: the boss arena, or the exit gate.</summary>
+        public float RoadEnd => Layout == null ? 0f : HasBoss ? Layout.bossArenaStart : Layout.exitX;
         public State Current { get; private set; } = State.Road;
         public Enemy Boss { get; private set; }
-        public int TotalEnemies { get; private set; }
+        public string LocationLabel { get; private set; }
 
-        readonly List<(float x, int grunts, int brutes)> groups = new();
-        readonly List<Enemy> roadEnemies = new();
+        public float Progress => player == null || RoadEnd <= 0 ? 0 : Mathf.Clamp01(player.transform.position.x / RoadEnd);
 
-        public int RoadEnemiesAlive
-        {
-            get { roadEnemies.RemoveAll(e => e == null); return roadEnemies.Count; }
-        }
+        readonly List<GameObject> barriers = new();
 
-        public float Progress => player == null || BossArenaStart <= 0 ? 0 : Mathf.Clamp01(player.transform.position.x / BossArenaStart);
-
-        /// <summary>Plans the group layout. Call before building the level so its length is known.</summary>
+        /// <summary>Plans the layout. Call before building the level so its length is known.</summary>
         public void Init()
         {
             theme ??= StageTheme.For(stageId);
             var cam = Camera.main;
             ScreenWidth = cam.orthographicSize * 2f * cam.aspect;
-            float spacing = ScreenWidth * groupSpacingScreens;
-
-            var rng = new System.Random(seed);
-            groups.Clear();
-            int total = 0;
-            float x = ScreenWidth;   // first group one screen in
-            while (total < minEnemies)
-            {
-                int size = Mathf.Min(maxPerGroup, rng.Next(4, maxPerGroup + 1));
-                // Heavier enemies appear more often deeper in the stage.
-                int brutes = Mathf.Min(size - 1, rng.Next(0, 1 + groups.Count / 3));
-                groups.Add((x, size - brutes, brutes));
-                total += size;
-                x += spacing;
-            }
-            TotalEnemies = total;
-            BossArenaStart = x;
-            BossArenaEnd = BossArenaStart + ScreenWidth * 2f;
+            Tier = WorldMapData.PowerTier(stageId, locationIndex);   // monsters: difficulty included
+            Layout = LocationBuilder.Plan(WorldMapData.Tier(stageId, locationIndex), WorldMapData.IsBossLocation(locationIndex), ScreenWidth);
+            var zone = WorldMapData.Get(stageId);
+            LocationLabel = zone != null ? WorldMapData.LocationName(zone, locationIndex) : stageId;
 
             Arena.MinX = 0f;
-            Arena.MaxX = BossArenaEnd;
+            Arena.MaxX = Layout.length;
         }
 
         void Start()
         {
-            if (ScreenWidth <= 0) Init();
-            var rng = new System.Random(seed + 1);
-            foreach (var g in groups)
+            if (Layout == null) Init();
+            if (Rift.IsHere(stageId, locationIndex)) Rift.Start(Layout);
+            var rng = new System.Random(Tier * 31 + 7);
+            foreach (var g in Layout.spawns)
             {
-                for (int i = 0; i < g.grunts; i++)
+                int n = g.grunts + g.brutes;
+                float step = n > 1 ? Mathf.Min(1.4f, (g.x1 - g.x0) / (n - 1)) : 0;
+                float x = n > 1 ? (g.x0 + g.x1) / 2f - step * (n - 1) / 2f : (g.x0 + g.x1) / 2f;
+                // Harder difficulties empower more groups.
+                bool eliteDone = !(g.elite || rng.NextDouble() < 0.15 * GameState.Difficulty || Rift.Has(RiftMod.Empowered) && rng.NextDouble() < 0.33);
+                for (int i = 0; i < n; i++, x += step)
                 {
-                    string look = theme.grunts[rng.Next(theme.grunts.Length)];
-                    bool flies = look == StageTheme.Flyer;
-                    roadEnemies.Add(Enemy.Create(EnemyKind.Grunt, new Vector2(g.x + i * 1.3f, flies ? 2.4f : 1.5f), player, look, flies));
+                    var e = SpawnOne(i >= g.grunts, x, g.floor, rng);
+                    if (!eliteDone) { e.MakeElite(rng); eliteDone = true; }
                 }
-                for (int i = 0; i < g.brutes; i++)
-                    roadEnemies.Add(Enemy.Create(EnemyKind.Brute, new Vector2(g.x + g.grunts * 1.3f + 1f + i * 1.8f, 2f), player, theme.brute));
             }
+        }
+
+        Enemy SpawnOne(bool brute, float x, float floor, System.Random rng)
+        {
+            floor = Mathf.Max(floor, Layout.FloorAt(x));
+            Enemy e;
+            if (brute) e = Enemy.Create(EnemyKind.Brute, new Vector2(x, floor + 2f), player, theme.brute);
+            else
+            {
+                string look = theme.grunts[rng.Next(theme.grunts.Length)];
+                bool flies = StageTheme.Flies(look);
+                e = Enemy.Create(EnemyKind.Grunt, new Vector2(x, floor + (flies ? 2.4f : 1.5f)), player, look, flies);
+            }
+            e.ApplyTier(Tier);
+            Rift.Apply(e);
+            return e;
         }
 
         void Update()
         {
-            if (player == null || player.IsDead) return;
+            if (player == null || player.IsDead || Layout == null) return;
+            float px = player.transform.position.x;
+            if (Current != State.Cleared) Rift.Tick(Time.deltaTime);
 
             switch (Current)
             {
                 case State.Road:
-                    if (player.transform.position.x > BossArenaStart + 2f)
+                    foreach (var p in Layout.portals)
+                        if (!p.done && px > p.triggerX) { p.done = true; StartCoroutine(PortalSpawn(p.spawnX, p.floor, p.count, null)); }
+
+                    foreach (var a in Layout.ambushes)
+                        if (!a.done && px > a.trigger) { a.done = true; StartCoroutine(Ambush(a)); return; }
+
+                    if (HasBoss && px > BossArenaStart + 2f)
                     {
                         Current = State.BossFight;
                         Arena.MinX = BossArenaStart; // the gate closes behind the player
                         Boss = Enemy.Create(EnemyKind.Boss, new Vector2(BossArenaEnd - 4f, 3f), player, theme.boss);
+                        Boss.ApplyTier(Tier);
                         Boss.aggroRange = 999f;
+                        if (Boss.TryGetComponent<BossMoves>(out var moves)) moves.minionPool = theme.grunts;
                         GameFeel.Shake(0.25f, 0.4f);
+                    }
+                    else if (!HasBoss && px > Layout.exitX - 1f)
+                    {
+                        Clear();
                     }
                     break;
 
                 case State.BossFight:
                     if (Boss == null)
                     {
-                        Current = State.Cleared;
                         Arena.MinX = 0f;
-                        GameState.MarkCleared(stageId);
+                        GameState.MarkCleared(stageId);   // the zone: opens the next one on the map
+                        Clear();
                     }
                     break;
             }
+        }
+
+        void Clear()
+        {
+            Current = State.Cleared;
+            GameState.MarkCleared(WorldMapData.LocationId(stageId, locationIndex));
+            if (Rift.Active && !Rift.Collapsed) { Rift.Finish(Tier, player.transform.position); GameFeel.Shake(0.2f, 0.3f); }
+        }
+
+        /// <summary>A portal opens on the floor at x and lets out `count` enemies that already know where the hero is.</summary>
+        IEnumerator PortalSpawn(float x, float floor, int count, List<Enemy> into)
+        {
+            var rng = new System.Random((int)(x * 13) + Tier);
+            PortalFx.Open(new Vector2(x, floor), 0.6f + count * 0.45f);
+            yield return new WaitForSeconds(0.5f);
+            for (int i = 0; i < count; i++)
+            {
+                var e = SpawnOne(i == count - 1 && count >= 4 && rng.NextDouble() < 0.5, x + (i % 2 == 0 ? -0.4f : 0.4f), floor, rng);
+                e.aggroRange = 999f;
+                into?.Add(e);
+                yield return new WaitForSeconds(0.45f);
+            }
+        }
+
+        IEnumerator Ambush(AmbushPlan a)
+        {
+            Current = State.Ambush;
+            Arena.MinX = a.x0;
+            Arena.MaxX = a.x1;
+            Barrier(a.x0);
+            Barrier(a.x1);
+            Hud.Toast("Ambush!");
+            GameFeel.Shake(0.2f, 0.3f);
+
+            var alive = new List<Enemy>();
+            for (int w = 0; w < a.waves; w++)
+            {
+                int left = a.perWave / 2, right = a.perWave - left;
+                StartCoroutine(PortalSpawn(a.x0 + 3f, Layout.FloorAt(a.x0 + 3f), left, alive));
+                yield return PortalSpawn(a.x1 - 3f, Layout.FloorAt(a.x1 - 3f), right, alive);
+                float waveTime = 0f;
+                while (true)
+                {
+                    alive.RemoveAll(e => e == null);
+                    if (alive.Count == 0 || player.IsDead) break;
+                    // Never a soft-lock: a straggler stuck somewhere is brought back to the fight.
+                    waveTime += Time.deltaTime;
+                    if (waveTime > 40f)
+                    {
+                        waveTime = 30f;
+                        foreach (var e in alive)
+                            e.transform.position = new Vector3(Mathf.Clamp(player.transform.position.x + 3f, a.x0 + 1f, a.x1 - 1f), player.transform.position.y + 1f, 0);
+                    }
+                    yield return null;
+                }
+                if (player.IsDead) yield break;
+                yield return new WaitForSeconds(0.6f);
+            }
+
+            foreach (var b in barriers) Destroy(b);
+            barriers.Clear();
+            Arena.MinX = 0f;
+            Arena.MaxX = Layout.length;
+            Current = State.Road;
+            Hud.Toast("The way is open");
+        }
+
+        /// <summary>Violet wall of light at the edge of a locked fight.</summary>
+        void Barrier(float x)
+        {
+            var go = new GameObject("Barrier");
+            go.transform.position = new Vector3(x, ArtKit.CameraY, 0);
+            go.transform.localScale = new Vector3(0.35f, ArtKit.ScreenH + 4f, 1);
+            SpriteFactory.AddRenderer(go, SpriteFactory.Square, new Color(0.7f, 0.4f, 1f, 0.45f), 30);
+            barriers.Add(go);
         }
     }
 }

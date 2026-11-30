@@ -11,7 +11,100 @@ namespace Uncrowned.UI
     public static class UiKit
     {
         static Font font;
-        public static Font Font => font ??= Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        /// <summary>
+        /// The RPG text face: Resources/Fonts/rpg_body if the project has one, else a book serif from the
+        /// system (Palatino Linotype / Book Antiqua / Georgia), else Unity's default.
+        /// </summary>
+        public static Font Font => font ??= LoadFont("Fonts/rpg_body");
+        /// <summary>Face for titles and buttons (Resources/Fonts/rpg_title, else the same as Font).</summary>
+        public static Font TitleFont => titleFont ??= Resources.Load<Font>("Fonts/rpg_title") ?? Font;
+        static Font titleFont;
+
+        static Font LoadFont(string resource)
+        {
+            var f = Resources.Load<Font>(resource);
+            if (f != null) return f;
+            foreach (var name in new[] { "Palatino Linotype", "Book Antiqua", "Constantia", "Georgia" })
+                foreach (var installed in UnityEngine.Font.GetOSInstalledFontNames())
+                    if (installed == name) return UnityEngine.Font.CreateDynamicFontFromOSFont(name, 32);
+            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        // ---------------------------------------------------------------- skin (Resources/Art/UI, Tools/ArtGen/ui_skin.py)
+
+        /// <summary>Screen units per art pixel of the skin: 4 (on the 1920x1080 reference canvas).</summary>
+        public const float UiPixel = 4f;
+        public static Sprite Skin(string name) => ArtKit.Sprite("UI/" + name);
+
+        /// <summary>Makes an image a 9-sliced skin piece drawn at UiPixel units per art pixel.</summary>
+        public static Image Sliced(Image img, string skin)
+        {
+            img.sprite = Skin(skin);
+            img.type = UnityEngine.UI.Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = 100f / (ArtKit.PPU * UiPixel);
+            return img;
+        }
+
+        /// <summary>A window: dark stone with a gold trim and corner studs.</summary>
+        public static Image Frame(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size) =>
+            Sliced(Image(parent, name, Color.white, anchor, pos, size), "panel_9s8");
+
+        /// <summary>A recessed area inside a window.</summary>
+        public static Image Inset(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size) =>
+            Sliced(Image(parent, name, Color.white, anchor, pos, size), "inset_9s4");
+
+        /// <summary>Crimson title ribbon with the text on it.</summary>
+        public static Text Banner(Transform parent, string text, Vector2 anchor, Vector2 pos, float width, int fontSize = 34)
+        {
+            var r = Sliced(Image(parent, "Banner", Color.white, anchor, pos, new Vector2(width, 76)), "ribbon_9s10");
+            r.raycastTarget = false;
+            var t = Text(r.transform, text, fontSize, new Vector2(0.5f, 0.5f), new Vector2(0, 4), new Vector2(width - 80, 60), color: Gold);
+            t.font = TitleFont;
+            t.fontStyle = FontStyle.Bold;
+            // Long titles ("The Pit of Exiles I · Nightmare · 40%") shrink to fit instead of wrapping off.
+            t.resizeTextForBestFit = true;
+            t.resizeTextMaxSize = fontSize;
+            t.resizeTextMinSize = Mathf.Max(12, fontSize * 3 / 5);
+            return t;
+        }
+
+        /// <summary>Thin gold rule with a diamond in the middle.</summary>
+        public static Image Divider(Transform parent, Vector2 anchor, Vector2 pos, float width)
+        {
+            var d = Image(parent, "Divider", Color.white, anchor, pos, new Vector2(width, 5 * UiPixel * 0.75f), Skin("divider"));
+            d.raycastTarget = false;
+            return d;
+        }
+
+        /// <summary>
+        /// The quality colour poured into an item cell (as Darkrise does): a dark wash of the colour, brighter
+        /// toward the bottom, behind the icon. Common stays a muted grey.
+        /// </summary>
+        public static Image CellFill(Transform cell, Color quality, float size)
+        {
+            var dark = new Color(0.06f, 0.05f, 0.08f);
+            var top = UnityEngine.Color.Lerp(dark, quality, 0.28f);
+            var bottom = UnityEngine.Color.Lerp(dark, quality, 0.55f);
+            var fill = Image(cell, "Fill", top, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size - 16, size - 16));
+            fill.raycastTarget = false;
+            var lower = Image(fill.transform, "Lower", bottom, new Vector2(0.5f, 0f), new Vector2(0, (size - 16) * 0.25f), new Vector2(size - 16, (size - 16) * 0.5f));
+            lower.raycastTarget = false;
+            return fill;
+        }
+
+        /// <summary>Square "X" close button for a window's top-right corner.</summary>
+        public static Button CloseButton(Transform parent, Vector2 anchor, Vector2 pos, Action onClick)
+        {
+            var b = Button(parent, "X", anchor, pos, new Vector2(64, 64), onClick, 30);
+            var t = b.GetComponentInChildren<Text>();
+            t.font = Font;
+            t.fontStyle = FontStyle.Bold;
+            return b;
+        }
+
+        /// <summary>Put in any text made by <see cref="Text"/>: shows the gold coin icon there ("120 ¤").</summary>
+        public const string Coin = "¤";
+        public const char CoinChar = '¤';
 
         public static readonly Color Gold = new(1f, 0.82f, 0.35f);
         public static readonly Color Panel = new(0.07f, 0.05f, 0.1f, 0.92f);
@@ -84,21 +177,33 @@ namespace Uncrowned.UI
             t.color = color ?? Color.white;
             t.text = text;
             t.raycastTarget = false;
+            t.supportRichText = true;
+            // A soft drop shadow, like painted letters on a dark panel.
+            var sh = t.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0, 0, 0, 0.75f);
+            sh.effectDistance = new Vector2(2, -2);
+            t.gameObject.AddComponent<InlineCoins>();
             return t;
         }
 
         public static Button Button(Transform parent, string label, Vector2 anchor, Vector2 pos, Vector2 size, Action onClick, int fontSize = 28)
         {
-            var img = Image(parent, "Button " + label, new Color(0.16f, 0.12f, 0.22f, 0.95f), anchor, pos, size);
+            // Bronze-framed plate that brightens on hover and sinks when pressed (sprite swap).
+            var img = Sliced(Image(parent, "Button " + label, Color.white, anchor, pos, size), "button_9s5");
             var btn = img.gameObject.AddComponent<Button>();
-            var colors = btn.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1.4f, 1.3f, 1.6f);
-            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
-            colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.6f);
-            btn.colors = colors;
+            btn.transition = Selectable.Transition.SpriteSwap;
+            btn.spriteState = new SpriteState
+            {
+                highlightedSprite = Skin("button_hover_9s5"),
+                selectedSprite = Skin("button_9s5"),
+                pressedSprite = Skin("button_down_9s5"),
+                disabledSprite = Skin("button_off_9s5"),
+            };
             btn.onClick.AddListener(() => onClick());
-            var t = Text(img.transform, label, fontSize, new Vector2(0.5f, 0.5f), Vector2.zero, size);
+            var t = Text(img.transform, label, fontSize, new Vector2(0.5f, 0.5f), new Vector2(0, 2), size - new Vector2(16, 0));
+            // The decorative title face only on big buttons; small ones (sort, filters) get the plain bold
+            // face so short words don't wrap or clip.
+            if (fontSize >= 24 && size.x >= 180) t.font = TitleFont;
             t.color = Gold;
             return btn;
         }

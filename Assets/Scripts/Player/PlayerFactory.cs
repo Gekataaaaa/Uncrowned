@@ -32,7 +32,9 @@ namespace Uncrowned.Player
             rb.freezeRotation = true;
             rb.interpolation = RigidbodyInterpolation2D.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
-            go.AddComponent<BoxCollider2D>().size = new Vector2(0.9f, HalfHeight * 2f);
+            var col = go.AddComponent<BoxCollider2D>();
+            col.size = new Vector2(0.9f, HalfHeight * 2f);
+            col.sharedMaterial = LevelKit.Slippery;
 
             var hp = go.AddComponent<Health>();
             hp.SetMax(150f);
@@ -40,6 +42,7 @@ namespace Uncrowned.Player
             hp.Damaged += _ => GameFeel.Shake(0.12f, 0.12f);
 
             go.AddComponent<PlayerController>();
+            go.AddComponent<HeroStatus>();
             var look = go.AddComponent<PlayerAppearance>();
             look.Build(visual.transform, 10);
             hp.body = look.BodyRenderer;
@@ -48,6 +51,7 @@ namespace Uncrowned.Player
             {
                 go.AddComponent<Mana>();
                 go.AddComponent<WarriorCombat>();
+                go.AddComponent<PotionBelt>();
             }
             return go;
         }

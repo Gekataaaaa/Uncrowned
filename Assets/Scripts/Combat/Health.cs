@@ -16,8 +16,21 @@ namespace Uncrowned.Combat
         public SpriteRenderer body;
         public Color numberColor = Color.white;
 
+        /// <summary>Changes every incoming hit before it lands (the hero's armor and passives).</summary>
+        public Func<Health, float, float> incoming;
+        /// <summary>Asked when a hit would kill: true keeps this alive at 1 health (Undying).</summary>
+        public Func<Health, bool> preventDeath;
+
         public event Action<float> Damaged;
         public event Action Died;
+        public event Action Revived;
+
+        /// <summary>Back from the dead (ad revive) with this share of max health.</summary>
+        public void Revive(float fraction = 1f)
+        {
+            Current = Mathf.Max(1f, max * fraction);
+            Revived?.Invoke();
+        }
 
         Color baseColor;
         Coroutine flash;
@@ -41,10 +54,20 @@ namespace Uncrowned.Combat
             Current = value;
         }
 
+        /// <param name="silent">No floating number (lifesteal ticks would flood the screen).</param>
+        public void Heal(float amount, bool silent = false)
+        {
+            if (IsDead || amount <= 0) return;
+            Current = Mathf.Min(max, Current + amount);
+            if (!silent) DamageNumber.Spawn(transform.position, amount, new Color(0.45f, 1f, 0.5f), false);
+        }
+
         public void TakeDamage(float amount, bool big = false)
         {
             if (IsDead || Invulnerable || amount <= 0) return;
+            if (incoming != null) amount = incoming(this, amount);
             Current = Mathf.Max(0, Current - amount);
+            if (Current <= 0 && preventDeath != null && preventDeath(this)) Current = 1;
             DamageNumber.Spawn(transform.position, amount, numberColor, big);
             if (body != null)
             {

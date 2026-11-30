@@ -12,6 +12,7 @@ def darkest(a):
 
 class Sheet:
     def __init__(self, name, L, R, T, B=0):
+        self.name = name
         self.src = load(name)
         self.h, self.w = self.src.shape[:2]
         self.L, self.T = L, T

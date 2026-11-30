@@ -1,0 +1,263 @@
+using System.Collections.Generic;
+using Uncrowned.Combat;
+using Uncrowned.Items;
+using UnityEngine;
+
+namespace Uncrowned.Player
+{
+    /// <summary>
+    /// Everything the hero's numbers come from, added up: level, worn gear and skill-tree passives.
+    /// Recomputed whenever gear or progress changes; the stage applies it to the hero (ApplyTo) and the
+    /// Warrior's skills read it for damage, crits and cooldowns.
+    /// </summary>
+    public class HeroStats
+    {
+        public int level;
+        public float maxHealth;
+        /// <summary>Attack power: skill damage is multiplied by attack / 10.</summary>
+        public float attack;
+        public float damageMult = 1f;
+        public float healthMult = 1f;
+        public float armor;
+        public float critChance = 0.05f;
+        public float critMult = 1.5f;
+        public float attackSpeed = 1f;
+        public float moveSpeed = 1f;
+        public float lifesteal;
+        public float manaRegen;
+        public float cooldownMult = 1f;
+        public float goldFind;
+        public float magicFind;
+        public float skillDamage, basicDamage, eliteDamage, bossDamage, area;
+        public float healthRegen, lifeOnKill, dodge, block, damageReduction, fireRes, frostRes, poisonRes;
+        public float manaMax, manaCost, xpBonus, pickup;
+        // Crown Shop relics.
+        public float echoStrike, abyssalWard, crystalFind;
+        public bool rebirth;
+
+        // Skill-tree passives.
+        public float executeBonus;
+        public float killHeal;
+        public float damageTaken = 1f;
+        public float warCryBonus;
+        public int extraCuts;
+        public float ultDamageMult = 1f;
+        public float ultCooldownMult = 1f;
+        public float finisherMult = 1f;
+        public bool finisherCrit, unbroken, undying, cryHeals;
+
+        /// <summary>The damage multiplier skills use: attack power and % damage together.</summary>
+        public float SkillMult => attack / 10f * damageMult;
+
+        /// <summary>Share of incoming damage that armor stops: armor / (armor + 100 + 10 x level).</summary>
+        public float ArmorReduction => armor / (armor + 100f + 10f * level);
+
+        static HeroStats current;
+        public static HeroStats Current => current ??= Compute();
+
+        static HeroStats()
+        {
+            Inventory.Changed += () => { current = null; RefreshLiveHero(); };
+            HeroProgress.Changed += () => { current = null; RefreshLiveHero(); };
+        }
+
+        /// <summary>
+        /// The hero in a running location follows new gear and levels at once: maximum health and mana change,
+        /// keeping how full they were.
+        /// </summary>
+        public static void RefreshLiveHero()
+        {
+            var hp = Core.LevelHero.Player;
+            if (hp == null || hp.IsDead) return;
+            var st = Current;
+            if (!Mathf.Approximately(hp.max, st.maxHealth))
+            {
+                float frac = hp.Current / hp.max;
+                hp.max = st.maxHealth;
+                float goal = st.maxHealth * frac;
+                if (goal > hp.Current) hp.Heal(goal - hp.Current, silent: true);
+            }
+            var mana = hp.GetComponent<Mana>();
+            if (mana != null) { mana.max = 100f + st.manaMax; mana.regenPerSecond = 5f + st.manaRegen; }
+        }
+
+        public static HeroStats Compute()
+        {
+            var s = new HeroStats { level = HeroProgress.Level };
+            s.maxHealth = 150f + 12f * (s.level - 1);
+            s.attack = 10f + 0.3f * (s.level - 1);
+            float pctHealth = 0, pctDamage = 0;
+            foreach (var it in Inventory.AllEquipped)
+            {
+                var rolls = new List<StatRoll>();
+                foreach (var raw in it.stats) rolls.Add(new StatRoll(raw.stat, raw.value * it.UpgradeMult));   // forge levels
+                if (it.gems != null) foreach (var g in it.gems) rolls.Add(new StatRoll(Gems.Info(g.kind).stat, Gems.Value(g)));   // socketed gems
+                foreach (var r in rolls)
+                {
+                    switch (r.stat)
+                    {
+                        case Stat.Damage: s.attack += r.value * 0.5f; break;
+                        case Stat.DamagePct: pctDamage += r.value / 100f; break;
+                        case Stat.Health: s.maxHealth += r.value; break;
+                        case Stat.HealthPct: pctHealth += r.value / 100f; break;
+                        case Stat.Armor: s.armor += r.value; break;
+                        case Stat.CritChance: s.critChance += r.value / 100f; break;
+                        case Stat.CritDamage: s.critMult += r.value / 100f; break;
+                        case Stat.AttackSpeed: s.attackSpeed += r.value / 100f; break;
+                        case Stat.MoveSpeed: s.moveSpeed += r.value / 100f; break;
+                        case Stat.Lifesteal: s.lifesteal += r.value / 100f; break;
+                        case Stat.ManaRegen: s.manaRegen += r.value; break;
+                        case Stat.CooldownReduction: s.cooldownMult *= 1f - r.value / 100f; break;
+                        case Stat.GoldFind: s.goldFind += r.value; break;
+                        case Stat.MagicFind: s.magicFind += r.value; break;
+                        case Stat.SkillDamage: s.skillDamage += r.value / 100f; break;
+                        case Stat.BasicDamage: s.basicDamage += r.value / 100f; break;
+                        case Stat.EliteDamage: s.eliteDamage += r.value / 100f; break;
+                        case Stat.BossDamage: s.bossDamage += r.value / 100f; break;
+                        case Stat.AreaRadius: s.area += r.value / 100f; break;
+                        case Stat.HealthRegen: s.healthRegen += r.value; break;
+                        case Stat.LifeOnKill: s.lifeOnKill += r.value; break;
+                        case Stat.DodgeChance: s.dodge += r.value / 100f; break;
+                        case Stat.BlockChance: s.block += r.value / 100f; break;
+                        case Stat.DamageReduction: s.damageReduction += r.value / 100f; break;
+                        case Stat.FireResist: s.fireRes += r.value / 100f; break;
+                        case Stat.FrostResist: s.frostRes += r.value / 100f; break;
+                        case Stat.PoisonResist: s.poisonRes += r.value / 100f; break;
+                        case Stat.ManaMax: s.manaMax += r.value; break;
+                        case Stat.ManaCostReduction: s.manaCost += r.value / 100f; break;
+                        case Stat.XpBonus: s.xpBonus += r.value / 100f; break;
+                        case Stat.PickupRadius: s.pickup += r.value / 100f; break;
+                        case Stat.EchoStrike: s.echoStrike += r.value / 100f; break;
+                        case Stat.AbyssalWard: s.abyssalWard += r.value / 100f; break;
+                        case Stat.Rebirth: s.rebirth = true; break;
+                        case Stat.CrystalFind: s.crystalFind += r.value / 100f; break;
+                    }
+                }
+            }
+            s.damageMult += pctDamage;
+            s.healthMult += pctHealth;
+            SkillTree.ApplyAll(s);
+            s.maxHealth = Mathf.Round(s.maxHealth * s.healthMult);
+            s.critChance = Mathf.Min(s.critChance, 0.75f);
+            s.cooldownMult = Mathf.Max(s.cooldownMult, 0.4f);
+            s.moveSpeed = Mathf.Min(s.moveSpeed, 1.6f);
+            // Caps that keep the hero mortal.
+            s.dodge = Mathf.Min(s.dodge, 0.4f);
+            s.block = Mathf.Min(s.block, 0.5f);
+            s.damageReduction = Mathf.Min(s.damageReduction, 0.5f);
+            s.fireRes = Mathf.Min(s.fireRes, 0.75f); s.frostRes = Mathf.Min(s.frostRes, 0.75f); s.poisonRes = Mathf.Min(s.poisonRes, 0.75f);
+            s.manaCost = Mathf.Min(s.manaCost, 0.5f);
+            s.area = Mathf.Min(s.area, 0.6f);
+            s.echoStrike = Mathf.Min(s.echoStrike, 0.5f);
+            s.abyssalWard = Mathf.Min(s.abyssalWard, 0.5f);
+            return s;
+        }
+
+        /// <summary>Health, mana regen and walk speed of a freshly built hero; skills read the rest live.</summary>
+        public void ApplyTo(GameObject hero)
+        {
+            var hp = hero.GetComponent<Health>();
+            hp.SetMax(maxHealth);
+            var mana = hero.GetComponent<Mana>();
+            if (mana != null) { mana.regenPerSecond = 5f + manaRegen; mana.SetMax(100f + manaMax); }
+            var pc = hero.GetComponent<PlayerController>();
+            if (pc != null) pc.speed *= moveSpeed;
+            hp.incoming = IncomingDamage;
+            if (undying) hero.AddComponent<UndyingPassive>();
+        }
+
+        /// <summary>Dodge, block, armor, damage reduction, Stand Firm and Unbroken on every hit the hero takes.</summary>
+        float IncomingDamage(Health hp, float amount)
+        {
+            if (Random.value < dodge) { DamageText(hp, "Dodge"); return 0f; }
+            if (Random.value < block) { amount *= 0.5f; DamageText(hp, "Block"); }
+            amount *= (1f - ArmorReduction) * damageTaken * (1f - damageReduction);
+            if (unbroken && hp.Current < hp.max * 0.35f) amount *= 0.6f;
+            if (PotionBelt.Live != null) amount *= PotionBelt.Live.DamageTakenMult;   // Stoneskin Tonic
+            if (abyssalWard > 0 && hp.TryGetComponent<Mana>(out var mana)) mana.Restore(amount * abyssalWard);
+            return amount;
+        }
+
+        /// <summary>The stat list of the inventory screen: icon (Resources/Art/UI/i_*), name, value.</summary>
+        public (string icon, string label, string value)[] Rows() => new[]
+        {
+            ("", "OFFENCE", ""),
+            ("i_damage", "Attack power", $"{attack:0.#}  (x{SkillMult:0.00})"),
+            ("i_damage", "Damage", $"+{(damageMult - 1) * 100:0}%"),
+            ("i_damage", "Sword Chain damage", $"+{basicDamage * 100:0}%"),
+            ("i_damage", "Skill damage", $"+{skillDamage * 100:0}%"),
+            ("i_skull", "Damage to elites", $"+{eliteDamage * 100:0}%"),
+            ("i_skull", "Damage to bosses", $"+{bossDamage * 100:0}%"),
+            ("i_crit", "Critical chance", $"{critChance * 100:0.#}%"),
+            ("i_crit", "Critical damage", $"x{critMult:0.00}"),
+            ("i_speed", "Attack speed", $"{attackSpeed * 100:0}%"),
+            ("i_crit", "Attack reach", $"+{area * 100:0}%"),
+            ("i_lifesteal", "Lifesteal", $"{lifesteal * 100:0.#}%"),
+            ("", "DEFENCE", ""),
+            ("i_health", "Health", $"{maxHealth:0}"),
+            ("i_health", "Health regen", $"{healthRegen:0.#}/s"),
+            ("i_health", "Health per kill", $"{lifeOnKill + killHeal * maxHealth:0}"),
+            ("i_armor", "Armor", $"{armor:0}  (-{ArmorReduction * 100:0}%)"),
+            ("i_armor", "Damage reduction", $"{(1 - (1 - damageReduction) * damageTaken) * 100:0.#}%"),
+            ("i_move", "Dodge chance", $"{dodge * 100:0.#}%"),
+            ("i_armor", "Block chance", $"{block * 100:0.#}%"),
+            ("i_crit", "Fire resistance", $"{fireRes * 100:0}%"),
+            ("i_regen", "Frost resistance", $"{frostRes * 100:0}%"),
+            ("i_lifesteal", "Poison resistance", $"{poisonRes * 100:0}%"),
+            ("", "UTILITY", ""),
+            ("i_move", "Movement", $"{moveSpeed * 100:0}%"),
+            ("i_cooldown", "Cooldowns", $"{cooldownMult * 100:0}%"),
+            ("i_mana", "Maximum mana", $"{100 + manaMax:0}"),
+            ("i_regen", "Mana regen", $"{5 + manaRegen:0.#}/s"),
+            ("i_mana", "Mana cost", $"-{manaCost * 100:0}%"),
+            ("i_xp", "Experience", $"+{xpBonus * 100:0}%"),
+            ("i_goldfind", "Gold find", $"+{goldFind:0}%"),
+            ("i_magicfind", "Magic find", $"+{magicFind:0}%"),
+            ("i_gold", "Pickup radius", $"+{pickup * 100:0}%"),
+            ("i_crystal", "Crystals found", $"+{crystalFind * 100:0}%"),
+        };
+
+        static void DamageText(Health hp, string what) => Core.DamageNumber.SpawnText(hp.transform.position, what, new Color(0.8f, 0.85f, 1f));
+
+        public string Describe()
+        {
+            return $"Level {level}\n" +
+                   $"Health  {maxHealth:0}\n" +
+                   $"Attack  {attack:0.#}   (x{SkillMult:0.00} skill damage)\n" +
+                   $"Armor  {armor:0}   (-{ArmorReduction * 100:0}% damage)\n" +
+                   $"Critical  {critChance * 100:0.#}%   x{critMult:0.00}\n" +
+                   $"Attack speed  {attackSpeed * 100:0}%\n" +
+                   $"Movement  {moveSpeed * 100:0}%\n" +
+                   $"Lifesteal  {lifesteal * 100:0.#}%\n" +
+                   $"Mana regen  {5 + manaRegen:0.#}/s\n" +
+                   $"Cooldowns  {cooldownMult * 100:0}%\n" +
+                   $"Gold find  +{goldFind:0}%   Magic find  +{magicFind:0}%";
+        }
+    }
+
+    /// <summary>Undying (Bulwark keystone): once per location a killing blow leaves the hero at 1 health.</summary>
+    public class UndyingPassive : MonoBehaviour
+    {
+        bool used;
+
+        void Start() => GetComponent<Health>().preventDeath = TryPrevent;
+
+        bool TryPrevent(Health hp)
+        {
+            if (used) return false;
+            used = true;
+            StartCoroutine(HealOverTime(hp));
+            UI.Hud.Toast("Undying!");
+            return true;
+        }
+
+        System.Collections.IEnumerator HealOverTime(Health hp)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                hp.Heal(hp.max * 0.03f);
+                yield return new WaitForSeconds(0.1f);
+            }
+        }
+    }
+}

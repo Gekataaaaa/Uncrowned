@@ -1,0 +1,82 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Uncrowned.UI
+{
+    /// <summary>
+    /// Draws the coin icon inside a uGUI Text wherever the text has <see cref="UiKit.Coin"/> ("¤"): prices read
+    /// "120 ¤" in code and show a coin on screen. The mark becomes a clear "M" (the room the coin takes), and an
+    /// Image is laid over it from the text generator's character positions. UiKit.Text adds this to every text.
+    /// </summary>
+    [RequireComponent(typeof(Text))]
+    public class InlineCoins : MonoBehaviour
+    {
+        const string Spacer = "<color=#00000000>M</color>";
+        Text text;
+        string shown;
+        readonly List<Image> icons = new();
+        readonly List<int> marks = new();
+        TextGenerator gen;
+        Vector2 laidSize;
+
+        void Awake() => text = GetComponent<Text>();
+
+        void LateUpdate()
+        {
+            string t = text.text;
+            if (t != shown)
+            {
+                if (t != null && t.IndexOf(UiKit.CoinChar) >= 0)
+                {
+                    t = t.Replace(UiKit.Coin, Spacer);
+                    text.text = t;
+                }
+                shown = t;
+                laidSize = -Vector2.one;
+            }
+            var size = text.rectTransform.rect.size;
+            if (size != laidSize) Lay(size);
+        }
+
+        void Lay(Vector2 size)
+        {
+            laidSize = size;
+            marks.Clear();
+            if (shown != null && shown.Contains(Spacer))
+                for (int i = shown.IndexOf(Spacer); i >= 0; i = shown.IndexOf(Spacer, i + Spacer.Length))
+                    marks.Add(i + Spacer.IndexOf('>') + 1);   // the "M"
+
+            gen ??= new TextGenerator();
+            if (marks.Count > 0) gen.Populate(shown, text.GetGenerationSettings(size));
+            float ppu = text.pixelsPerUnit;
+            int fontSize = gen.fontSizeUsedForBestFit > 0 && text.resizeTextForBestFit ? gen.fontSizeUsedForBestFit : text.fontSize;
+            float icon = fontSize * 1.05f / ppu;
+            var lines = marks.Count > 0 ? gen.lines : null;
+            var chars = marks.Count > 0 ? gen.characters : null;
+            for (int k = 0; k < Mathf.Max(marks.Count, icons.Count); k++)
+            {
+                bool on = k < marks.Count && marks[k] < chars.Count;
+                if (k >= icons.Count)
+                {
+                    if (!on) break;
+                    var img = UiKit.Image(transform, "Coin", Color.white, text.rectTransform.pivot, Vector2.zero, Vector2.one, UiKit.Skin("i_gold"));
+                    img.raycastTarget = false;
+                    img.preserveAspect = true;
+                    icons.Add(img);
+                }
+                icons[k].gameObject.SetActive(on);
+                if (!on) continue;
+                var ch = chars[marks[k]];
+                var line = lines[0];
+                foreach (var l in lines) if (l.startCharIdx <= marks[k]) line = l;
+                var rt = icons[k].rectTransform;
+                rt.anchorMin = rt.anchorMax = text.rectTransform.pivot;
+                rt.sizeDelta = new Vector2(icon, icon);
+                rt.anchoredPosition = new Vector2((ch.cursorPos.x + ch.charWidth / 2f) / ppu, (line.topY - line.height * 0.55f) / ppu);
+                var c = text.color;
+                icons[k].color = new Color(1, 1, 1, c.a);
+            }
+        }
+    }
+}

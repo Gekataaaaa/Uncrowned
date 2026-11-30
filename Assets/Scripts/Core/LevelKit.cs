@@ -24,7 +24,7 @@ namespace Uncrowned.Core
                 cam = go.AddComponent<Camera>();
             }
             cam.orthographic = true;
-            cam.orthographicSize = ArtKit.CameraSize;   // exactly the art's 320x180 screen
+            cam.orthographicSize = ArtKit.CameraSize;   // the art's screen x ViewScale (see ArtKit)
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = theme.sky;
             cam.transform.position = new Vector3(target != null ? target.position.x : 0, ArtKit.CameraY, -10);
@@ -46,6 +46,13 @@ namespace Uncrowned.Core
         }
 
         /// <summary>Invisible ground collider for the whole level; the visible ground is art (see ArtKit.GroundStrip).</summary>
+        /// <summary>Frictionless: characters slide up the ramps of the relief instead of sticking to them.</summary>
+        public static PhysicsMaterial2D Slippery => slippery ??= new PhysicsMaterial2D("Slippery") { friction = 0f, bounciness = 0f };
+        static PhysicsMaterial2D slippery;
+
+        /// <summary>Just the level root, for locations whose ground is built by LocationBuilder.BuildTerrain.</summary>
+        public static Transform LevelRoot() => new GameObject("Level").transform;
+
         public static Transform BuildGround(float length)
         {
             var root = new GameObject("Level").transform;

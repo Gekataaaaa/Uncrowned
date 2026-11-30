@@ -1,6 +1,7 @@
 using Uncrowned.Core;
 using Uncrowned.UI;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Uncrowned.Scenes
 {
@@ -22,31 +23,37 @@ namespace Uncrowned.Scenes
 
         void Start()
         {
-            var cam = MenuCamera.Setup(new Color(0.05f, 0.03f, 0.08f));
-            // The pit the prince wakes up in, behind the title.
-            cam.orthographicSize = ArtKit.CameraSize;
-            cam.transform.position = new Vector3(0, ArtKit.CameraY, -10);
-            ArtKit.Backdrop("Backgrounds/1-1_PitOfExiles", cam);
-            ArtKit.GroundStrip(null, "Backgrounds/1-1_PitOfExiles/ground_tile", -15f, 15f);
+            MenuCamera.Setup(new Color(0.02f, 0.01f, 0.04f));
+            AudioListener.volume = GameSettings.Volume;
             var root = UiKit.Canvas("Main Menu");
 
-            // Faint violet/crimson glow behind the title, a nod to the two eyes.
-            UiKit.Image(root, "Glow Violet", new Color(0.55f, 0.3f, 1f, 0.08f), new Vector2(0.5f, 0.5f), new Vector2(-260, 160), new Vector2(700, 700), IconFactory.Disc);
-            UiKit.Image(root, "Glow Crimson", new Color(0.9f, 0.15f, 0.25f, 0.08f), new Vector2(0.5f, 0.5f), new Vector2(260, 160), new Vector2(700, 700), IconFactory.Disc);
+            // Key art (Tools/ArtGen/key_art.py): the prince at the bottom of the Abyss, the crown in the light above.
+            // Fills the screen whatever its shape (cropped, never stretched).
+            var art = UiKit.Fill(root, "Key Art", Color.white);
+            art.sprite = ArtKit.Sprite("Menu/key_art");
+            art.preserveAspect = false;
+            var fitter = art.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            fitter.aspectRatio = 16f / 9f;
+            art.raycastTarget = false;
 
             menu = new GameObject("Menu", typeof(RectTransform));
             menu.transform.SetParent(root, false);
             Stretch(menu);
             var m = menu.transform;
-            UiKit.Text(m, "UNCROWNED", 120, new Vector2(0.5f, 0.5f), new Vector2(0, 250), new Vector2(1400, 160), color: UiKit.Gold).fontStyle = FontStyle.Bold;
-            UiKit.Text(m, "Cast into the Abyss for the color of his eyes. He will climb back - and take the crown.",
-                26, new Vector2(0.5f, 0.5f), new Vector2(0, 150), new Vector2(1400, 50), color: UiKit.Muted).fontStyle = FontStyle.Italic;
+            // Title and buttons on the dark left half; the hero and the light on the right.
+            var title = UiKit.Text(m, "UNCROWNED", 118, new Vector2(0, 0.5f), new Vector2(520, 250), new Vector2(900, 160), color: UiKit.Gold);
+            title.font = UiKit.TitleFont;
+            title.fontStyle = FontStyle.Bold;
+            UiKit.Divider(m, new Vector2(0, 0.5f), new Vector2(520, 165), 620);
+            UiKit.Text(m, "Cast into the Abyss for the colour of his eyes.\nHe will climb back - and take the crown.",
+                26, new Vector2(0, 0.5f), new Vector2(520, 110), new Vector2(800, 80), color: UiKit.Muted).fontStyle = FontStyle.Italic;
 
-            UiKit.Button(m, "New Game", new Vector2(0.5f, 0.5f), new Vector2(0, 20), new Vector2(380, 70), ShowPrologue);
-            var cont = UiKit.Button(m, "Continue", new Vector2(0.5f, 0.5f), new Vector2(0, -70), new Vector2(380, 70),
+            UiKit.Button(m, "New Game", new Vector2(0, 0.5f), new Vector2(520, -20), new Vector2(380, 70), ShowPrologue);
+            var cont = UiKit.Button(m, "Continue", new Vector2(0, 0.5f), new Vector2(520, -110), new Vector2(380, 70),
                 () => SceneTransition.Load(GameState.WorldMapScene));
             cont.interactable = GameState.HasSave;
-            UiKit.Button(m, "Quit", new Vector2(0.5f, 0.5f), new Vector2(0, -160), new Vector2(380, 70), Quit);
+            UiKit.Button(m, "Quit", new Vector2(0, 0.5f), new Vector2(520, -200), new Vector2(380, 70), Quit);
             UiKit.Text(m, "prototype build", 18, new Vector2(1, 0), new Vector2(-120, 30), new Vector2(220, 30), color: new Color(1, 1, 1, 0.3f));
 
             prologue = new GameObject("Prologue", typeof(RectTransform));

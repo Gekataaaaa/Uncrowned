@@ -1,0 +1,88 @@
+using System.Collections.Generic;
+using Uncrowned.Combat;
+using Uncrowned.Core;
+using UnityEngine;
+
+namespace Uncrowned.Player
+{
+    /// <summary>
+    /// Status effects on the hero from empowered monsters: burning and poison hurt over time (twice a second),
+    /// frost slows walking. Each shows small particles on the hero while it lasts.
+    /// </summary>
+    public class HeroStatus : MonoBehaviour, IStatusSource
+    {
+        float burnTotal, poisonTotal, slowTotal;
+
+        public void CollectStatus(List<StatusEntry> into)
+        {
+            if (burnLeft > 0) into.Add(new StatusEntry { icon = "s_burn", name = "Burning", left = burnLeft, total = burnTotal, debuff = true });
+            if (poisonLeft > 0) into.Add(new StatusEntry { icon = "s_poison", name = "Poisoned", left = poisonLeft, total = poisonTotal, debuff = true });
+            if (slowLeft > 0) into.Add(new StatusEntry { icon = "s_slow", name = "Slowed", left = slowLeft, total = slowTotal, debuff = true });
+        }
+
+        Health hp;
+        PlayerController pc;
+        float burnDps, burnLeft, poisonDps, poisonLeft, slowMult = 1f, slowLeft, tick, fx;
+
+        public bool Burning => burnLeft > 0;
+        public bool Poisoned => poisonLeft > 0;
+        public bool Slowed => slowLeft > 0;
+
+        void Awake()
+        {
+            hp = GetComponent<Health>();
+            pc = GetComponent<PlayerController>();
+        }
+
+        static HeroStats S => HeroStats.Current;
+
+        public void Burn(float dps, float seconds)
+        {
+            float r = 1f - S.fireRes;   // resistance: weaker and shorter
+            burnDps = Mathf.Max(burnDps, dps * r);
+            burnLeft = Mathf.Max(burnLeft, seconds * r);
+            burnTotal = Mathf.Max(burnLeft, seconds * r);
+        }
+
+        /// <summary>Poison stacks: each hit adds to the damage, up to three hits' worth.</summary>
+        public void Poison(float dps, float seconds)
+        {
+            dps *= 1f - S.poisonRes;
+            poisonDps = poisonLeft > 0 ? Mathf.Min(poisonDps + dps, dps * 3f) : dps;
+            poisonLeft = Mathf.Max(poisonLeft, seconds);
+            poisonTotal = poisonLeft;
+        }
+
+        public void Slow(float mult, float seconds)
+        {
+            float r = 1f - S.frostRes;
+            slowMult = Mathf.Min(slowMult, 1f - (1f - mult) * r);
+            slowLeft = Mathf.Max(slowLeft, seconds * r);
+            slowTotal = slowLeft;
+        }
+
+        void Update()
+        {
+            if (hp.IsDead) { burnLeft = poisonLeft = slowLeft = 0; }
+            float dt = Time.deltaTime;
+            burnLeft -= dt; poisonLeft -= dt; slowLeft -= dt;
+            if (slowLeft <= 0) slowMult = 1f;
+            if (pc != null) pc.StatusSlow = slowMult;
+            if (S.healthRegen > 0 && !hp.IsDead && hp.Current < hp.max) hp.Heal(S.healthRegen * dt, silent: true);
+
+            if ((tick -= dt) <= 0)
+            {
+                tick = 0.5f;
+                float dmg = (burnLeft > 0 ? burnDps : 0) + (poisonLeft > 0 ? poisonDps : 0);
+                if (dmg > 0) hp.TakeDamage(dmg * 0.5f);
+            }
+
+            if ((fx -= dt) > 0) return;
+            fx = 0.12f;
+            Vector2 p = (Vector2)transform.position + new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(-0.6f, 0.6f));
+            if (burnLeft > 0) FadeAndDie.Spawn(SpriteFactory.Square, new Color(1f, 0.6f, 0.2f, 0.9f), p, 45f, 0.08f, 0.4f, 0.4f, 12);
+            if (poisonLeft > 0) FadeAndDie.Spawn(SpriteFactory.Ring, new Color(0.6f, 1f, 0.4f, 0.7f), p, 0f, 0.1f, 0.5f, 1.5f, 12);
+            if (slowLeft > 0) FadeAndDie.Spawn(SpriteFactory.Square, new Color(0.8f, 0.95f, 1f, 0.8f), p, 45f, 0.07f, 0.6f, 1f, 12);
+        }
+    }
+}

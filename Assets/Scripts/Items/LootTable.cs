@@ -1,0 +1,340 @@
+using System.Collections.Generic;
+using System.Text;
+using Uncrowned.Core;
+using Uncrowned.Player;
+using UnityEngine;
+
+namespace Uncrowned.Items
+{
+    /// <summary>Who dropped it: sets the chance to drop at all and how good the quality can be.</summary>
+    public enum DropSource { Monster, Brute, Elite, Boss, Chest, SecretChest }
+
+    /// <summary>
+    /// What a location drops and how items are made. Monster level and item level grow with the location's
+    /// tier (0..99 -> level 1..50); every zone drops two kinds of gear more often; every boss has its own
+    /// unique. The world map shows all of this before the player goes in (Preview).
+    /// </summary>
+    public static class LootTable
+    {
+        public static int MonsterLevel(int tier) => 1 + tier / 2;
+
+        static readonly float[] BaseRarity = { 70f, 22f, 6.5f, 1.3f, 0.2f, 0.12f };
+        public const float BossUniqueChance = 0.06f;
+
+        /// <summary>Chance to drop anything; each difficulty step adds 40% to it.</summary>
+        public static float DropChance(DropSource s) => Mathf.Min(1f, DifficultyDrop * s switch
+        {
+            DropSource.Monster => 0.07f,
+            DropSource.Brute => 0.18f,
+            DropSource.Elite => 0.7f,
+            DropSource.Chest => 0.6f,
+            _ => 1f,
+        });
+
+        static float DifficultyDrop => 1f + 0.4f * GameState.Difficulty;
+
+        static int DropCount(DropSource s, System.Random rng) => s switch
+        {
+            DropSource.Boss => 2 + rng.Next(0, 2),
+            DropSource.SecretChest => 1 + rng.Next(0, 2),
+            DropSource.Elite => rng.NextDouble() < 0.3 ? 2 : 1,
+            _ => 1,
+        };
+
+        /// <summary>Weights of Common..Unique for this source, location tier and magic find.</summary>
+        public static float[] RarityWeights(DropSource s, int tier, float magicFind)
+        {
+            var w = (float[])BaseRarity.Clone();
+            float better = (1f + magicFind / 100f) * s switch
+            {
+                DropSource.Elite => 2.5f,
+                DropSource.Boss => 6f,
+                DropSource.SecretChest => 3f,
+                DropSource.Chest => 1.5f,
+                _ => 1f,
+            };
+            better *= 1f + GameState.Difficulty;   // Nightmare doubles, Hell triples the better qualities
+            for (int r = 1; r < w.Length; r++) w[r] *= better * (r >= 3 ? 1f + tier * 0.02f : 1f);
+            if (s == DropSource.Boss) { w[0] = 0; w[1] = 0; }   // bosses drop Rare or better
+            return w;
+        }
+
+        // Two kinds of gear each zone drops three times as often.
+        static readonly Dictionary<string, Slot[]> Featured = new()
+        {
+            ["1-1"] = new[] { Slot.Weapon, Slot.Boots }, ["1-2"] = new[] { Slot.Helmet, Slot.Amulet },
+            ["1-3"] = new[] { Slot.Ring, Slot.Gloves }, ["1-4"] = new[] { Slot.Armor, Slot.Gloves },
+            ["1-5"] = new[] { Slot.Ring, Slot.Amulet }, ["2-1"] = new[] { Slot.Weapon, Slot.Gloves },
+            ["2-2"] = new[] { Slot.Armor, Slot.Helmet }, ["3-1"] = new[] { Slot.Weapon, Slot.Armor },
+            ["3-2"] = new[] { Slot.Amulet, Slot.Helmet }, ["etheraion"] = new[] { Slot.Ring, Slot.Weapon },
+        };
+
+        // ---------------------------------------------------------------- rolling
+
+        /// <summary>What this source drops, already rolled: none, one or several items.</summary>
+        public static List<Item> Roll(DropSource source, string zone, int locationIndex, float magicFind, System.Random rng)
+        {
+            var list = new List<Item>();
+            if (rng.NextDouble() > DropChance(source)) return list;
+            int tier = WorldMapData.PowerTier(zone, locationIndex);
+            int level = MonsterLevel(tier);
+            int n = DropCount(source, rng);
+            for (int i = 0; i < n; i++)
+            {
+                var own = ItemCatalog.BossUnique(zone);
+                if (source == DropSource.Boss && i == 0 && own != null && rng.NextDouble() < BossUniqueChance)
+                {
+                    list.Add(ItemGen.MakeUnique(own, level, rng));
+                    continue;
+                }
+                var rarity = (Rarity)Pick(RarityWeights(source, tier, magicFind), rng);
+                var slot = PickSlot(zone, rng);
+                if (rarity == Rarity.Unique)
+                {
+                    var u = PickUnique(slot, level, rng);
+                    if (u != null) { list.Add(ItemGen.MakeUnique(u, level, rng)); continue; }
+                    rarity = Rarity.Legendary;
+                }
+                list.Add(ItemGen.Make(slot, rarity, level, rng));
+            }
+            return list;
+        }
+
+        public static List<UniqueDef> UniquesAt(int level) =>
+            ItemCatalog.Uniques.FindAll(u => u.bossZone == null && u.minLevel <= level);
+
+        static UniqueDef PickUnique(Slot slot, int level, System.Random rng)
+        {
+            var pool = UniquesAt(level).FindAll(u => u.slot == slot);
+            if (pool.Count == 0) pool = UniquesAt(level);
+            return pool.Count == 0 ? null : pool[rng.Next(pool.Count)];
+        }
+
+        public static int Pick(float[] weights, System.Random rng)
+        {
+            float total = 0;
+            foreach (var w in weights) total += w;
+            float r = (float)rng.NextDouble() * total;
+            for (int i = 0; i < weights.Length; i++) { r -= weights[i]; if (r <= 0) return i; }
+            return weights.Length - 1;
+        }
+
+        static Slot PickSlot(string zone, System.Random rng)
+        {
+            var slots = (Slot[])System.Enum.GetValues(typeof(Slot));
+            var w = new float[slots.Length];
+            Featured.TryGetValue(zone, out var feat);
+            for (int i = 0; i < slots.Length; i++) w[i] = feat != null && System.Array.IndexOf(feat, slots[i]) >= 0 ? 3f : 1f;
+            return slots[Pick(w, rng)];
+        }
+
+        // ---------------------------------------------------------------- preview on the world map
+
+        static string Plural(string s) => s.EndsWith("s") ? s : s + "s";
+
+        public static string Preview(string zone, int index)
+        {
+            int tier = WorldMapData.PowerTier(zone, index);
+            int level = MonsterLevel(tier);
+            bool boss = WorldMapData.IsBossLocation(index);
+            var sb = new StringBuilder();
+            if (GameState.Difficulty > 0) sb.Append($"<color=#ff7a7a>{GameState.DifficultyNames[GameState.Difficulty]}: drops +{GameState.Difficulty * 40}%, better quality x{1 + GameState.Difficulty}</color>\n");
+            sb.Append($"Item level <b>{level}</b>\n");
+            sb.Append($"Drop chance: monster {DropChance(DropSource.Monster) * 100:0}%  ·  brute {DropChance(DropSource.Brute) * 100:0}%  ·  elite {DropChance(DropSource.Elite) * 100:0}%");
+            if (boss) sb.Append("  ·  boss 2-3 items");
+            sb.Append("\n\n");
+
+            var w = RarityWeights(boss ? DropSource.Boss : DropSource.Monster, tier, HeroStats.Current.magicFind);
+            float total = 0;
+            foreach (var x in w) total += x;
+            sb.Append(boss ? "Boss drops:\n" : "Quality:\n");
+            int shown = 0;
+            for (int r = 0; r < w.Length; r++)
+            {
+                if (w[r] <= 0) continue;
+                float pct = w[r] / total * 100f;
+                sb.Append($"<color={Item.Hex((Rarity)r)}>{(Rarity)r}</color> {(pct >= 1 ? pct.ToString("0") : pct.ToString("0.00"))}%   ");
+                if (++shown == 3) sb.Append('\n');
+            }
+            sb.Append('\n');
+
+            if (Featured.TryGetValue(zone, out var feat))
+                sb.Append($"\nOften drops: <b>{Plural(Item.SlotName(feat[0]))}</b>, <b>{Plural(Item.SlotName(feat[1]))}</b>");
+            var kinds = ItemCatalog.Bases.FindAll(b => b.minLevel <= level).Count;
+            sb.Append($"\nItem kinds: {kinds} of {ItemCatalog.Bases.Count}");
+
+            // Uniques that can drop here, the zone's favourite slots first.
+            var uniques = UniquesAt(level);
+            if (feat != null) uniques.Sort((a, b) => (System.Array.IndexOf(feat, b.slot) >= 0).CompareTo(System.Array.IndexOf(feat, a.slot) >= 0));
+            if (uniques.Count > 0)
+            {
+                sb.Append($"\n<color={Item.Hex(Rarity.Unique)}>Uniques</color>: ");
+                for (int i = 0; i < Mathf.Min(3, uniques.Count); i++) sb.Append((i > 0 ? ", " : "") + uniques[i].name);
+                if (uniques.Count > 3) sb.Append($" (+{uniques.Count - 3})");
+            }
+
+            var own = ItemCatalog.BossUnique(zone);
+            if (own != null)
+                sb.Append(boss
+                    ? $"\n\n<color={Item.Hex(Rarity.Unique)}>{own.name}</color> ({Item.SlotName(own.slot)}) - {BossUniqueChance * 100:0}%"
+                    : $"\n\nThe boss of this zone keeps <color={Item.Hex(Rarity.Unique)}>{own.name}</color>.");
+            return sb.ToString();
+        }
+    }
+
+    /// <summary>Builds items: a kind (ItemCatalog base) by slot and level, its stats, random extra stats by quality, a name.</summary>
+    public static class ItemGen
+    {
+        static readonly Dictionary<Stat, (string adj, string of)> Words = new()
+        {
+            [Stat.Damage] = ("Cruel", "Slaughter"), [Stat.DamagePct] = ("Vicious", "Ruin"),
+            [Stat.Health] = ("Sturdy", "the Bear"), [Stat.HealthPct] = ("Hale", "Vigor"),
+            [Stat.Armor] = ("Warded", "the Wall"), [Stat.CritChance] = ("Keen", "Precision"),
+            [Stat.CritDamage] = ("Savage", "Carnage"), [Stat.AttackSpeed] = ("Swift", "Fury"),
+            [Stat.MoveSpeed] = ("Fleet", "the Wind"), [Stat.Lifesteal] = ("Thirsting", "the Leech"),
+            [Stat.ManaRegen] = ("Mystic", "Clarity"), [Stat.CooldownReduction] = ("Tireless", "Haste"),
+            [Stat.GoldFind] = ("Gilded", "Greed"), [Stat.MagicFind] = ("Lucky", "Fortune"),
+            [Stat.SkillDamage] = ("Masterful", "Mastery"), [Stat.BasicDamage] = ("Honed", "the Blade"),
+            [Stat.EliteDamage] = ("Slayer's", "the Hunt"), [Stat.BossDamage] = ("Regicide", "Kings"),
+            [Stat.AreaRadius] = ("Sweeping", "Reach"), [Stat.HealthRegen] = ("Mending", "Renewal"),
+            [Stat.LifeOnKill] = ("Ravenous", "Feasting"), [Stat.DodgeChance] = ("Elusive", "Shadows"),
+            [Stat.BlockChance] = ("Stalwart", "the Shield"), [Stat.DamageReduction] = ("Unyielding", "Iron"),
+            [Stat.FireResist] = ("Ashproof", "Embers"), [Stat.FrostResist] = ("Rimeproof", "Winter"),
+            [Stat.PoisonResist] = ("Pure", "the Antidote"), [Stat.ManaMax] = ("Deep", "the Well"),
+            [Stat.ManaCostReduction] = ("Frugal", "Thrift"), [Stat.XpBonus] = ("Learned", "Wisdom"),
+            [Stat.PickupRadius] = ("Grasping", "Gathering"),
+        };
+        static readonly string[] LegendaryWords = { "Ancient", "Abyssal", "Exalted", "Forsaken", "Sovereign", "Eternal" };
+
+        static readonly System.Random SocketRng = new();
+
+        public static int TierFor(int level) => level < 14 ? 0 : level < 32 ? 1 : 2;
+
+        static Stat MainStat(Slot s) => s switch
+        {
+            Slot.Weapon => Stat.Damage,
+            Slot.Helmet => Stat.Health,
+            Slot.Armor => Stat.Armor,
+            Slot.Gloves => Stat.Armor,
+            Slot.Boots => Stat.MoveSpeed,
+            Slot.Ring => Stat.CritChance,
+            _ => Stat.Health,
+        };
+
+        static float MainValue(Slot s, int lvl) => s switch
+        {
+            Slot.Weapon => 6 + lvl * 1.6f,
+            Slot.Helmet => 10 + lvl * 4f,
+            Slot.Armor => 6 + lvl * 2.5f,
+            Slot.Gloves => 3 + lvl * 1.2f,
+            Slot.Boots => 4 + lvl * 0.08f,
+            Slot.Ring => 2 + lvl * 0.05f,
+            _ => 8 + lvl * 3f,
+        };
+
+        public static float AffixValue(Stat s, int lvl) => s switch
+        {
+            Stat.Damage => 2 + lvl * 0.6f,
+            Stat.DamagePct => 3 + lvl * 0.15f,
+            Stat.Health => 8 + lvl * 3f,
+            Stat.HealthPct => 3 + lvl * 0.12f,
+            Stat.Armor => 3 + lvl * 1.5f,
+            Stat.CritChance => 1 + lvl * 0.06f,
+            Stat.CritDamage => 6 + lvl * 0.4f,
+            Stat.AttackSpeed => 3 + lvl * 0.1f,
+            Stat.MoveSpeed => 2 + lvl * 0.08f,
+            Stat.Lifesteal => 0.5f + lvl * 0.03f,
+            Stat.ManaRegen => 0.5f + lvl * 0.05f,
+            Stat.CooldownReduction => 2 + lvl * 0.1f,
+            Stat.GoldFind => 5 + lvl * 0.4f,
+            Stat.MagicFind => 4 + lvl * 0.3f,
+            Stat.SkillDamage => 4 + lvl * 0.2f,
+            Stat.BasicDamage => 4 + lvl * 0.2f,
+            Stat.EliteDamage => 5 + lvl * 0.25f,
+            Stat.BossDamage => 5 + lvl * 0.25f,
+            Stat.AreaRadius => 3 + lvl * 0.1f,
+            Stat.HealthRegen => 0.5f + lvl * 0.2f,
+            Stat.LifeOnKill => 2 + lvl * 1f,
+            Stat.DodgeChance => 1 + lvl * 0.06f,
+            Stat.BlockChance => 1.5f + lvl * 0.08f,
+            Stat.DamageReduction => 1 + lvl * 0.05f,
+            Stat.FireResist or Stat.FrostResist or Stat.PoisonResist => 6 + lvl * 0.4f,
+            Stat.ManaMax => 5 + lvl * 0.8f,
+            Stat.ManaCostReduction => 2 + lvl * 0.12f,
+            Stat.XpBonus => 3 + lvl * 0.15f,
+            Stat.EchoStrike => 10 + lvl * 0.2f,
+            Stat.AbyssalWard => 8 + lvl * 0.24f,
+            Stat.Rebirth => 1f,
+            Stat.CrystalFind => 15 + lvl * 0.5f,
+            _ => 8 + lvl * 0.5f,   // pickup radius
+        };
+
+        /// <summary>Stats only the Crown Shop's relics have: never rolled as random affixes.</summary>
+        public static bool IsExclusive(Stat s) => s is Stat.EchoStrike or Stat.AbyssalWard or Stat.Rebirth or Stat.CrystalFind;
+
+        static float Round(Stat s, float v) => s is Stat.Rebirth ? 1f : s is Stat.CritChance or Stat.Lifesteal or Stat.ManaRegen or Stat.HealthRegen or Stat.DodgeChance or Stat.BlockChance or Stat.DamageReduction
+            ? Mathf.Round(v * 10) / 10 : Mathf.Round(v);
+
+        /// <summary>The kind: one that has opened by this level, the newest ones more often.</summary>
+        static ItemBase PickBase(Slot slot, int level, System.Random rng)
+        {
+            var open = ItemCatalog.BasesFor(slot).FindAll(b => b.minLevel <= level);
+            var w = new float[open.Count];
+            for (int i = 0; i < w.Length; i++) w[i] = i >= w.Length - 3 ? 3f : 1f;
+            return open[LootTable.Pick(w, rng)];
+        }
+
+        static Item Shell(ItemBase b, Rarity rarity, int level)
+        {
+            var it = new Item
+            {
+                id = System.Guid.NewGuid().ToString("N"), slot = b.slot, rarity = rarity, level = level,
+                tier = TierFor(level), variant = b.variant,
+                sockets = Gems.RollSockets(rarity, SocketRng),
+            };
+            float q = 1f + Mathf.Min((int)rarity, 4) * 0.12f;
+            var main = MainStat(b.slot);
+            it.stats.Add(new StatRoll(main, Round(main, MainValue(b.slot, level) * b.mainMult * q)));
+            if (b.hasImplicit) it.stats.Add(new StatRoll(b.implicitStat, Round(b.implicitStat, AffixValue(b.implicitStat, level) * b.implicitMult)));
+            return it;
+        }
+
+        public static Item Make(Slot slot, Rarity rarity, int level, System.Random rng)
+        {
+            var b = PickBase(slot, level, rng);
+            var item = Shell(b, rarity, level);
+            int fixedCount = item.stats.Count;
+            var pool = new List<Stat>((Stat[])System.Enum.GetValues(typeof(Stat)));
+            foreach (var r in item.stats) pool.Remove(r.stat);
+            pool.RemoveAll(IsExclusive);
+            for (int i = 0; i < (int)rarity && pool.Count > 0; i++)
+            {
+                var s = pool[rng.Next(pool.Count)];
+                pool.Remove(s);
+                float v = AffixValue(s, level) * (0.7f + (float)rng.NextDouble() * 0.45f) * (1f + (int)rarity * 0.08f);
+                item.stats.Add(new StatRoll(s, Round(s, v)));
+            }
+            Stat A(int k) => item.stats[fixedCount + k].stat;
+            item.name = rarity switch
+            {
+                Rarity.Common => b.name,
+                Rarity.Magic => $"{b.name} of {Words[A(0)].of}",
+                Rarity.Legendary => $"{LegendaryWords[rng.Next(LegendaryWords.Length)]} {b.name} of {Words[A(0)].of}",
+                _ => $"{Words[A(0)].adj} {b.name} of {Words[A(1)].of}",
+            };
+            return item;
+        }
+
+        public static Item MakeUnique(UniqueDef u, int level, System.Random rng)
+        {
+            level = Mathf.Max(level, u.minLevel);
+            var b = ItemCatalog.BasesFor(u.slot)[u.variant];
+            var item = Shell(b, Rarity.Unique, level);
+            item.name = u.name;
+            item.unique = u.lore;
+            foreach (var (stat, mult) in u.stats)
+                item.stats.Add(new StatRoll(stat, Round(stat, AffixValue(stat, level) * mult * (0.95f + (float)rng.NextDouble() * 0.15f))));
+            return item;
+        }
+    }
+}

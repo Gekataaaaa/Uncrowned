@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace Uncrowned.Player
 {
     /// <summary>
-    /// Side-view movement: A/D to walk, Space to jump. The warrior always faces the mouse
+    /// Side-view movement: A/D to walk, Space to jump, S to drop through a one-way platform. The warrior always faces the mouse
     /// and skills are aimed at the cursor; walking never turns him around.
     /// </summary>
     [RequireComponent(typeof(Rigidbody2D), typeof(Health))]
@@ -23,6 +23,10 @@ namespace Uncrowned.Player
 
         /// <summary>Multiplier set by combat (slower while swinging, 0 while rooted).</summary>
         public float SpeedMultiplier { get; set; } = 1f;
+        /// <summary>Walk speed from status effects (frost from empowered monsters), 1 = normal.</summary>
+        public float StatusSlow { get; set; } = 1f;
+        /// <summary>Walk speed from a potion (Quicksilver), 1 = normal.</summary>
+        public float PotionSpeed { get; set; } = 1f;
         /// <summary>When set, overrides input movement (used by dash).</summary>
         public Vector2? ForcedVelocity { get; set; }
 
@@ -30,12 +34,15 @@ namespace Uncrowned.Player
         Health health;
         Transform visual;
         float moveX;
-        bool jumpQueued;
+        bool jumpQueued, dropQueued;
+        Collider2D ownCollider, standingOn, droppedThrough;
+        float dropTimer;
 
         void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
             health = GetComponent<Health>();
+            ownCollider = GetComponent<Collider2D>();
         }
 
         void Start()
@@ -54,6 +61,7 @@ namespace Uncrowned.Player
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveX -= 1;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveX += 1;
                 if ((kb.spaceKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame) && Grounded && SpeedMultiplier > 0) jumpQueued = true;
+                if ((kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) && Grounded) dropQueued = true;
             }
 
             var mouse = Mouse.current;
@@ -82,6 +90,25 @@ namespace Uncrowned.Player
         {
             var hit = Physics2D.Raycast(rb.position, Vector2.down, PlayerFactory.HalfHeight + 0.1f, 1 << 0);
             Grounded = hit.collider != null && rb.linearVelocity.y <= 0.1f;
+            standingOn = Grounded ? hit.collider : null;
+
+            // Drop through: ignore that one platform for a moment.
+            if (dropQueued)
+            {
+                dropQueued = false;
+                if (standingOn != null && standingOn.usedByEffector)
+                {
+                    droppedThrough = standingOn;
+                    Physics2D.IgnoreCollision(ownCollider, droppedThrough, true);
+                    dropTimer = 0.35f;
+                    Grounded = false;
+                }
+            }
+            if (droppedThrough != null && (dropTimer -= Time.fixedDeltaTime) <= 0)
+            {
+                Physics2D.IgnoreCollision(ownCollider, droppedThrough, false);
+                droppedThrough = null;
+            }
 
             if (ForcedVelocity.HasValue)
             {
@@ -91,7 +118,7 @@ namespace Uncrowned.Player
             {
                 float vy = rb.linearVelocity.y;
                 if (jumpQueued) { vy = jumpSpeed; jumpQueued = false; }
-                rb.linearVelocity = new Vector2(moveX * speed * SpeedMultiplier, vy);
+                rb.linearVelocity = new Vector2(moveX * speed * SpeedMultiplier * StatusSlow * PotionSpeed, vy);
             }
 
             var p = rb.position;

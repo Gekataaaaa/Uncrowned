@@ -49,6 +49,15 @@ namespace Uncrowned.UI
             Load(scene, number, title, first.Length <= 40 ? first : null);
         }
 
+        /// <summary>Goes to one location of a zone, with a card like "1-2 · IV / WEEPING HOLLOWS IV".</summary>
+        public static void LoadLocation(MapNode zone, int index)
+        {
+            int split = zone.title.IndexOf("  ", System.StringComparison.Ordinal);
+            string number = (split > 0 ? zone.title.Substring(0, split) : zone.id) + " · " + index + "/" + WorldMapData.LocationsPerZone;
+            string sub = WorldMapData.IsBossLocation(index) ? "The lair of " + StageTheme.For(zone.id).bossName : WorldMapData.Regions[zone.region];
+            Load(GameState.StageScene, number, WorldMapData.LocationName(zone, index), sub.Length <= 40 ? sub : null);
+        }
+
         IEnumerator Run(string scene, string number, string title, string subtitle)
         {
             var root = UiKit.Canvas("Transition UI", 1000);

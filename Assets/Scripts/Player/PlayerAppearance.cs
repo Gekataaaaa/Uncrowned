@@ -118,6 +118,7 @@ namespace Uncrowned.Player
             {
                 health.Damaged += _ => { if (action == null && !health.IsDead) PlayAction(Hurt, 0.24f); };
                 health.Died += () => PlayAction(Death, 0.9f, hold: true);
+                health.Revived += () => { action = null; holdLast = false; };
             }
         }
 

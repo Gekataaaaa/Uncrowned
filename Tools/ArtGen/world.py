@@ -16,8 +16,10 @@ Run:  python Tools/ArtGen/world.py, then python Tools/ArtGen/sync_art.py to refr
 import math
 import os
 import random
+import numpy as np
 from PIL import Image, ImageDraw
 from pixel import Canvas, hexc
+import lighting
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 HERO = os.path.join(ROOT, "Assets", "Resources", "Art", "Hero")
@@ -131,34 +133,62 @@ def text(img, x, y, s, color, scale=1, shadow=None):
 
 # ---------------------------------------------------------------- sprite building
 
+def tone(c, kind):
+    """Ramp tone of a part colour: hi / sh from its ramp, other colours lightened or darkened."""
+    if c in RAMPS:
+        return RAMPS[c][0 if kind == "hi" else 2]
+    return lighting.light(c) if kind == "hi" else lighting.dark(c)
+
+
+def deeper(c):
+    """One step into shadow, for cast shadows: hi -> mid -> sh -> darker than sh."""
+    for hi, mid, sh in RAMPS.values():
+        if c == hi:
+            return mid
+        if c == mid:
+            return sh
+        if c == sh:
+            return lighting.dark(sh, 0.6)
+    return lighting.dark(c, 0.7)
+
+
 def autoshade(c, thick=1):
-    src = c.img.copy()
-    sp, dp = src.load(), c.img.load()
-
-    def clear(x, y):
-        return not (0 <= x < c.w and 0 <= y < c.h) or sp[x, y][3] == 0
-
-    for y in range(c.h):
-        for x in range(c.w):
-            p = sp[x, y]
-            if p[3] == 0 or p not in RAMPS:
-                continue
-            hi, _, sh = RAMPS[p]
-            if clear(x + 1, y) or any(clear(x, y + k) for k in range(1, thick + 1)):
-                dp[x, y] = sh
-            elif clear(x, y - 1) or clear(x - 1, y):
-                dp[x, y] = hi
+    """Volume shading of one part (see lighting.py): wide shadow band bottom-right, highlight specks top-left."""
+    px = np.array(c.img)
+    lighting.shade_mask(px, px[..., 3] > 0, tone)
+    c.img = Image.fromarray(px)
+    c.d = ImageDraw.Draw(c.img)
 
 
 def part(c, fn, shade=True, outline=True, thick=1):
-    """Draws one body part on its own layer, shades and outlines it, then lays it on top."""
+    """Draws one body part on its own layer, shades and outlines it, casts its shadow on what is below, lays it on top."""
     t = Canvas(c.w, c.h)
     fn(t)
     if shade:
         autoshade(t, thick)
     if outline:
         t.outline(OUT)
+    base = np.array(c.img)
+    lighting.cast_shadow(base, np.array(t.img)[..., 3], deeper)
+    c.img = Image.fromarray(base)
     c.img.alpha_composite(t.img)
+    c.d = ImageDraw.Draw(c.img)
+
+
+def flat_shaded(fn):
+    """For props drawn with flat fills: adds volume shading (lighting.shade_flat) to what fn returns."""
+    def wrapped(*a, **k):
+        return lighting.shaded(fn(*a, **k))
+    wrapped.__name__ = fn.__name__
+    return wrapped
+
+
+def shade_layers(L, names=("1_far", "1_back", "2_mid")):
+    """Volume shading of the parallax layers that hold shapes (they tile sideways, so it wraps)."""
+    for n in names:
+        if n in L:
+            L[n] = lighting.shade_flat(L[n], wrap=True)
+    return L
 
 
 def sprite(w, h, parts):
@@ -614,6 +644,7 @@ def skull_pile():
     return c.img, (6, 8)
 
 
+@flat_shaded
 def cage():
     img = blank(24, 60)
     chain_line(img, 12, 0, 34, hexc("#4c4f5e"), hexc("#7a7e8c"))
@@ -632,6 +663,7 @@ def puddle(w=44):
     return img, (w // 2, 0)
 
 
+@flat_shaded
 def weeping_face():
     img = blank(23, 66)
     d = ImageDraw.Draw(img)
@@ -644,6 +676,7 @@ def weeping_face():
     return img, (11, 65)
 
 
+@flat_shaded
 def stage_gate():
     """End of a stage: a glowing arch that leads on to the next one."""
     img = blank(84, 80)
@@ -661,6 +694,7 @@ def stage_gate():
     return img, (gx, gy)
 
 
+@flat_shaded
 def throne():
     img = blank(64, 132)
     d = ImageDraw.Draw(img)
@@ -792,6 +826,7 @@ def town_layers():
     return {"0_sky": sky, "1_far": far, "2_mid": mid, "3_ground": gr, "5_lights": lights}
 
 
+@flat_shaded
 def house(w, h, roof):
     m = 12
     img = blank(w + 2 * m + 1, h + roof + 2)
@@ -813,6 +848,7 @@ def house(w, h, roof):
     return img, (m, base)  # feet = bottom of the left wall
 
 
+@flat_shaded
 def forge():
     img = blank(66, 91)
     d = ImageDraw.Draw(img)
@@ -842,6 +878,7 @@ def campfire(f=0):
     return img, (12, 21)
 
 
+@flat_shaded
 def lantern():
     img = blank(15, 15)
     glow(img, 7, 9, 7, hexc("#ffb84a"), 0.35, 2)
@@ -914,8 +951,10 @@ def npc_elder():
 MAP_BOX = (16, 12, W - 16, H - 12)
 NODES = [("1-1", .12, .06, "stage", 1), ("town", .30, .08, "town", 1), ("1-2", .44, .17, "stage", 0),
          ("1-3", .24, .27, "stage", -1), ("1-4", .42, .33, "skull", -1), ("1-5", .60, .40, "boss", -1),
-         ("2-1", .58, .64, "stage", -1), ("2-2", .40, .74, "stage", -1), ("etheraion", .50, .90, "castle", -1)]
-REQ = {"town": "1-1", "1-2": "1-1", "1-3": "1-2", "1-4": "1-3", "1-5": "1-4", "2-1": "1-5", "2-2": "2-1", "etheraion": "2-2"}
+         ("2-1", .58, .64, "stage", -1), ("2-2", .40, .74, "stage", -1), ("3-1", .66, .80, "stage", -1),
+         ("3-2", .24, .86, "stage", -1), ("etheraion", .50, .90, "castle", -1)]
+REQ = {"town": "1-1", "1-2": "1-1", "1-3": "1-2", "1-4": "1-3", "1-5": "1-4", "2-1": "1-5", "2-2": "2-1",
+       "3-1": "2-2", "3-2": "3-1", "etheraion": "3-2"}
 STATE_COL = {1: hexc("#eed878"), 0: hexc("#acbbd0"), -1: hexc("#4e4868")}
 STATE_NAME = {1: "cleared", 0: "open", -1: "locked"}
 
@@ -1224,7 +1263,8 @@ def main():
         export_sprite(pad(MOBS[k]), f"Mobs/{f}.png")
 
     # Backgrounds: parallax layers + props per location.
-    pit, hollows, boss = cave_layers(PIT, 11), cave_layers(HOLLOWS, 23, faces=True), boss_layers()
+    pit, hollows, boss = (shade_layers(cave_layers(PIT, 11)), shade_layers(cave_layers(HOLLOWS, 23, faces=True)),
+                          shade_layers(boss_layers()))
     export_layers(pit, "Backgrounds/1-1_PitOfExiles")
     export_layers(hollows, "Backgrounds/1-2_WeepingHollows")
     export_layers(boss, "Backgrounds/1-5_BossArena")
@@ -1239,7 +1279,7 @@ def main():
         export_sprite(spr, f"Backgrounds/Props/{name}.png")
 
     # Town: layers + buildings, objects, townsfolk.
-    town = town_layers()
+    town = shade_layers(town_layers())
     export_layers(town, "Town")
     save(town["3_ground"].crop((0, 150, 36, H)), "Town/ground_tile.png")
     for name, spr in [("house_small", house(40, 34, 16)), ("house_large", house(44, 40, 18)), ("forge", forge()),

@@ -19,6 +19,7 @@ namespace Uncrowned.Core
 
         public static void Shake(float strength, float duration)
         {
+            if (!UI.GameSettings.ScreenShake) return;
             if (Instance != null && Instance.cam != null) Instance.cam.Shake(strength, duration);
         }
 

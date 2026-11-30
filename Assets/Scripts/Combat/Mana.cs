@@ -19,6 +19,12 @@ namespace Uncrowned.Combat
 
         public bool Has(float amount) => Current >= amount;
 
+        public void SetMax(float value)
+        {
+            max = value;
+            Current = value;
+        }
+
         public bool TrySpend(float amount)
         {
             if (Current < amount) return false;

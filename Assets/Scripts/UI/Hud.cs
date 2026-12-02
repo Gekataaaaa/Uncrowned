@@ -27,8 +27,10 @@ namespace Uncrowned.UI
         Text centerText;
         Image warCryGlow;
         Text riftText, questText;
-        readonly Image[] potionIcons = new Image[Player.PotionBelt.Count], potionCds = new Image[Player.PotionBelt.Count];
-        readonly Text[] potionCounts = new Text[Player.PotionBelt.Count];
+        // Not readonly: Unity skips readonly fields when it reloads scripts in Play mode, and a reset array
+        // of nulls made Update throw every frame after a recompile.
+        Image[] potionIcons = new Image[Player.PotionBelt.Count], potionCds = new Image[Player.PotionBelt.Count];
+        Text[] potionCounts = new Text[Player.PotionBelt.Count];
 
         static readonly Ability[] Slots = { Ability.Combo, Ability.Dash, Ability.WideSwing, Ability.WarCry, Ability.Ultimate };
         static readonly string[] Keys = { "LMB", "Shift", "RMB", "Q", "R" };
@@ -67,8 +69,8 @@ namespace Uncrowned.UI
 
         // Effects on the hero by the portrait (IStatusSource): icon, a dark sweep for the time used, seconds left.
         const int StatusCells = 8;
-        readonly Image[] statusIcons = new Image[StatusCells], statusSweeps = new Image[StatusCells], statusFrames = new Image[StatusCells];
-        readonly Text[] statusTimes = new Text[StatusCells];
+        Image[] statusIcons = new Image[StatusCells], statusSweeps = new Image[StatusCells], statusFrames = new Image[StatusCells];
+        Text[] statusTimes = new Text[StatusCells];
         readonly List<Player.StatusEntry> statuses = new();
         Player.IStatusSource[] statusSources;
 

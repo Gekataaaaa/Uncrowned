@@ -52,14 +52,21 @@ namespace Uncrowned.Core
     public class FalseWall : MonoBehaviour
     {
         public Rect area;
+        /// <summary>Blocks monsters; the hero's colliders are told to ignore it.</summary>
+        public Collider2D body;
         SpriteRenderer[] parts;
-        bool revealed;
+        bool revealed, heroLetThrough;
         float alpha = 1f;
 
         void Start() => parts = GetComponentsInChildren<SpriteRenderer>();
 
         void Update()
         {
+            if (!heroLetThrough && body != null && LevelHero.Player != null)
+            {
+                foreach (var c in LevelHero.Player.GetComponentsInChildren<Collider2D>()) Physics2D.IgnoreCollision(body, c, true);
+                heroLetThrough = true;
+            }
             var p = LevelHero.Pos;
             bool inside = p.x > area.xMin - 0.3f && p.x < area.xMax + 0.3f && p.y < area.yMax + 0.5f;
             if (inside && !revealed) { revealed = true; Hud.Toast("A hidden passage!"); }

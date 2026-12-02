@@ -125,7 +125,7 @@ namespace Uncrowned.Player
         void Update()
         {
             var next = Idle;
-            if (controller != null && !controller.Grounded) next = rb != null && rb.linearVelocity.y > 0 ? Rise : Fall;
+            if (controller != null && controller.Airborne) next = rb != null && rb.linearVelocity.y > 0 ? Rise : Fall;
             else if (rb != null && Mathf.Abs(rb.linearVelocity.x) > 0.2f) next = Walk;
             if (next != clip) { clip = next; clipTime = 0; }
             clipTime += Time.deltaTime;

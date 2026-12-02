@@ -344,8 +344,17 @@ namespace Uncrowned.Core
                         root.SetParent(level, false);
                         Ledge(root, folder, b);
                         OneWay(root, cx, b.y, w);
+                        // Solid for monsters (they walked through it and gave the secret away), not for the hero
+                        // (FalseWall ignores his collider). On Ignore Raycast so no ground check takes it for a floor.
+                        var body = new GameObject("False Wall Body");
+                        body.transform.SetParent(root, false);
+                        body.layer = 2;
+                        body.transform.position = new Vector2(cx, (b.y - 0.3f - 2f) / 2f);
+                        var block = body.AddComponent<BoxCollider2D>();
+                        block.size = new Vector2(w, b.y - 0.3f + 2f);
                         var fw = root.gameObject.AddComponent<FalseWall>();
                         fw.area = new Rect(b.x0, 0, w, b.y);
+                        fw.body = block;
                         break;
                     }
                     case BlockKind.Platform:
@@ -371,7 +380,7 @@ namespace Uncrowned.Core
         }
 
         /// <summary>
-        /// The ground: one solid shape following the relief, with short ramps at every step so feet glide
+        /// The ground: one edge chain following the relief, with short ramps at every step so feet glide
         /// up and down, and the art of the zone drawn per stretch (ground strip at height 0, rock below raised or
         /// sunken stretches, a dark rim on the higher side of each step).
         /// </summary>
@@ -392,10 +401,13 @@ namespace Uncrowned.Core
             float end = L.ground.Count > 0 ? L.ground[L.ground.Count - 1].x1 : L.length + 40f;
             pts.Add(new Vector2(end, prev));
             pts.Add(new Vector2(end, -6f));
-            pts.Add(new Vector2(-20f, -6f));
+            pts.Insert(0, new Vector2(-20f, -6f));
+            // The surface as one edge chain, not a filled polygon: Unity splits a long concave polygon into pieces
+            // whose flat tops came out ~0.1 below the drawn line, so everything stood sunk and mobs caught the foot
+            // of every ramp like a wall. A chain is exact, and bodies slide over its joints without snagging.
             var go = new GameObject("Terrain");
             go.transform.SetParent(level, false);
-            go.AddComponent<PolygonCollider2D>().points = pts.ToArray();
+            go.AddComponent<EdgeCollider2D>().points = pts.ToArray();
 
             // Art.
             ArtKit.GroundStrip(level, folder + "/ground_tile", -20f, L.ground.Count > 0 ? L.ground[0].x0 : 0f);

@@ -225,7 +225,7 @@ namespace Uncrowned.Enemies
         public void Knockback(Vector2 force, float stun = 0.15f)
         {
             knockX += force.x * poise;
-            if (force.y != 0) rb.linearVelocity = new Vector2(rb.linearVelocity.x, force.y * Mathf.Max(poise, 0.3f));
+            if (force.y != 0) rb.linearVelocity = new Vector2(rb.linearVelocity.x, force.y * Mathf.Max(poise, 0.3f) * Arena.LaunchScale);
             stunTimer = Mathf.Max(stunTimer, stun * poise);
             if (poise >= 0.5f) CancelWindup();
         }
@@ -263,7 +263,7 @@ namespace Uncrowned.Enemies
         public void KnockUp(float upSpeed, float stun)
         {
             if (Kind == EnemyKind.Boss) { stunTimer = Mathf.Max(stunTimer, 0.3f); return; }
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, upSpeed * (Kind == EnemyKind.Brute ? 0.7f : 1f));
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, upSpeed * (Kind == EnemyKind.Brute ? 0.7f : 1f) * Arena.LaunchScale);
             stunTimer = Mathf.Max(stunTimer, stun);
             CancelWindup();
         }
@@ -388,6 +388,12 @@ namespace Uncrowned.Enemies
             {
                 float dx = target.transform.position.x - transform.position.x;
                 if (Mathf.Abs(dx) > reach * 0.75f) move = Mathf.Sign(dx) * speed;
+                if (!flying && Kind != EnemyKind.Boss) move = Navigate(move);
+            }
+            if (droppedThrough != null && (dropTimer -= Time.fixedDeltaTime) <= 0)
+            {
+                Physics2D.IgnoreCollision(OwnCollider, droppedThrough, false);
+                droppedThrough = null;
             }
             float vy = rb.linearVelocity.y;
             // No gravity pulls a flyer back after a launch, so steer it back to its hover height.
@@ -400,6 +406,137 @@ namespace Uncrowned.Enemies
             if (p.x < Arena.MinX - 1.5f || p.x > Arena.MaxX + 1.5f) return;
             float cx = Arena.ClampX(p.x);
             if (cx != p.x) { rb.position = new Vector2(cx, p.y); knockX = 0; }
+        }
+
+        // ---------------------------------------------------------------- finding the way to the hero (ground mobs)
+
+        /// <summary>
+        /// How high a ground monster jumps at most: no higher than the hero (~2.85). A higher spot is reached by the
+        /// lower platform / step first, the way the hero does it; with no such way up it does not jump at all.
+        /// </summary>
+        const float MaxJump = 2.6f;
+        const int Solid = 1 << 0;   // level geometry: ground, ledges, walls, one-way platforms
+        float jumpCooldown, routeTimer, routeX = float.NaN, routeTop, heroFloor;
+        Collider2D ownCollider, droppedThrough;
+        float dropTimer;
+        float airVx = float.NaN;   // horizontal speed for the jump in progress, so it lands where it aimed
+        Collider2D OwnCollider => ownCollider ??= GetComponent<Collider2D>();
+
+        /// <summary>
+        /// Ground monsters always find their way to the hero: they jump onto a ledge or over a wall in the way,
+        /// climb toward a hero standing higher (by the reachable surface nearest to him), jump a gap to a higher
+        /// platform, and drop through a one-way platform to a hero below. Returns the horizontal speed to walk at.
+        /// </summary>
+        float Navigate(float move)
+        {
+            jumpCooldown -= Time.fixedDeltaTime;
+            routeTimer -= Time.fixedDeltaTime;
+            float x = rb.position.x;
+            float feet = rb.position.y + bodyY * transform.localScale.y;
+            float halfW = OwnCollider.bounds.extents.x;
+            var under = Physics2D.OverlapBox(new Vector2(x, feet - 0.06f), new Vector2(halfW * 1.6f, 0.12f), 0f, Solid);
+            bool grounded = under != null && rb.linearVelocity.y <= 0.1f && under != droppedThrough;
+            if (grounded) airVx = float.NaN;
+            else if (!float.IsNaN(airVx)) return airVx;   // mid-jump: keep the speed that reaches the landing spot
+
+            // Where the hero stands, and the best surface to climb toward him (re-planned a few times a second).
+            if (routeTimer <= 0)
+            {
+                routeTimer = 0.3f;
+                var down = Physics2D.Raycast(target.transform.position, Vector2.down, 30f, Solid);
+                heroFloor = down.collider != null ? down.point.y : Arena.GroundY;
+                routeX = heroFloor - feet > 1f ? FindClimb(x, feet, target.transform.position.x, out routeTop) : float.NaN;
+            }
+            float rise = heroFloor - feet;
+
+            if (rise > 1f && !float.IsNaN(routeX))
+            {
+                // The hero is higher: walk under / up to the surface that leads up to him, then jump onto it.
+                float to = routeX - x;
+                move = Mathf.Abs(to) > 0.4f ? Mathf.Sign(to) * speed : 0f;
+                if (grounded && Mathf.Abs(to) <= 0.6f && Jump(routeTop - feet, routeX)) return airVx;
+            }
+            else if (rise < -1f && grounded && under.usedByEffector && Mathf.Abs(target.transform.position.x - x) < 4f)
+            {
+                // The hero is below and this is a one-way platform: drop through it.
+                droppedThrough = under;
+                Physics2D.IgnoreCollision(OwnCollider, under, true);
+                dropTimer = 0.45f;
+                return move;
+            }
+
+            if (move == 0 || !grounded) return move;
+            float dir = Mathf.Sign(move);
+
+            // A ledge or a wall in the way: jump onto / over it if it is not too tall.
+            var wall = Physics2D.Raycast(new Vector2(x, feet + 0.3f), new Vector2(dir, 0), halfW + 0.35f, Solid);
+            if (wall.collider != null && !wall.collider.usedByEffector)
+            {
+                if (SurfaceTop(wall.point.x + dir * 0.3f, feet, 0.3f, out float top) && Jump(top - feet, wall.point.x + dir * 0.8f))
+                    return airVx;
+                return move;
+            }
+
+            // The floor ends ahead and the hero is not below: jump the gap if there is a surface to land on.
+            float ahead = x + dir * (halfW + 0.3f);
+            // (from above the feet: the ground is a thin edge now, a ray starting under a rising ramp would miss it)
+            if (rise > -0.5f && !Physics2D.Raycast(new Vector2(ahead, feet + 0.6f), Vector2.down, 1.2f, Solid))
+                for (float d = 1f; d <= 2.6f; d += 0.4f)
+                    if (SurfaceTop(x + dir * (halfW + d), feet, -0.6f, out float top))
+                    {
+                        if (Jump(top - feet, x + dir * (halfW + d + 0.6f))) return airVx;
+                        break;
+                    }
+            return move;
+        }
+
+        /// <summary>The top of the level geometry at x, if it lies between feet + minRise and feet + MaxJump.</summary>
+        bool SurfaceTop(float x, float feet, float minRise, out float top)
+        {
+            top = 0;
+            float from = feet + MaxJump + 0.3f;
+            var hit = Physics2D.Raycast(new Vector2(x, from), Vector2.down, from - (feet + minRise), Solid);
+            // distance 0: the ray started inside something (a ceiling), not a surface to stand on
+            if (hit.collider == null || hit.distance < 0.01f || hit.normal.y < 0.7f) return false;
+            top = hit.point.y;
+            return top <= feet + MaxJump && top >= feet + minRise;
+        }
+
+        /// <summary>
+        /// The x of the reachable surface above the feet (within 6 units) closest to the hero, or NaN if there is none.
+        /// Only points with the same surface half a unit to each side: never its very edge, which a jump would miss.
+        /// </summary>
+        float FindClimb(float x, float feet, float heroX, out float top)
+        {
+            float best = float.NaN, bestScore = float.MaxValue;
+            top = 0;
+            for (float sx = x - 6f; sx <= x + 6f; sx += 0.5f)
+            {
+                if (!SurfaceTop(sx, feet, 0.6f, out float t)) continue;
+                if (!SurfaceTop(sx - 0.5f, feet, 0.6f, out float l) || !SurfaceTop(sx + 0.5f, feet, 0.6f, out float r)
+                    || Mathf.Abs(l - t) > 0.15f || Mathf.Abs(r - t) > 0.15f) continue;
+                float score = Mathf.Abs(sx - heroX) + 0.3f * Mathf.Abs(sx - x);
+                if (score < bestScore) { bestScore = score; best = sx; top = t; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Jumps `height` up (plus a little to clear the edge) and sets the sideways speed that lands it at landX,
+        /// at most a dash's worth. False while the last jump is still cooling down.
+        /// </summary>
+        bool Jump(float height, float landX)
+        {
+            if (jumpCooldown > 0) return false;
+            jumpCooldown = 0.5f;
+            height = Mathf.Clamp(height, 0f, MaxJump);
+            float g = -Physics2D.gravity.y * rb.gravityScale;
+            // 0.45 to spare: the feet must clear a one-way platform's top, or the mob sinks back through it
+            float vy = Mathf.Sqrt(2f * g * (height + 0.45f));
+            float air = (vy + Mathf.Sqrt(Mathf.Max(0f, vy * vy - 2f * g * height))) / g;   // until it is back down at the top
+            airVx = Mathf.Clamp((landX - rb.position.x) / air, -6f, 6f);
+            rb.linearVelocity = new Vector2(airVx, vy);
+            return true;
         }
 
         void OnDied()

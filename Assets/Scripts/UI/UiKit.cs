@@ -120,6 +120,22 @@ namespace Uncrowned.UI
         /// The quality colour poured into an item cell (as Darkrise does): a dark wash of the colour, brighter
         /// toward the bottom, behind the icon. Common stays a muted grey.
         /// </summary>
+        /// <summary>
+        /// Corner marks on an equipment cell: its level bottom-left (red while the hero is too low to wear it) and
+        /// its forge level top-right. Gems, resources and potions have no level and get none.
+        /// </summary>
+        public static void ItemBadges(Transform cell, Items.Item it, float size)
+        {
+            if (it == null) return;
+            int fs = Mathf.RoundToInt(Mathf.Clamp(size * 0.3f, 16, 32) / 8f) * 8;
+            bool low = Player.HeroProgress.Level < it.RequiredLevel;
+            Numeric(Text(cell, it.level.ToString(), fs, new Vector2(0, 0), new Vector2(size * 0.25f + 9, fs * 0.62f + 2), new Vector2(size * 0.5f, fs + 4),
+                TextAnchor.MiddleLeft, low ? new Color(1f, 0.4f, 0.4f) : new Color(0.9f, 0.88f, 0.95f)), fs);
+            if (it.upgrade > 0)
+                Numeric(Text(cell, "+" + it.upgrade, fs, new Vector2(1, 1), new Vector2(-size * 0.25f - 9, -fs * 0.62f - 2), new Vector2(size * 0.5f, fs + 4),
+                    TextAnchor.MiddleRight, Gold), fs);
+        }
+
         public static Image CellFill(Transform cell, Color quality, float size)
         {
             var dark = new Color(0.06f, 0.05f, 0.08f);
@@ -219,6 +235,7 @@ namespace Uncrowned.UI
             sh.effectColor = new Color(0, 0, 0, 0.75f);
             sh.effectDistance = new Vector2(2, -2);
             t.gameObject.AddComponent<InlineCoins>();
+            t.gameObject.AddComponent<MythicShimmer>();
             return t;
         }
 

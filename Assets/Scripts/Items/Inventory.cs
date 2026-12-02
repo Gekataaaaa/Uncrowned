@@ -18,13 +18,21 @@ namespace Uncrowned.Items
         {
             public List<Item> bag = new();
             public List<Item> equipped = new();
-            public int autoPickupMin;             // Rarity, or 6 = off
+            // Old filter (one quality for all, slots on/off): read once, moved into slotMin.
+            public int autoPickupMin;
             public bool[] slotFilter = new bool[7];
+            /// <summary>Per Slot: lowest Rarity auto-collected, PickupOff = never.</summary>
+            public int[] slotMin;
+            /// <summary>Lowest gem tier auto-collected (0 or 1 = all), GemOff = never.</summary>
+            public int gemMinTier;
             // Stored inverted so older saves (where the fields are missing) load as "on".
-            public bool autoCollectOff, skipGems, skipResources, skipEquipment;
+            public bool autoCollectOff, skipGems, skipResources, skipEquipment, skipTomes, skipPotions;
             public List<Item> stash = new();
             public List<GemStack> gemPouch = new();
             public List<ResStack> resources = new();
+            // The stash keeps gems and materials too (missing in older saves: empty).
+            public List<GemStack> stashGems = new();
+            public List<ResStack> stashRes = new();
         }
 
         [Serializable]
@@ -116,6 +124,38 @@ namespace Uncrowned.Items
             return true;
         }
 
+        public static IReadOnlyList<GemStack> StashGems => D.stashGems ??= new List<GemStack>();
+        public static IReadOnlyList<ResStack> StashRes => D.stashRes ??= new List<ResStack>();
+
+        /// <summary>Moves the whole stack of this gem between the pouch and the stash (no limit: stacks take no cells).</summary>
+        public static bool MoveGem(GemStone g, bool toStash)
+        {
+            var from = toStash ? (D.gemPouch ??= new List<GemStack>()) : (D.stashGems ??= new List<GemStack>());
+            var to = toStash ? D.stashGems ??= new List<GemStack>() : D.gemPouch;
+            var c = from.Find(x => x.kind == g.kind && x.tier == g.tier);
+            if (c == null) return false;
+            from.Remove(c);
+            var d = to.Find(x => x.kind == g.kind && x.tier == g.tier);
+            if (d == null) to.Add(c); else d.count += c.count;
+            to.Sort((a, b) => a.kind != b.kind ? a.kind.CompareTo(b.kind) : b.tier.CompareTo(a.tier));
+            Commit();
+            return true;
+        }
+
+        /// <summary>Moves the whole stack of this material between the inventory and the stash.</summary>
+        public static bool MoveRes(string id, bool toStash)
+        {
+            var from = toStash ? (D.resources ??= new List<ResStack>()) : (D.stashRes ??= new List<ResStack>());
+            var to = toStash ? D.stashRes ??= new List<ResStack>() : D.resources;
+            var r = from.Find(x => x.id == id);
+            if (r == null) return false;
+            from.Remove(r);
+            var d = to.Find(x => x.id == id);
+            if (d == null) to.Add(r); else d.count += r.count;
+            Commit();
+            return true;
+        }
+
         public enum SortMode { Type, Quality, Level, Newest }
 
         /// <summary>
@@ -175,6 +215,17 @@ namespace Uncrowned.Items
                 if (data.slotFilter == null || data.slotFilter.Length != 7) data.slotFilter = new bool[7];
                 for (int i = 0; i < 7; i++) if (!PlayerPrefs.HasKey(Key + ".init")) data.slotFilter[i] = true;
                 PlayerPrefs.SetInt(Key + ".init", 1);
+                if (data.slotMin == null || data.slotMin.Length != 7)
+                {
+                    // Older save: its one quality goes to every slot that was on; slots that were off, never.
+                    data.slotMin = new int[7];
+                    bool wasOff = data.autoPickupMin >= PickupOff;
+                    if (wasOff) data.autoCollectOff = true;
+                    for (int i = 0; i < 7; i++)
+                        data.slotMin[i] = !data.slotFilter[i] || data.skipEquipment ? PickupOff : wasOff ? 0 : data.autoPickupMin;
+                    if (data.skipGems) data.gemMinTier = GemOff;
+                    data.skipGems = data.skipEquipment = false;
+                }
                 return data;
             }
         }
@@ -187,36 +238,44 @@ namespace Uncrowned.Items
 
         // ---------------------------------------------------------------- auto-pickup filter
 
+        /// <summary>Slider position past Unique: never auto-collect this slot.</summary>
         public const int PickupOff = 6;
+        /// <summary>Slider position past Perfect: never auto-collect gems.</summary>
+        public const int GemOff = Gems.MaxTier + 1;
 
-        /// <summary>Lowest quality picked up by walking over it; PickupOff = auto-pickup off (only E picks up).</summary>
-        public static int AutoPickupMin
+        /// <summary>Lowest quality of this slot picked up by walking over it; PickupOff = never (only E).</summary>
+        public static int SlotMin(Slot s) => D.slotMin[(int)s];
+        public static void SetSlotMin(Slot s, int min) { D.slotMin[(int)s] = Mathf.Clamp(min, 0, PickupOff); Commit(); }
+
+        /// <summary>Lowest gem tier picked up by walking over it (1..5); GemOff = never.</summary>
+        public static int GemMinTier
         {
-            get => D.autoPickupMin;
-            set { D.autoPickupMin = Mathf.Clamp(value, 0, PickupOff); Commit(); }
+            get => Mathf.Clamp(D.gemMinTier, 1, GemOff);
+            set { D.gemMinTier = Mathf.Clamp(value, 1, GemOff); Commit(); }
         }
 
-        public static bool SlotAllowed(Slot s) => D.slotFilter[(int)s];
-        public static void ToggleSlot(Slot s) { D.slotFilter[(int)s] = !D.slotFilter[(int)s]; Commit(); }
-
-        /// <summary>The Auto-collect switch (top-left of the inventory): off, everything waits for E.</summary>
+        /// <summary>The Auto-collect switch (top-left of the inventory, and in its tab): off, everything waits for E.</summary>
         public static bool AutoCollect
         {
-            get => !D.autoCollectOff && D.autoPickupMin < PickupOff;
-            set
-            {
-                D.autoCollectOff = !value;
-                if (value && D.autoPickupMin >= PickupOff) D.autoPickupMin = 0;
-                Commit();
-            }
+            get => !D.autoCollectOff;
+            set { D.autoCollectOff = !value; Commit(); }
         }
 
-        public static bool CollectGems { get => !D.skipGems; set { D.skipGems = !value; Commit(); } }
+        /// <summary>Crafting materials (scrap, essences, relic shards...).</summary>
         public static bool CollectResources { get => !D.skipResources; set { D.skipResources = !value; Commit(); } }
-        public static bool CollectEquipment { get => !D.skipEquipment; set { D.skipEquipment = !value; Commit(); } }
+        public static bool CollectTomes { get => !D.skipTomes; set { D.skipTomes = !value; Commit(); } }
+        public static bool CollectPotions { get => !D.skipPotions; set { D.skipPotions = !value; Commit(); } }
 
-        /// <summary>Does walking over this item pick it up?</summary>
-        public static bool PassesFilter(Item it) => AutoCollect && CollectEquipment && (int)it.rarity >= D.autoPickupMin && D.slotFilter[(int)it.slot];
+        /// <summary>Does walking over this item pick it up? (its slot's own quality slider)</summary>
+        public static bool PassesFilter(Item it) => AutoCollect && (int)it.rarity >= D.slotMin[(int)it.slot];
+
+        public static bool PassesGem(GemStone g) => AutoCollect && g.tier >= GemMinTier;
+
+        /// <summary>Tomes, potions and materials each have their own switch.</summary>
+        public static bool PassesResource(string id) => AutoCollect && (
+            id.StartsWith("tome_") ? CollectTomes
+            : id.StartsWith(Player.PotionBelt.DropPrefix) ? CollectPotions
+            : CollectResources);
 
         // ---------------------------------------------------------------- changes
 
@@ -271,7 +330,7 @@ namespace Uncrowned.Items
 
         public static void Reset()
         {
-            data = new Save();
+            data = new Save { slotMin = new int[7] };
             for (int i = 0; i < 7; i++) data.slotFilter[i] = true;
             GiveStarter();
             Commit();

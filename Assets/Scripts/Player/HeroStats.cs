@@ -92,14 +92,22 @@ namespace Uncrowned.Player
             if (mana != null) { mana.max = 100f + st.manaMax; mana.regenPerSecond = 5f + st.manaRegen; }
         }
 
-        public static HeroStats Compute()
+        /// <summary>
+        /// The hero's numbers with the gear he wears; or, for comparing, with `wear` put on in its slot (what was
+        /// there comes off) or with the item in slot `takeOff` removed.
+        /// </summary>
+        public static HeroStats Compute(Item wear = null, Slot? takeOff = null)
         {
             var s = new HeroStats { level = HeroProgress.Level };
             // Big numbers (Docs/Darkrise.md, "Balance"): 1500 health and 100 attack at level 1, x10 the old scale.
             s.maxHealth = 1500f + 60f * (s.level - 1);
             s.attack = 100f + 1.5f * (s.level - 1);
             float pctHealth = 0, pctDamage = 0;
+            var gear = new List<Item>();
             foreach (var it in Inventory.AllEquipped)
+                if ((wear == null || it.slot != wear.slot) && it.slot != takeOff) gear.Add(it);
+            if (wear != null) gear.Add(wear);
+            foreach (var it in gear)
             {
                 var rolls = new List<StatRoll>();
                 foreach (var raw in it.stats) rolls.Add(new StatRoll(raw.stat, raw.value * it.UpgradeMult));   // forge levels
@@ -237,6 +245,16 @@ namespace Uncrowned.Player
             ("i_gold", "Pickup radius", $"+{pickup * 100:0}%"),
             ("i_crystal", "Crystals found", $"+{crystalFind * 100:0}%"),
         };
+
+        /// <summary>
+        /// One number for how hard the hero hits (Sword Chain and skills alike, crits and attack speed included):
+        /// only for comparing gear, as a percentage change.
+        /// </summary>
+        public float PowerIndex => SkillMult * (1f + 0.5f * basicDamage + 0.5f * skillDamage) * (1f + Mathf.Min(critChance, 0.75f) * (critMult - 1f))
+                                   * attackSpeed * (1f + 0.15f * (eliteDamage + bossDamage));
+
+        /// <summary>Effective health: how much raw damage it takes to kill the hero (armor, reduction, dodge, block).</summary>
+        public float Toughness => maxHealth / Mathf.Max(0.05f, (1f - ArmorReduction) * damageTaken * (1f - damageReduction) * (1f - dodge) * (1f - 0.5f * block));
 
         static void DamageText(Health hp, string what) => Core.DamageNumber.SpawnText(hp.transform.position, what, new Color(0.8f, 0.85f, 1f));
 

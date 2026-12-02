@@ -163,8 +163,8 @@ namespace Uncrowned.UI
             Row(1, "Fullscreen", () => GameSettings.Fullscreen ? "On" : "Off", () => GameSettings.Fullscreen = !GameSettings.Fullscreen);
             Row(2, "Screen shake", () => GameSettings.ScreenShake ? "On" : "Off", () => GameSettings.ScreenShake = !GameSettings.ScreenShake);
             Row(3, "Damage numbers", () => GameSettings.DamageNumbers ? "On" : "Off", () => GameSettings.DamageNumbers = !GameSettings.DamageNumbers);
-            string[] pick = { "All", "Magic+", "Rare+", "Epic+", "Legendary+", "Unique", "Off" };
-            Row(4, "Auto-pickup", () => pick[Inventory.AutoPickupMin], () => Inventory.AutoPickupMin = (Inventory.AutoPickupMin + 1) % (Inventory.PickupOff + 1));
+            // Per-slot filters live in the inventory's Auto-collect tab.
+            Row(4, "Auto-collect", () => Inventory.AutoCollect ? "On" : "Off", () => Inventory.AutoCollect = !Inventory.AutoCollect);
             UiKit.Text(page, "Controls: A / D move, Space jump, S drop down, LMB / RMB / Shift / Q / R skills,\nE pick up, I inventory, K skills, M map, F1 help, Esc pause.", 18,
                 new Vector2(0.5f, 0.5f), new Vector2(0, -230), new Vector2(660, 60), color: UiKit.Muted);
         }

@@ -154,7 +154,7 @@ namespace Uncrowned.Items
             {
                 if (w[r] <= 0) continue;
                 float pct = w[r] / total * 100f;
-                sb.Append($"<color={Item.Hex((Rarity)r)}>{(Rarity)r}</color> {(pct >= 1 ? pct.ToString("0") : pct.ToString("0.00"))}%   ");
+                sb.Append($"<color={Item.Hex((Rarity)r)}>{Item.RarityName((Rarity)r)}</color> {(pct >= 1 ? pct.ToString("0") : pct.ToString("0.00"))}%   ");
                 if (++shown == 3) sb.Append('\n');
             }
             sb.Append('\n');

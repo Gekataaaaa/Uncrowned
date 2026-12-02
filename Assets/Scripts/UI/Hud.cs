@@ -425,6 +425,7 @@ namespace Uncrowned.UI
             t.alignment = align;
             t.color = Color.white;
             t.raycastTarget = false;
+            go.AddComponent<MythicShimmer>();   // Mythic names in toasts
             return t;
         }
     }

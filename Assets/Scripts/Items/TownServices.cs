@@ -41,7 +41,7 @@ namespace Uncrowned.Items
         /// <summary>Re-rolls the item's random stats (not its main stat, its kind's own stat or a unique's).</summary>
         public static string Enchant(Item it)
         {
-            if (!CanEnchant(it)) return "Only Magic to Legendary items can be enchanted";
+            if (!CanEnchant(it)) return "Only Rare to Mythic items can be enchanted";
             if (!Pay(EnchantGold(it), EnchantCrystals(it))) return "Not enough gold or crystals";
             var fresh = ItemGen.Make(it.slot, it.rarity, it.level, new System.Random());
             // Keep this item's kind and fixed stats; take the new random ones.

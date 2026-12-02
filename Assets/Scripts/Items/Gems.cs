@@ -22,8 +22,8 @@ namespace Uncrowned.Items
 
     /// <summary>
     /// Socket gems: 9 kinds, each with its own bonus and the gear it fits (weapon only, armor pieces only,
-    /// rings and amulets only, or anything), in 5 tiers. Three of a kind and tier combine into the next tier at
-    /// the Artisan; any gem breaks into dust, and dust makes new chipped gems. Gems wait in a pouch
+    /// rings and amulets only, or anything), in 5 tiers. At the Artisan any gem breaks into dust, and dust
+    /// raises a gem one tier or cuts a new chipped one. Gems wait in a pouch
     /// (Inventory.Gem*), not in the bag, until they are set into an item.
     /// </summary>
     public static class Gems
@@ -52,6 +52,12 @@ namespace Uncrowned.Items
             return (t.Length > 0 ? t + " " : "") + Info(g.kind).name;
         }
 
+        /// <summary>A gem's quality follows its tier: Chipped is Common, Flawed Rare, plain Epic, Flawless Legendary, Perfect Mythic.</summary>
+        public static Rarity Quality(GemStone g) => (Rarity)Mathf.Clamp(g.tier - 1, 0, (int)Items.Rarity.Legendary);
+        /// <summary>Rich-text colour of the gem's quality (Mythic shimmers, see Item.Hex).</summary>
+        public static string Hex(GemStone g) => Item.Hex(Quality(g));
+        public static Color Color(GemStone g) => Item.RarityColor(Quality(g));
+
         public static float Value(GemStone g) => Info(g.kind).perTier * TierMult[g.tier - 1];
         public static string Bonus(GemStone g) => Item.StatText(Info(g.kind).stat, Value(g));
         public static string Icon(GemStone g) => $"Gems/{g.kind.ToString().ToLowerInvariant()}_{g.tier}";
@@ -75,7 +81,8 @@ namespace Uncrowned.Items
         /// <summary>Dust from breaking a gem; making a chipped gem costs DustForNew.</summary>
         public static int DustFrom(int tier) => 5 * (int)Mathf.Pow(3, tier - 1);
         public const int DustForNew = 30;
-        public static int CombineGold(int tier) => 40 * tier * tier;
+        /// <summary>Dust to raise a gem one tier: twice what the better gem would give back, so shattering and re-cutting never pays.</summary>
+        public static int UpgradeDust(int tier) => 2 * DustFrom(tier + 1);
         public static int SocketCrystals(Item it) => 3 * (it.sockets + 1);
         public static int SocketGold(Item it) => 50 + it.level * 10 * (it.sockets + 1);
         public static int UnsetGold(Item it) => 20 + it.level * 2;
@@ -102,13 +109,13 @@ namespace Uncrowned.Items
 
         // ---------------------------------------------------------------- the Artisan's work
 
-        public static string Combine(GemStone g)
+        /// <summary>Raises one gem a tier for dust (the Artisan's only way to make better gems).</summary>
+        public static string Upgrade(GemStone g)
         {
             if (g.tier >= MaxTier) return "Already perfect";
-            if (Inventory.GemCount(g) < 3) return "Needs three of the same gem";
-            if (GameState.Gold < CombineGold(g.tier)) return "Not enough gold";
-            GameState.Gold -= CombineGold(g.tier);
-            Inventory.TakeGem(g, 3);
+            if (GameState.Dust < UpgradeDust(g.tier)) return "Not enough dust";
+            if (!Inventory.TakeGem(g, 1)) return "";
+            GameState.Dust -= UpgradeDust(g.tier);
             var up = new GemStone(g.kind, g.tier + 1);
             Inventory.AddGem(up);
             return Name(up) + "!";
@@ -150,6 +157,19 @@ namespace Uncrowned.Items
             it.gems.Add(g);
             Inventory.Touched();
             return Name(g) + " set";
+        }
+
+        /// <summary>Takes one gem out of an item, whole, back into the pouch (for the same small fee).</summary>
+        public static string TakeOut(Item it, int index)
+        {
+            if (index < 0 || index >= it.gems.Count) return "";
+            if (GameState.Gold < UnsetGold(it)) return "Not enough gold";
+            GameState.Gold -= UnsetGold(it);
+            var g = it.gems[index];
+            it.gems.RemoveAt(index);
+            Inventory.AddGem(g, save: false);
+            Inventory.Touched();
+            return Name(g) + " back in the pouch";
         }
 
         /// <summary>Takes every gem out of an item, back into the pouch (for a small fee).</summary>

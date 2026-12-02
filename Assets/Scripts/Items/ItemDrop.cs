@@ -193,8 +193,8 @@ namespace Uncrowned.Items
             float dist = d.magnitude / (1f + HeroStats.Current.pickup);   // pickup radius
 
             // Walking over it: auto-collect, by the filter in the inventory.
-            bool auto = gem.HasValue ? Inventory.AutoCollect && Inventory.CollectGems
-                : resource != null ? Inventory.AutoCollect && Inventory.CollectResources
+            bool auto = gem.HasValue ? Inventory.PassesGem(gem.Value)
+                : resource != null ? Inventory.PassesResource(resource)
                 : Inventory.PassesFilter(item);
             if (dist < 0.9f && auto) { TryPick(); return; }
 
@@ -203,6 +203,9 @@ namespace Uncrowned.Items
             Bid((gem.HasValue || resource != null ? 100f : 0f) + (int)item.rarity * 10f - dist);
             if (bidPrev != this) return;
             string name = gem.HasValue ? item.name : item.DisplayName;
+            // Equipment shows its level (red while the hero is too low to wear it); gems and resources have none.
+            if (!gem.HasValue && resource == null)
+                name += Player.HeroProgress.Level >= item.RequiredLevel ? $"  <color=#c8c0d8>lv {item.level}</color>" : $"  <color=#ff6a6a>lv {item.level}</color>";
             InteractPrompt.Show(transform.position + Vector3.up * 2.1f, $"Pick up <color={Item.Hex(item.rarity)}>{name}</color>", false);
             var kb = Keyboard.current;
             if (kb != null && kb.eKey.wasPressedThisFrame) TryPick();
@@ -213,7 +216,7 @@ namespace Uncrowned.Items
             if (gem.HasValue)
             {
                 Inventory.AddGem(gem.Value);
-                Hud.Toast($"<color=#d0a8ff>{Gems.Name(gem.Value)}</color>");
+                Hud.Toast($"<color={Gems.Hex(gem.Value)}>{Gems.Name(gem.Value)}</color>");
                 Destroy(gameObject);
                 return;
             }

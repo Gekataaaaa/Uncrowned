@@ -368,9 +368,15 @@ namespace Uncrowned.Core
                     case BlockKind.Ceiling:
                     {
                         Collider(level, "Ceiling", new Vector2(cx, b.y + 4f), new Vector2(w, 8f));
+                        // The rim piece (6 units), and above it the same rock mirrored up to well past the top of the
+                        // view: a 7-unit slab ended below the screen top and hung in the air like a floating block.
                         var sr = ArtKit.Place(level, folder + "/ceiling", new Vector2(cx, b.y), -12);
                         sr.drawMode = SpriteDrawMode.Tiled;
-                        sr.size = new Vector2(w, 7f);
+                        sr.size = new Vector2(w, 6f);
+                        var up = ArtKit.Place(level, folder + "/ceiling", new Vector2(cx, b.y + 12f), -12);
+                        up.drawMode = SpriteDrawMode.Tiled;
+                        up.size = new Vector2(w, 6f);
+                        up.transform.localScale = new Vector3(1f, -1f, 1f);   // drawn downward from y+12: covers y+6..y+12
                         break;
                     }
                 }
@@ -423,6 +429,7 @@ namespace Uncrowned.Core
                     var sr = ArtKit.Place(level, folder + "/ledge", new Vector2((g.x0 + x1) / 2f, g.y - 6f), -11);
                     sr.drawMode = SpriteDrawMode.Tiled;
                     sr.size = new Vector2(x1 - g.x0, 6f);
+                    ArtKit.RoadTop(level, folder, g.x0, x1, g.y);   // the top of the road, up here too
                 }
                 if (!Mathf.Approximately(g.y, last))
                 {
@@ -443,6 +450,7 @@ namespace Uncrowned.Core
             float half = 1.5f / ArtKit.PPU;
             ArtKit.Place(parent, folder + "/ledge_edge", new Vector2(b.x0 + half, b.y - 6f), -12);
             ArtKit.Place(parent, folder + "/ledge_edge", new Vector2(b.x1 - half, b.y - 6f), -12).flipX = true;
+            ArtKit.RoadTop(parent, folder, b.x0, b.x1, b.y);
         }
 
         static void Collider(Transform parent, string name, Vector2 center, Vector2 size)

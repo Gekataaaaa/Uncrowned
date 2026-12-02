@@ -13,9 +13,9 @@ namespace Uncrowned.Story
         /// <summary>The elder who tells the story in this town.</summary>
         public static (string name, string title, string sprite) ElderOf(string town) => town switch
         {
-            "town2" => ("Oskar", "Oskar the Hangman", "Town/Objects/npc_blacksmith"),
-            "town3" => ("Brann", "Captain Brann", "Town/Objects/npc_blacksmith"),
-            "town4" => ("Ilse", "Sister Ilse", "Town/Objects/npc_elder"),
+            "town2" => ("Oskar", "Oskar the Hangman", "Town/Objects/npc_hangman"),
+            "town3" => ("Brann", "Captain Brann", "Town/Objects/npc_captain"),
+            "town4" => ("Ilse", "Sister Ilse", "Town/Objects/npc_sister"),
             _ => ("Maren", "Maren the Elder", "Town/Objects/npc_elder"),
         };
 

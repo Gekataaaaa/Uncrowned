@@ -74,7 +74,7 @@ def house(wid, h, wall, seam, roof, roof_hi, window, tent=False, seed=1, sign=No
     d.line([(x, top), (x + wid, top)], fill=dark, width=2)
     for bx in range(x, x + wid - beam, beam * 2):
         d.line([(bx, mid_y), (bx + beam, top)], fill=dark)
-    # Shingled roof with an overhang, ridge light and a chimney breathing smoke.
+    # Shingled roof with an overhang, ridge light and a chimney (its smoke is live: Core/Ambience.cs Chimney).
     rt = top - roof_h
     d.polygon([(x - 8, top + 2), (x + wid // 2, rt), (x + wid + 8, top + 2)], fill=roof)
     for k, ry in enumerate(range(rt + 6, top, 5)):
@@ -87,9 +87,6 @@ def house(wid, h, wall, seam, roof, roof_hi, window, tent=False, seed=1, sign=No
     cy = rt + roof_h // 2
     d.rectangle([cx, cy - 18, cx + 7, cy], fill=hexc("#4e4868"))
     d.rectangle([cx - 1, cy - 20, cx + 8, cy - 18], fill=hexc("#38324c"))
-    for i in range(4):
-        sy = cy - 24 - i * 5
-        d.ellipse([cx - 1 + i * 2, sy - 3, cx + 6 + i * 2, sy + 2], fill=(150, 140, 160, 90 - i * 18))
 
     def window_at(wx, wy, ww=9, wh=9):
         glow(img, wx + ww // 2, wy + wh // 2, 16, window, 0.32, 3)
@@ -164,7 +161,7 @@ def layers(name, p, seed):
     rnd = random.Random(seed)
     sky = Image.new("RGBA", (W, H), w.BLACK)
     bands(sky, hexc(p["sky"][0]), hexc(p["sky"][1]), 0, H, 7)
-    glow(sky, 160, 120 if name == "Lowgate" else 110, 90, hexc(p["crack"]), 0.2 if name == "Lowgate" else 0.25, 5)
+    glow(sky, 160, 120 if name == "Lowgate" else 110, 90, hexc(p["crack"]), 0.2 if name == "Lowgate" else 0.25, 5, sky=True)
     particles(sky, seed, 14, [hexc(p["light"])], 0, 90)
 
     far = blank()
@@ -234,39 +231,114 @@ def layers(name, p, seed):
     return {"0_sky": sky, "1_far": far, "2_mid": mid, "3_ground": gr, "5_lights": lights}
 
 
+def stones(d, x0, y0, x1, y1, base, rnd, course=5, block=9):
+    """Cut stone in courses: blocks of a few shades, dark joints, a light top edge on each block."""
+    y = y0
+    row = 0
+    while y <= y1:
+        off = (row % 2) * (block // 2)
+        x = x0 - off
+        while x <= x1:
+            c = shade(base, rnd.uniform(0.85, 1.1))
+            d.rectangle([max(x0, x), y, min(x1, x + block - 2), min(y1, y + course - 2)], fill=c)
+            d.line([(max(x0, x), y), (min(x1, x + block - 2), y)], fill=shade(c, 1.2))
+            x += block
+        y += course
+        row += 1
+
+
 @flat_shaded
 def landmark(name, p):
+    """
+    The town's landmark in the square, drawn in its houses' scale and its backdrop's palette (no painted glow:
+    its fire and lamps get real lights in TownBootstrap). Pivot: the left foot.
+      Gallows Rest - the hangman's scaffold: a plank platform on posts, steps, a beam with a noose, a cage
+      Cinderwatch  - the watchfire tower: cut stone tapering up, a crenellated top with an iron fire basket
+      Lowgate      - the town well: a stone ring under a little roof of the town's blue shingles
+    """
+    rnd = random.Random(name)
+    wood, wood_dk = hexc("#4a3a30"), hexc("#2e241e")
     if name == "GallowsRest":
-        img = blank(40, 70)
-        gallows(img, 4, 69, hexc("#3a2e44"), hexc("#a89ab8"))
+        img = blank(60, 78)
         d = ImageDraw.Draw(img)
-        d.rectangle([22, 30, 34, 44], outline=hexc("#6a5a7a"))   # a hanging cage
-        for x in (25, 28, 31):
-            d.line([(x, 30), (x, 44)], fill=hexc("#6a5a7a"))
-        return img, (4, 69)
+        base = 77
+        plat = base - 22
+        for x in (6, 30, 54):                                   # posts under the platform
+            d.rectangle([x, plat, x + 3, base], fill=wood_dk)
+        d.line([(9, base - 2), (30, plat + 2)], fill=wood_dk, width=2)   # cross braces
+        d.line([(33, plat + 2), (54, base - 2)], fill=wood_dk, width=2)
+        d.rectangle([4, plat - 4, 58, plat], fill=wood)            # planks
+        for x in range(6, 58, 5):
+            d.line([(x, plat - 4), (x, plat)], fill=wood_dk)
+        for i in range(5):                                          # steps up on the left
+            d.rectangle([-1 + i * 1, base - 4 - i * 4, 4 + i * 1, base - i * 4], fill=wood)
+        d.rectangle([46, 8, 49, plat - 4], fill=wood)              # upright and beam
+        d.rectangle([22, 6, 52, 9], fill=wood)
+        d.line([(40, 9), (47, 18)], fill=wood_dk, width=2)
+        rope = hexc("#a89ab8")
+        d.line([(27, 10), (27, 28)], fill=rope)                    # the noose
+        d.ellipse([24, 28, 30, 35], outline=rope)
+        d.rectangle([33, 9, 41, 9], fill=rope)                     # a cage on a chain
+        d.line([(37, 10), (37, 14)], fill=rope)
+        d.rectangle([33, 14, 41, 26], outline=hexc("#6a5a7a"))
+        for x in (35, 37, 39):
+            d.line([(x, 14), (x, 26)], fill=hexc("#6a5a7a"))
+        return img, (4, 77)
     if name == "Cinderwatch":
-        img = blank(36, 96)
+        img = blank(40, 100)
         d = ImageDraw.Draw(img)
-        d.rectangle([8, 30, 28, 95], fill=hexc("#3e3640"))
-        for k in range(8, 28, 6):
-            d.rectangle([k, 24, k + 3, 30], fill=hexc("#3e3640"))
-        glow(img, 18, 18, 18, hexc("#ff8a3a"), 0.5, 4)
-        for i, c in enumerate(w.FIRE[::-1]):
-            s = 7 - i * 2
-            d.polygon([(18 - s, 24), (18, 6 + i * 3), (18 + s, 24)], fill=c)
-        d.rectangle([14, 70, 22, 95], fill=hexc("#1a0e08"))
-        return img, (8, 95)
-    img = blank(70, 90)
+        base = 99
+        stone = hexc("#5a4a44")
+        for y in range(22, base + 1):                               # tapering body
+            k = (y - 22) / (base - 22)
+            half = int(11 + 5 * k)
+            d.line([(20 - half, y), (19 + half, y)], fill=stone)
+        tower = Image.new("RGBA", img.size)
+        td = ImageDraw.Draw(tower)
+        stones(td, 3, 22, 36, base, stone, rnd, course=6, block=8)
+        mask = img.split()[3]
+        img.paste(tower, (0, 0), mask)
+        d = ImageDraw.Draw(img)
+        d.rectangle([6, 16, 33, 22], fill=shade(stone, 1.05))       # the parapet and its merlons
+        for x in range(6, 33, 7):
+            d.rectangle([x, 11, x + 3, 16], fill=shade(stone, 1.05))
+        d.rectangle([16, 80, 23, base], fill=hexc("#1a0e08"))       # door and arrow slits
+        d.pieslice([16, 76, 23, 84], 180, 360, fill=hexc("#1a0e08"))
+        for y in (40, 58):
+            d.rectangle([19, y, 20, y + 6], fill=hexc("#1a0e08"))
+        iron = hexc("#2a2226")                                     # the fire basket
+        d.polygon([(12, 4), (27, 4), (24, 11), (15, 11)], fill=iron)
+        for x in (14, 18, 22, 25):
+            d.line([(x, 4), (x, 10)], fill=hexc("#4a3a3a"))
+        tall = blank(40, 114)                                       # room above for the flames
+        tall.alpha_composite(img, (0, 14))
+        d = ImageDraw.Draw(tall)
+        for i, c in enumerate(w.FIRE[::-1]):                        # outer red to white heart
+            s_ = 8 - i * 2
+            d.polygon([(19 - s_, 19), (17 + i, 2 + i * 3), (20, 8 + i * 2), (23 - i, 4 + i * 3), (20 + s_, 19)], fill=c)
+        return tall, (4, 113)
+    # Lowgate: the well
+    img = blank(48, 58)
     d = ImageDraw.Draw(img)
-    d.rectangle([2, 10, 68, 89], fill=hexc("#7e8698"))
-    d.rectangle([20, 30, 50, 89], fill=hexc("#1a1424"))
-    d.pieslice([20, 16, 50, 46], 180, 360, fill=hexc("#1a1424"))
-    for x in range(2, 68, 10):
-        d.rectangle([x, 4, x + 5, 10], fill=hexc("#7e8698"))
-    d.rectangle([8, 20, 14, 60], fill=hexc("#34508a"))
-    d.rectangle([56, 20, 62, 60], fill=hexc("#34508a"))
-    d.ellipse([30, 50, 40, 60], fill=hexc("#c8a858"))
-    return img, (2, 89)
+    base = 57
+    stone = hexc("#6a7286")
+    ring = Image.new("RGBA", img.size)
+    stones(ImageDraw.Draw(ring), 4, base - 16, 43, base, stone, rnd, course=4, block=7)
+    d.ellipse([3, base - 20, 44, base - 12], fill=shade(stone, 1.15))   # the rim seen from a little above
+    img.alpha_composite(ring.crop((0, base - 15, 48, base + 1)), (0, base - 15))
+    d.ellipse([8, base - 19, 39, base - 14], fill=hexc("#120e18"))      # the dark water
+    d.rectangle([7, 14, 9, base - 17], fill=wood)                       # posts and winch
+    d.rectangle([38, 14, 40, base - 17], fill=wood)
+    d.rectangle([9, 24, 38, 25], fill=wood_dk)
+    d.line([(24, 25), (24, 34)], fill=hexc("#a89878"))
+    d.rectangle([21, 34, 27, 39], fill=hexc("#6a4c30"))                # the bucket
+    roof, roof_hi = hexc(p["roof"]), hexc(p["roof_hi"])
+    d.polygon([(0, 16), (24, 2), (47, 16)], fill=roof)                 # the little blue roof
+    for k, ry in enumerate(range(6, 16, 3)):
+        half = (ry - 2) * 23 / 14
+        d.line([(24 - half, ry), (24 + half, ry)], fill=shade(roof, 0.72))
+    d.line([(0, 16), (24, 2)], fill=roof_hi, width=2)
+    return img, (3, 57)
 
 
 @flat_shaded

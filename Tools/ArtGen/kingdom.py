@@ -621,7 +621,7 @@ def gate_layers():
     """3-1: the first sky in years. Dawn over the walls of Etheraion."""
     sky = Image.new("RGBA", (W, H), BLACK)
     bands(sky, hexc("#1c2550"), hexc("#f0a060"), 0, H, 8)
-    glow(sky, 236, 112, 60, hexc("#ffe8a0"), 0.35, 5)
+    glow(sky, 236, 112, 60, hexc("#ffe8a0"), 0.35, 5, sky=True)
     d = ImageDraw.Draw(sky)
     d.ellipse([224, 100, 248, 124], fill=hexc("#fff3c8"))
     for cx, cy, w in ((60, 40, 50), (150, 26, 70), (280, 56, 40)):

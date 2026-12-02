@@ -16,11 +16,8 @@ namespace Uncrowned.Player
             go.layer = Arena.CharacterLayer;
             go.transform.position = position;
 
-            var shadow = new GameObject("Shadow");
-            shadow.transform.SetParent(go.transform, false);
-            shadow.transform.localPosition = new Vector3(0, -HalfHeight, 0);
-            shadow.transform.localScale = new Vector3(1f, 0.25f, 1);
-            SpriteFactory.AddRenderer(shadow, SpriteFactory.Circle, new Color(0, 0, 0, 0.35f), 1);
+            GroundShadow.Add(go.transform, new Vector2(0, -HalfHeight), 1f);   // stays on the ground under jumps
+            LevelHero.Body = go.transform;
 
             // Visual root sits at the feet (sprites pivot at the bottom) and is flipped to face the mouse.
             var visual = new GameObject("Visual");
@@ -42,6 +39,7 @@ namespace Uncrowned.Player
             hp.Damaged += _ => GameFeel.Shake(0.12f, 0.12f);
 
             go.AddComponent<PlayerController>();
+            go.AddComponent<HeroFx>();   // dust, splashes
             go.AddComponent<HeroStatus>();
             var look = go.AddComponent<PlayerAppearance>();
             look.Build(visual.transform, 10);

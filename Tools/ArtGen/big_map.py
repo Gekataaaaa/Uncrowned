@@ -101,7 +101,7 @@ def main():
         t = y / 200
         c = tuple(int(a + (b - a) * t) for a, b in zip(hexc("#e9c98a")[:3], hexc("#2a2440")[:3]))
         d.line([(0, y), (W, y)], fill=c + (255,))
-    glow(img, 320, 20, 120, hexc("#fff3b0"), 0.3, 5)
+    glow(img, 320, 20, 120, hexc("#fff3b0"), 0.3, 5, sky=True)
 
     for zone, folder, ground, _ in reversed(ZONES):   # top strip first, lower strips overlap its bottom edge
         b = band(folder)

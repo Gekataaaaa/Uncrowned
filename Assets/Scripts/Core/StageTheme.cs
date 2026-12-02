@@ -31,7 +31,7 @@ namespace Uncrowned.Core
         public string brute;
         public string boss;
         public string bossName;
-        /// <summary>Boss arena layers (1_back, ground_tile, 5_lights) and the throne at its far end (no path = none).</summary>
+        /// <summary>Boss arena layers (1_back, ground_tile) and the throne at its far end (no path = none); its lights are PrototypeBootstrap.ThroneLights.</summary>
         public string arena = BossArena;
         public PropArt throne = new("Backgrounds/Props/bone_throne");
 

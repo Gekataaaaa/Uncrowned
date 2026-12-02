@@ -33,7 +33,23 @@ namespace Uncrowned.Core
             follow.baseY = ArtKit.CameraY;
             follow.target = target;
             if (target != null) follow.SnapTo(target.position);
+            LightBloom(cam);
             return follow;
+        }
+
+        /// <summary>A light bloom: fires, lamps, crystals and windows glow a little past their edges.</summary>
+        static void LightBloom(Camera cam)
+        {
+            cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+            if (Object.FindFirstObjectByType<UnityEngine.Rendering.Volume>() != null) return;
+            var v = new GameObject("Post FX").AddComponent<UnityEngine.Rendering.Volume>();
+            v.isGlobal = true;
+            var profile = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
+            var bloom = profile.Add<Bloom>(true);
+            bloom.threshold.Override(0.85f);
+            bloom.intensity.Override(0.35f);
+            bloom.scatter.Override(0.6f);
+            v.sharedProfile = profile;
         }
 
         public static void EnsureGlobalLight()

@@ -581,7 +581,7 @@ def ashen_layers():
     """2-1: the burned forest at night. The sky glows red low down; ash falls like snow."""
     sky = Image.new("RGBA", (W, H), BLACK)
     bands(sky, hexc("#0e0a0e"), hexc("#5a2418"), 0, H, 8)
-    glow(sky, 160, 150, 120, hexc("#ff6a2a"), 0.18, 4)
+    glow(sky, 160, 150, 120, hexc("#ff6a2a"), 0.18, 4, sky=True)
     particles(sky, 51, 50, [hexc("#b9b0a8"), hexc("#857c78")], 0, 150)
     particles(sky, 52, 14, [EMB, EMB_HI], 40, 150)
 
@@ -642,7 +642,7 @@ def march_layers():
     """2-2: the dead border at dusk. Forts on every hill, a palisade gone to stakes, crows overhead."""
     sky = Image.new("RGBA", (W, H), BLACK)
     bands(sky, hexc("#1a1628"), hexc("#9a5a52"), 0, H, 8)
-    glow(sky, 90, 128, 60, hexc("#ffb080"), 0.2, 4)
+    glow(sky, 90, 128, 60, hexc("#ffb080"), 0.2, 4, sky=True)
     d = ImageDraw.Draw(sky)
     for cx, cy, w in ((50, 36, 60), (200, 22, 80), (290, 50, 40)):
         d.rectangle([cx - w // 2, cy, cx + w // 2, cy + 3], fill=hexc("#3a3048"))

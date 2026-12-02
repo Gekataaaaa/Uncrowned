@@ -102,7 +102,7 @@ namespace Uncrowned.Enemies
     {
         public List<EliteAffix> affixes;
         public float height = 1.5f;
-        SpriteRenderer aura;
+        UnityEngine.Rendering.Universal.Light2D aura;
         float t, spawn;
 
         void Start()
@@ -110,9 +110,14 @@ namespace Uncrowned.Enemies
             var main = EliteAffixes.Accent(affixes[0]);
             var a = new GameObject("Aura");
             a.transform.SetParent(transform, false);
-            a.transform.localPosition = new Vector3(0, -height / 2f + 0.05f, 0);
-            a.transform.localScale = new Vector3(2.4f, 0.8f, 1);
-            aura = SpriteFactory.AddRenderer(a, ItemDrop.SoftGlow, new Color(main.r, main.g, main.b, 0.5f), 2);
+            a.transform.localPosition = new Vector3(0, -height / 2f + 0.4f, 0);
+            aura = a.AddComponent<UnityEngine.Rendering.Universal.Light2D>();   // lights the floor and the mob itself
+            aura.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
+            aura.color = main;
+            aura.intensity = 0.6f;
+            aura.pointLightOuterRadius = 2.4f;
+            aura.pointLightInnerRadius = 0f;
+            aura.falloffIntensity = 0.8f;
 
             // Title: "Burning · Swift" over the head, in the first affix's colour.
             var label = new GameObject("Elite Title", typeof(RectTransform));
@@ -141,7 +146,7 @@ namespace Uncrowned.Enemies
         {
             t += Time.deltaTime;
             var main = EliteAffixes.Accent(affixes[0]);
-            aura.color = new Color(main.r, main.g, main.b, 0.38f + Mathf.Sin(t * 3f) * 0.12f);
+            aura.intensity = 0.55f + Mathf.Sin(t * 3f) * 0.18f;
             if ((spawn -= Time.deltaTime) > 0) return;
             spawn = 0.09f;
             var a = affixes[Random.Range(0, affixes.Count)];

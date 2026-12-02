@@ -83,6 +83,7 @@ namespace Uncrowned.Enemies
             body.transform.SetParent(go.transform, false);
             body.transform.localPosition = new Vector3(0, -size.y / 2f, 0);   // sprite pivot is at the feet
             var sr = SpriteFactory.AddRenderer(body, art, Color.white, 5);
+            MobLights.Attach(go.transform, look, size);   // burning, glowing and staring monsters carry real light
 
             // Same soft ellipse as the hero's, sized to the mob. The Sovereign floats in its own light: no shadow.
             Transform shadow = null;

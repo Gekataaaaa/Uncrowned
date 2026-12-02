@@ -24,6 +24,20 @@ namespace Uncrowned.Core
         public const float CameraSize = ScreenH * ViewScale / 2f;
         public const float CameraY = Arena.GroundY - GroundBelow + CameraSize;
         public const float ScreenTop = CameraY + CameraSize;
+        /// <summary>
+        /// The two-plane road: the top of the road is seen as a band this tall above the ground line (road_top art).
+        /// Scenery (houses, townsfolk, props, gates) stands on its far edge, ground line + RoadDepth; the hero, mobs,
+        /// chests and pickups walk on its near edge, the ground line itself (the colliders don't change).
+        /// </summary>
+        public const float RoadDepth = 12 / PPU;
+        /// <summary>Sorting order of the road band: behind houses (-30) and props (-28), in front of far walls and gates.</summary>
+        public const int RoadOrder = -40;
+        /// <summary>
+        /// Backdrop layers are scaled up by ViewScale from the screen's bottom edge, so the ground line drawn in them
+        /// (row 150) already sits this far above the world's; a layer whose buildings stand on that line is lifted by
+        /// the rest of RoadDepth to stand on the far edge of the road with the town's own houses.
+        /// </summary>
+        public const float StandingLift = RoadDepth - GroundBelow * (ViewScale - 1f);
 
         static readonly Dictionary<string, Sprite> Cache = new();
 
@@ -41,7 +55,8 @@ namespace Uncrowned.Core
 
         /// <summary>
         /// New sprite object with pixel <paramref name="pivotPx"/> (counted from the sprite's top-left)
-        /// sitting on <paramref name="pos"/>. Without a pivot the bottom centre (the feet) sits there.
+        /// sitting on <paramref name="pos"/>. Without a pivot the feet sit there: the bottom centre, or for scenery
+        /// the lowest opaque row (PixelArtImporter).
         /// </summary>
         public static SpriteRenderer Place(Transform parent, string path, Vector2 pos, int order, Vector2? pivotPx = null)
         {
@@ -53,20 +68,60 @@ namespace Uncrowned.Core
             sr.sortingOrder = order;
             if (sprite != null && pivotPx.HasValue)
             {
+                // From the sprite's own pivot (bottom centre, or its lowest opaque row for scenery: PixelArtImporter).
                 var r = sprite.rect;
-                pos -= new Vector2(pivotPx.Value.x - r.width / 2f, r.height - pivotPx.Value.y) / PPU;
+                pos -= new Vector2(pivotPx.Value.x - sprite.pivot.x, (r.height - pivotPx.Value.y) - sprite.pivot.y) / PPU;
             }
             go.transform.position = pos;
             return sr;
         }
 
-        /// <summary>Ground made of a seamless tile, top edge on the ground line, from x0 to x1.</summary>
+        /// <summary>
+        /// Ground made of a seamless tile, top edge on the ground line, from x0 to x1: its face darkens downward,
+        /// and the top of the road (the folder's road_top) is drawn above the line.
+        /// </summary>
         public static SpriteRenderer GroundStrip(Transform parent, string tilePath, float x0, float x1, int order = -10)
         {
+            if (x1 <= x0) return null;
             var sr = Place(parent, tilePath, new Vector2((x0 + x1) / 2f, Arena.GroundY - GroundBelow), order);
             sr.drawMode = SpriteDrawMode.Tiled;
             sr.size = new Vector2(x1 - x0, GroundBelow);
+            FaceShade(parent, x0, x1, Arena.GroundY, GroundBelow);
+            if (tilePath.EndsWith("/ground_tile")) RoadTop(parent, tilePath.Substring(0, tilePath.Length - "/ground_tile".Length), x0, x1, Arena.GroundY);
             return sr;
+        }
+
+        /// <summary>The top of the road seen going back, from the ground line y up to y + RoadDepth, from x0 to x1.</summary>
+        public static SpriteRenderer RoadTop(Transform parent, string folder, float x0, float x1, float y)
+        {
+            if (x1 <= x0 || Sprite(folder + "/road_top", false) == null) return null;
+            var sr = Place(parent, folder + "/road_top", new Vector2((x0 + x1) / 2f, y), RoadOrder);
+            sr.drawMode = SpriteDrawMode.Tiled;
+            sr.size = new Vector2(x1 - x0, RoadDepth);
+            return sr;
+        }
+
+        static Sprite faceShade;
+
+        /// <summary>A shadow over the face of the ground, clear at the top edge, ~55% black at the bottom.</summary>
+        public static void FaceShade(Transform parent, float x0, float x1, float top, float height)
+        {
+            if (faceShade == null)
+            {
+                const int n = 16;
+                var tex = new Texture2D(1, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                for (int i = 0; i < n; i++)   // row 0 is the bottom
+                    tex.SetPixel(0, i, new Color(0, 0, 0, 0.55f * Mathf.Pow(1f - (i + 0.5f) / n, 1.3f)));
+                tex.Apply();
+                faceShade = UnityEngine.Sprite.Create(tex, new Rect(0, 0, 1, n), new Vector2(0.5f, 1f), 1f);
+            }
+            var go = new GameObject("Face Shade");
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3((x0 + x1) / 2f, top, 0);
+            go.transform.localScale = new Vector3(x1 - x0, height / 16f, 1);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = faceShade;
+            sr.sortingOrder = -9;
         }
 
         /// <summary>A full 320x180 layer fixed in the world, centred on x (boss colonnade, light pools), scaled to fill the view.</summary>
@@ -74,8 +129,31 @@ namespace Uncrowned.Core
         {
             var sr = Place(parent, path, new Vector2(x, Arena.GroundY - GroundBelow), order);
             sr.transform.localScale = new Vector3(ViewScale, ViewScale, 1);
-            if (path.EndsWith("/1_back")) sr.color = BackdropTint(sr.sprite, 0.16f);
+            if (path.EndsWith("/1_back"))
+            {
+                sr.color = BackdropTint(sr.sprite, 0.16f);
+                if (Stands(sr.sprite)) sr.transform.position += Vector3.up * StandingLift;
+            }
             return sr;
+        }
+
+        static readonly Dictionary<Sprite, bool> Standing = new();
+
+        /// <summary>
+        /// Whether a backdrop layer has things standing on its ground line (row 150 of 180: opaque just above it,
+        /// clear lower down) in at least a tenth of its width, rather than being filled to the bottom of the screen.
+        /// </summary>
+        public static bool Stands(Sprite s)
+        {
+            if (s == null || !s.texture.isReadable) return false;
+            if (Standing.TryGetValue(s, out bool v)) return v;
+            var t = s.texture;
+            var r = s.textureRect;
+            int above = (int)r.y + 30, below = (int)r.y + 18;   // texture rows count from the bottom: row 150 from the top is 29
+            int n = 0, w = (int)r.width;
+            for (int i = 0; i < w; i++)
+                if (t.GetPixel((int)r.x + i, above).a > 0.5f && t.GetPixel((int)r.x + i, below).a < 0.1f) n++;
+            return Standing[s] = n >= w / 10;
         }
 
         static readonly Dictionary<Sprite, float> Brightness = new();
@@ -89,6 +167,15 @@ namespace Uncrowned.Core
         public static Color BackdropTint(Sprite s, float target)
         {
             if (s == null) return Color.white;
+            float lum = Luminance(s);
+            if (lum <= target) return Color.white;
+            float f = Mathf.Clamp(target / lum, 0.55f, 1f);
+            return new Color(f, f, Mathf.Min(1f, f * 1.08f));
+        }
+
+        /// <summary>Average luminance (0..1) of a readable sprite's opaque pixels, cached; 0 if unreadable.</summary>
+        public static float Luminance(Sprite s)
+        {
             if (!Brightness.TryGetValue(s, out float lum))
             {
                 lum = 0f;
@@ -107,9 +194,7 @@ namespace Uncrowned.Core
                 }
                 Brightness[s] = lum;
             }
-            if (lum <= target) return Color.white;
-            float f = Mathf.Clamp(target / lum, 0.55f, 1f);
-            return new Color(f, f, Mathf.Min(1f, f * 1.08f));
+            return lum;
         }
 
         /// <summary>
@@ -137,10 +222,13 @@ namespace Uncrowned.Core
             var tint = dimTo > 0f ? BackdropTint(sprite, dimTo) : Color.white;
             var layer = new GameObject(System.IO.Path.GetFileName(path)).transform;
             layer.SetParent(root, false);
-            layer.position = new Vector3(x, y, 0);
+            // A layer of buildings standing on the ground stands on the road's far edge and stays put in height
+            // when the camera rises after the hero, so its feet never slide off the road.
+            bool stands = order > -100 && order < 0 && Stands(sprite);
+            layer.position = new Vector3(x, y + (stands ? StandingLift : 0f), 0);
             var p = layer.gameObject.AddComponent<ParallaxLayer>();
             p.factor = fx;
-            p.factorY = fy;
+            p.factorY = stands ? 0f : fy;
             p.tileWidth = tile ? LayerW : 0;
             layer.localScale = new Vector3(ViewScale, ViewScale, 1);
             int copies = tile ? 1 : 0;
@@ -154,7 +242,30 @@ namespace Uncrowned.Core
                 sr.sprite = sprite;
                 sr.sortingOrder = order;
                 sr.color = tint;
+                if (LayerLights.TryGetValue(path, out var lights))
+                    foreach (var (px, color, radius, intensity) in lights)
+                    {
+                        // Image pixels (from the top-left, as the generator draws them) to the tile's local units.
+                        var local = new Vector2((px.x - sprite.pivot.x) / PPU, (sprite.rect.height - px.y - sprite.pivot.y) / PPU);
+                        // Additive (Renderer2D blend style 1): a multiplied light barely shows on the layer's dark
+                        // walls, while an added one reads as the candles' halo.
+                        Ambience.FireLight(go.transform, go.transform.TransformPoint(local), color, radius, intensity).blendStyleIndex = 1;
+                    }
             }
         }
+
+        /// <summary>
+        /// Flames painted into a parallax layer (its painted glow is off, see world.PAINTED_LIGHT): a Light2D on
+        /// each tile, so the light rides with the layer. Positions are image pixels from the top-left.
+        /// </summary>
+        static readonly Dictionary<string, (Vector2 px, Color color, float radius, float intensity)[]> LayerLights = new()
+        {
+            // Royal Halls: a chandelier of five candles at x = 0 (shared by two tiles) and 160 (kingdom.py halls_layers).
+            ["Backgrounds/3-3_RoyalHalls/2_mid"] = new[]
+            {
+                (new Vector2(0, 27), new Color(1f, 0.72f, 0.29f), 2.8f, 0.28f),
+                (new Vector2(160, 27), new Color(1f, 0.72f, 0.29f), 2.8f, 0.28f),
+            },
+        };
     }
 }

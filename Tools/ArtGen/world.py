@@ -559,8 +559,17 @@ def stalactites(img, seed, color, y0, n, length, width=4, rim=None):
                 d.line([(x - w, y0), (x, y0 + ln)], fill=rim)
 
 
-def glow(img, cx, cy, r, color, strength=0.35, rings=4):
-    """Banded light pool (no smooth falloff, so it stays pixel-crisp). Works on transparent layers too."""
+# Light is not painted into sprites or scene layers any more: the game lights them with real Light2D sources
+# (Core/Ambience.cs, GroundLife.cs, Enemy/ItemDrop lights), which also light whatever stands near them.
+# Only skies (haze behind everything, which nothing in the scene can light) and the world map keep painted glows.
+PAINTED_LIGHT = False
+
+
+def glow(img, cx, cy, r, color, strength=0.35, rings=4, sky=False):
+    """Banded light pool (no smooth falloff, so it stays pixel-crisp). Works on transparent layers too.
+    Draws nothing unless `sky` (a sky's haze, the world map) or PAINTED_LIGHT is set."""
+    if not (sky or PAINTED_LIGHT):
+        return
     ov = Image.new("RGBA", img.size)
     p = ov.load()
     for y in range(max(0, cy - r), min(img.height, cy + r + 1)):
@@ -635,13 +644,38 @@ def crystal(h, col=GLOW, light=hexc("#b46bff")):
 
 
 def skull_pile():
-    def f(t):
-        t.ell(1, 2, 7, 7, BONE)
-        t.ell(6, 4, 10, 7, BONE)
-    c = Canvas(12, 9)
-    part(c, f)
-    ImageDraw.Draw(c.img).point([(3, 4), (5, 4)], fill=OUT)
-    return c.img, (6, 8)
+    """Three skulls heaped on a couple of long bones: drawn pixel by pixel so the sockets and teeth read at 1x."""
+    SKULL = [" ##### ",
+             "#######",
+             "#o##o##",
+             "#o##o##",
+             "###.###",
+             " #-#-# "]
+    hi, mid, sh = hexc("#fff6e0"), hexc("#e3d6b8"), hexc("#a89878")
+    hole = hexc("#1a1622")
+    img = blank(18, 12)
+    px = img.load()
+
+    def skull(ox, oy, flip=False):
+        for y, row in enumerate(SKULL):
+            for x, ch in enumerate(row[::-1] if flip else row):
+                if ch == " ":
+                    continue
+                c = {"o": hole, ".": hole, "-": hole}.get(ch, mid)
+                if ch == "#":
+                    c = hi if y <= 1 and x <= 3 else sh if y >= 4 or x >= 6 else mid
+                px[ox + x, oy + y] = c
+
+    d = ImageDraw.Draw(img)
+    d.line([(0, 11), (17, 10)], fill=sh)            # two long bones under the heap
+    d.line([(2, 10), (15, 11)], fill=mid)
+    skull(1, 5)
+    skull(10, 5, flip=True)
+    skull(5, 0)
+    c = Canvas(18, 12)
+    c.img = img
+    c.outline(OUT)
+    return c.img, (9, 11)
 
 
 @flat_shaded
@@ -964,7 +998,7 @@ def map_layers():
     bg = Image.new("RGBA", (W, H), BLACK)
     bands(bg, hexc("#2a2440"), hexc("#140e1c"), 0, H, 6)
     d = ImageDraw.Draw(bg)
-    glow(bg, 160, 18, 80, hexc("#eed878"), 0.22, 4)
+    glow(bg, 160, 18, 80, hexc("#eed878"), 0.22, 4, sky=True)
     rnd = random.Random(3)
     for _ in range(26):
         x, y = rnd.randint(40, 280), rnd.randint(50, 90)
@@ -972,7 +1006,7 @@ def map_layers():
         d.line([(x, y - 4), (x + 2, y - 6)], fill=hexc("#3e3442"))
     for r in range(70, 10, -12):
         d.arc([160 - r * 2, 150 - r, 160 + r * 2, 150 + r], 200, 340, fill=hexc("#4a2a6e"), width=2)
-    glow(bg, 120, 160, 70, hexc("#7a35c8"), 0.25, 4)
+    glow(bg, 120, 160, 70, hexc("#7a35c8"), 0.25, 4, sky=True)
 
     fog = blank()
     fp = fog.load()
@@ -1001,7 +1035,7 @@ def draw_node(img, x, y, kind, state):
         d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=rim)
         d.ellipse([x - 1, y - 1, x + 1, y + 1], fill=hexc("#2a2238"))
     elif kind == "town":
-        glow(img, x, y, 9, hexc("#ffb84a"), 0.3, 2)
+        glow(img, x, y, 9, hexc("#ffb84a"), 0.3, 2, sky=True)
         d.rectangle([x - 5, y - 3, x + 5, y + 4], fill=OUT)
         d.rectangle([x - 4, y - 2, x + 4, y + 3], fill=hexc("#6a4428"))
         d.polygon([(x - 6, y - 3), (x, y - 8), (x + 6, y - 3)], fill=hexc("#6e1d33"), outline=OUT)

@@ -13,7 +13,7 @@ namespace Uncrowned.Items
     public class ItemDrop : MonoBehaviour
     {
         public Item item;
-        SpriteRenderer icon, beam, halo;
+        SpriteRenderer icon, beam;
         UnityEngine.Rendering.Universal.Light2D glow;
         float sparkTimer;
         Vector2 vel;
@@ -41,21 +41,20 @@ namespace Uncrowned.Items
         static readonly System.Random Rng = new();
 
         // Soft glow (Common .. Unique): gentle for plain items, stronger for better ones, never harsh.
-        static float HaloAlpha(int r) => 0.16f + r * 0.05f;
         static float BeamAlpha(int r) => r == 0 ? 0f : 0.12f + r * 0.035f;
         static float LightIntensity(int r) => 0.12f + r * 0.07f;
 
         static Sprite softGlow, softBeam;
 
         /// <summary>Round glow that fades smoothly to nothing at the edge (filtered, unlike the pixel art).</summary>
-        public static Sprite SoftGlow => softGlow ??= MakeSoft(64, 64, (u, v) =>
+        public static Sprite SoftGlow => softGlow != null ? softGlow : softGlow = MakeSoft(64, 64, (u, v) =>
         {
             float d = Mathf.Clamp01(Mathf.Sqrt(u * u + v * v));
             return Mathf.Pow(1f - d, 2.2f);
         });
 
         /// <summary>Column of light: soft at the sides, strongest at the bottom, fading out towards the top.</summary>
-        static Sprite SoftBeam => softBeam ??= MakeSoft(32, 128, (u, v) =>
+        static Sprite SoftBeam => softBeam != null ? softBeam : softBeam = MakeSoft(32, 128, (u, v) =>
         {
             float side = Mathf.Exp(-u * u * 7f);
             float up = (v + 1f) / 2f;                 // 0 at the bottom, 1 at the top
@@ -74,7 +73,12 @@ namespace Uncrowned.Items
                 }
             tex.SetPixels32(px);
             tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, pivotBottom ? 0f : 0.5f), Mathf.Max(w, h));
+            // Kept across scene loads: unloading unused assets destroyed them under the cached reference ("??=" can't
+            // see that), and every glow then drew as a flat coloured box (the inventory pedestal, item halos).
+            tex.hideFlags = HideFlags.HideAndDontSave;
+            var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, pivotBottom ? 0f : 0.5f), Mathf.Max(w, h));
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
         }
 
         /// <summary>A gem on the floor: it always goes straight into the pouch when the hero walks over it.</summary>
@@ -122,16 +126,10 @@ namespace Uncrowned.Items
             var d = go.AddComponent<ItemDrop>();
             d.item = it;
 
-            // The glow follows the quality: a halo on the floor and a light of its colour for everything,
+            // The glow follows the quality: a real light of its colour on the floor and on everything near it,
             // a beam from Magic up (taller and brighter the better the item), sparks for Legendary and Unique.
             var c = it.Color;
             int r = (int)it.rarity;
-            var halo = new GameObject("Halo");
-            halo.transform.SetParent(go.transform, false);
-            halo.transform.localPosition = new Vector3(0, 0.15f, 0);
-            float hs = 0.9f + r * 0.35f;
-            halo.transform.localScale = new Vector3(hs * 1.6f, hs * 0.55f, 1);
-            d.halo = SpriteFactory.AddRenderer(halo, SoftGlow, new Color(c.r, c.g, c.b, HaloAlpha(r)), 13);
 
             var b = new GameObject("Beam");
             b.transform.SetParent(go.transform, false);
@@ -144,7 +142,7 @@ namespace Uncrowned.Items
             light.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
             light.color = c;
             light.intensity = LightIntensity(r);
-            light.pointLightOuterRadius = 1.4f + r * 0.35f;
+            light.pointLightOuterRadius = 1.8f + r * 0.4f;
             light.pointLightInnerRadius = 0f;
             light.falloffIntensity = 0.85f;
             d.glow = light;
@@ -172,13 +170,15 @@ namespace Uncrowned.Items
                 if (p.y <= floor) { p.y = floor; vel = Vector2.zero; }
                 transform.position = p;
             }
-            icon.transform.localPosition = new Vector3(0, 0.1f + Mathf.Sin(age * 3f) * 0.08f, 0);
-            // Pulse: beam, halo and light breathe together.
+            // Its bottom edge on the floor whatever the sprite's pivot: potion icons come from UI/ and pivot at their centre,
+            // which sank them halfway into the ground.
+            float lift = icon.sprite != null ? icon.sprite.pivot.y / icon.sprite.pixelsPerUnit : 0f;
+            icon.transform.localPosition = new Vector3(0, 0.1f + lift + Mathf.Sin(age * 3f) * 0.08f, 0);
+            // Pulse: beam and light breathe together.
             float pulse = 1f + Mathf.Sin(age * 2.5f) * 0.15f;
             var c = item.Color;
             int r = (int)item.rarity;
             beam.color = new Color(c.r, c.g, c.b, BeamAlpha(r) * pulse);
-            halo.color = new Color(c.r, c.g, c.b, HaloAlpha(r) * pulse);
             glow.intensity = LightIntensity(r) * pulse;
             if (item.rarity >= Rarity.Legendary && (sparkTimer -= Time.deltaTime) <= 0)
             {

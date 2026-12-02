@@ -66,10 +66,18 @@ namespace Uncrowned.Core
             else
             {
                 exitX = layout.exitX;
-                exitGate = ArtKit.Place(level, "Transitions/stage_gate", new Vector2(exitX, layout.FloorAt(exitX)), -50, new Vector2(42, 66)).gameObject;
+                exitGate = ArtKit.Place(level, "Transitions/stage_gate", new Vector2(exitX, layout.FloorAt(exitX) + ArtKit.RoadDepth), -50, new Vector2(42, 66)).gameObject;
+                GateLight(exitGate.transform, new Vector2(exitX, layout.FloorAt(exitX) + ArtKit.RoadDepth));
             }
 
             Ambience.ForZone(stage.stageId);   // fireflies, drips, embers, ash, fog: the zone's air
+            // Pebbles, grass and cracks on the ground, dark shapes near the lens, birds or bats far off, and a faint
+            // light on the hero where the zone is too dark to see him (Core/GroundLife.cs).
+            float roadArt = layout.hasBoss ? stage.BossArenaStart : end + 10f;
+            GroundLife.Build(level, theme.folder, -5f, roadArt, layout.FloorAt, x => layout.FlatGround(x, 0.6f), stage.stageId.GetHashCode() + stage.locationIndex);
+            if (layout.hasBoss) GroundLife.Build(level, theme.arena, stage.BossArenaStart, end + 10f, _ => 0f, _ => true, stage.stageId.GetHashCode() + 7);
+            BackgroundLife.Create(theme.folder);
+            HeroLight.IfDark(theme.folder, player.transform);
 
             var hud = new GameObject("HUD").AddComponent<Hud>();
             hud.player = playerHealth;
@@ -87,33 +95,61 @@ namespace Uncrowned.Core
         {
             var rng = new System.Random(5);
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+            // Not on a ramp of the relief: a prop there would hang over its lower side.
+            bool Level(float x, float half) => Mathf.Approximately(layout.FloorAt(x - half), layout.FloorAt(x)) && Mathf.Approximately(layout.FloorAt(x + half), layout.FloorAt(x));
             for (float x = R(2f, 5f); x < roadEnd - 3f; x += R(2.5f, 7f))
             {
-                if (!layout.FlatGround(x)) continue;
+                if (!layout.FlatGround(x) || !Level(x, 1f)) continue;
                 var p = theme.groundProps[rng.Next(theme.groundProps.Length)];
-                ArtKit.Place(level, p.path, new Vector2(x, layout.FloorAt(x)), -12, p.pivot);
+                Ambience.Animate(level, ArtKit.Place(level, p.path, new Vector2(x, layout.FloorAt(x) + ArtKit.RoadDepth * (p.path.EndsWith("/puddle") ? 0.35f : 1f)), -12, p.pivot), p.path);   // on the far edge of the road (a puddle on the road)   // fires burn, crystals glow
             }
             if (theme.ceilingProp.path != null)
                 for (float x = R(8f, 14f); x < roadEnd - 5f; x += R(18f, 30f))
                     if (!layout.UnderCeiling(x))
-                        ArtKit.Place(level, theme.ceilingProp.path, new Vector2(x, ArtKit.ScreenTop), -15, theme.ceilingProp.pivot);
+                        Ambience.HangProp(level, theme.ceilingProp.path, theme.ceilingProp.pivot ?? Vector2.zero, x, ArtKit.ScreenTop, -15);   // swings on its hook
             if (theme.wallProp.path != null)
                 for (float x = R(6f, 12f); x < roadEnd - 5f; x += R(14f, 24f))
-                    ArtKit.Place(level, theme.wallProp.path, new Vector2(x, Arena.GroundY), -75, theme.wallProp.pivot);
+                    if (Level(x, 1.5f))   // on the local ground (dips and rises included), never across a step
+                        Ambience.Animate(level, ArtKit.Place(level, theme.wallProp.path, new Vector2(x, layout.FloorAt(x) + ArtKit.RoadDepth), -75, theme.wallProp.pivot), theme.wallProp.path);
+        }
+
+        /// <summary>The violet light in the arch of the way out (it was painted into the gate's art).</summary>
+        static void GateLight(Transform gate, Vector2 foot) =>
+            Ambience.Pulse(gate, foot + new Vector2(0, 22f / ArtKit.PPU), new Color(0.72f, 0.45f, 1f), 3.6f, 1f, 1.4f);
+
+        /// <summary>
+        /// Real light around the throne at the far end of a boss arena, in the arena's colours (these were painted as
+        /// rings in its 5_lights layer): a big main light and a smaller accent.
+        /// </summary>
+        static void ThroneLights(Transform level, string arena, float throneX)
+        {
+            var (main, accent) = System.IO.Path.GetFileName(arena) switch
+            {
+                "1-3_EchoLedge" => (new Color(0.45f, 0.9f, 0.9f), new Color(0.6f, 0.5f, 1f)),
+                "1-4_WardensHall" => (new Color(1f, 0.5f, 0.2f), new Color(0.9f, 0.3f, 0.3f)),
+                "2-1_BurningGrove" => (new Color(1f, 0.5f, 0.2f), new Color(1f, 0.88f, 0.55f)),
+                "2-2_FortCourtyard" => (new Color(0.62f, 0.88f, 0.9f), new Color(1f, 0.7f, 0.5f)),
+                "3-3_ThroneRoom" => (new Color(1f, 0.85f, 0.5f), new Color(0.5f, 0.85f, 0.95f)),
+                _ => (new Color(0.7f, 0.42f, 1f), new Color(1f, 0.2f, 0.3f)),   // 1-5: the Sovereign's violet and red
+            };
+            float y = Arena.GroundY + ArtKit.RoadDepth;
+            Ambience.Pulse(level, new Vector2(throneX, y + 3.5f), main, 8.5f, 1.2f, 0.5f);
+            Ambience.Pulse(level, new Vector2(throneX + 0.2f, y + 2.2f), accent, 4.5f, 1f, 0.8f);
         }
 
         void BuildBossArena(Transform level, StageTheme theme, float start, float end)
         {
             for (float x = start; x < end + 10f; x += ArtKit.LayerW)
-                ArtKit.WorldLayer(level, theme.arena + "/1_back", x + ArtKit.LayerW / 2f, -70);
+                ArtKit.WorldLayer(level, theme.arena + "/1_back", x + ArtKit.LayerW / 2f, -70);   // lifted onto the road's far edge if it stands on the ground
             float throneX = end - 6f;
             if (theme.throne.path != null)
-                ArtKit.Place(level, theme.throne.path, new Vector2(throneX, Arena.GroundY), -60, theme.throne.pivot);
+                ArtKit.Place(level, theme.throne.path, new Vector2(throneX, Arena.GroundY + ArtKit.RoadDepth), -60, theme.throne.pivot);
             // The light pools are drawn around the throne at x = 230 px of the 320 px layer.
-            ArtKit.WorldLayer(level, theme.arena + "/5_lights", throneX - (230 - 160) / ArtKit.PPU * ArtKit.ViewScale, -55);
+            ThroneLights(level, theme.arena, throneX);
 
             exitX = end - 1.5f;
-            exitGate = ArtKit.Place(level, "Transitions/stage_gate", new Vector2(exitX, Arena.GroundY), -50, new Vector2(42, 66)).gameObject;
+            exitGate = ArtKit.Place(level, "Transitions/stage_gate", new Vector2(exitX, Arena.GroundY + ArtKit.RoadDepth), -50, new Vector2(42, 66)).gameObject;
+            GateLight(exitGate.transform, new Vector2(exitX, Arena.GroundY + ArtKit.RoadDepth));
             exitGate.SetActive(false);
         }
 

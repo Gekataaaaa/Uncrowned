@@ -46,6 +46,17 @@ namespace Uncrowned.EditorTools
             else
             {
                 settings.spriteAlignment = (int)SpriteAlignment.BottomCenter; // feet
+                // Scenery stands on its lowest opaque pixel, not on the bottom of the picture: some props are drawn
+                // with empty rows under their feet (crystals 9-11 px, banners), which made them hover.
+                if (IsScenery(assetPath) && !backdropLayer)
+                {
+                    int empty = EmptyBottomRows(assetPath, out int h);
+                    if (empty > 0 && empty < h)
+                    {
+                        settings.spriteAlignment = (int)SpriteAlignment.Custom;
+                        settings.spritePivot = new Vector2(0.5f, empty / (float)h);
+                    }
+                }
             }
             ti.SetTextureSettings(settings);
 
@@ -56,6 +67,27 @@ namespace Uncrowned.EditorTools
                 float b = float.Parse(m.Groups[1].Value);
                 ti.spriteBorder = new Vector4(b, b, b, b);
             }
+        }
+
+        static bool IsScenery(string path) =>
+            path.Contains("/Art/Backgrounds/") || path.Contains("/Art/Town/") || path.Contains("/Art/Towns/") || path.Contains("/Art/Transitions/");
+
+        /// <summary>Fully transparent rows at the bottom of the PNG on disk (and its height).</summary>
+        static int EmptyBottomRows(string path, out int height)
+        {
+            height = 0;
+            var tex = new Texture2D(2, 2);
+            try
+            {
+                if (!tex.LoadImage(System.IO.File.ReadAllBytes(path))) return 0;
+                height = tex.height;
+                var px = tex.GetPixels32();   // row 0 is the bottom
+                for (int y = 0; y < tex.height; y++)
+                    for (int x = 0; x < tex.width; x++)
+                        if (px[y * tex.width + x].a > 8) return y;
+                return 0;
+            }
+            finally { Object.DestroyImmediate(tex); }
         }
     }
 }

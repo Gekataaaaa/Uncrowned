@@ -8,6 +8,8 @@ namespace Uncrowned.Core
     public static class LevelHero
     {
         public static Health Player;
+        /// <summary>The hero's body in any scene with one (town too); set by PlayerFactory. Grass, dust and the air react to it.</summary>
+        public static Transform Body;
         public static Vector2 Pos => Player != null ? (Vector2)Player.transform.position : new Vector2(-999, -999);
     }
 
@@ -147,6 +149,7 @@ namespace Uncrowned.Core
         SpriteRenderer sr;
         Sprite[] frames;
         float age, life;
+        UnityEngine.Rendering.Universal.Light2D light;
 
         /// <param name="feet">Bottom of the portal (sprites pivot at the bottom), usually on the floor.</param>
         public static PortalFx Open(Vector2 feet, float life)
@@ -160,6 +163,15 @@ namespace Uncrowned.Core
             for (int i = 0; i < 4; i++) p.frames[i] = ArtKit.Sprite("Backgrounds/Props/portal" + i);
             p.life = life;
             go.transform.localScale = Vector3.zero;
+            var lg = new GameObject("Portal Light");
+            lg.transform.SetParent(go.transform, false);
+            lg.transform.localPosition = new Vector3(0, 1.2f, 0);
+            p.light = lg.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
+            p.light.lightType = UnityEngine.Rendering.Universal.Light2D.LightType.Point;
+            p.light.color = new Color(0.75f, 0.45f, 1f);
+            p.light.pointLightOuterRadius = 3.5f;
+            p.light.falloffIntensity = 0.8f;
+            p.light.intensity = 0f;
             return p;
         }
 
@@ -169,6 +181,7 @@ namespace Uncrowned.Core
             sr.sprite = frames[(int)(age * 10f) % 4];
             float s = Mathf.Min(Mathf.Clamp01(age * 4f), Mathf.Clamp01((life - age) * 3f));
             transform.localScale = new Vector3(s, s, 1);
+            light.intensity = s * (0.7f + 0.15f * Mathf.Sin(age * 9f));
             if (age >= life) Destroy(gameObject);
         }
     }

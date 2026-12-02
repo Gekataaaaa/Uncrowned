@@ -131,7 +131,7 @@ namespace Uncrowned.Enemies
             text.alignment = TextAnchor.MiddleCenter;
             var names = new List<string>();
             foreach (var x in affixes) names.Add(EliteAffixes.Name(x));
-            text.text = string.Join(" · ", names);
+            text.text = string.Join(" | ", names);
             text.color = Color.Lerp(main, Color.white, 0.35f);
             text.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(2, -2);
             UI.TextPlate.Add(text);

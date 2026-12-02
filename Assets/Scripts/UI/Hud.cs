@@ -102,9 +102,8 @@ namespace Uncrowned.UI
             face.raycastTarget = false;
             Round(portrait.transform, "Frame", "round_frame", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, 156);
             var badge = Round(portrait.transform, "Level Badge", "round_button", Color.white, new Vector2(1, 0), new Vector2(-18, 18), 58);
-            levelText = UiKit.Numeric(UiKit.Text(badge.transform, "", 22, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(58, 40), color: UiKit.Gold), 27);
+            levelText = UiKit.Numeric(UiKit.Text(badge.transform, "", 22, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(58, 40), color: UiKit.Gold), 24);
             levelText.font = UiKit.TitleFont;
-            levelText.fontStyle = FontStyle.Bold;
 
             var hpBg = Bar(root, "HP", new Vector2(0, 1), new Vector2(420, -64), new Vector2(440, 40), new Color(0.85f, 0.16f, 0.18f), out hpFill);
             hpText = UiKit.Numeric(UiKit.Text(hpBg.transform, "", 19, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(430, 36)), 27);
@@ -127,8 +126,7 @@ namespace Uncrowned.UI
                 sweep.fillClockwise = false;
                 sweep.raycastTarget = false;
                 statusSweeps[i] = sweep;
-                statusTimes[i] = UiKit.Numeric(UiKit.Text(cell.transform, "", 19, new Vector2(0.5f, 0), new Vector2(0, -14), new Vector2(60, 26)), 22);
-                statusTimes[i].fontStyle = FontStyle.Bold;
+                statusTimes[i] = UiKit.Numeric(UiKit.Text(cell.transform, "", 19, new Vector2(0.5f, 0), new Vector2(0, -14), new Vector2(60, 26)), 24);
                 cell.gameObject.SetActive(false);
             }
 
@@ -188,14 +186,12 @@ namespace Uncrowned.UI
                 ov.fillClockwise = false;
                 cdOverlays[i] = ov;
                 Round(cell.transform, "Ring", "round_ring", ult ? UiKit.Gold : new Color(0.72f, 0.7f, 0.8f), new Vector2(0.5f, 0.5f), Vector2.zero, slot);
-                cdTexts[i] = UiKit.Numeric(UiKit.Text(cell.transform, "", 30, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(slot, slot)), 38);
-                cdTexts[i].fontStyle = FontStyle.Bold;
-                var key = Pill(cell.transform, "Key", new Vector2(0.5f, 0), new Vector2(0, -10), new Vector2(Keys[i].Length > 1 ? 84 : 50, 36));
-                UiKit.Numeric(UiKit.Text(key.transform, Keys[i], 16, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(84, 36), color: UiKit.Gold), 23);
+                cdTexts[i] = UiKit.Numeric(UiKit.Text(cell.transform, "", 30, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(slot, slot)), 40);
+                KeyIcons.Place(cell.transform, Keys[i], new Vector2(0.5f, 0), new Vector2(0, -6));
             }
 
             // ---------------- the potion belt, right of the skill bar (keys 1-6, or click)
-            const float pc = 62f, pgap = 8f;
+            const float pc = 62f, pgap = 12f;
             float beltW = Player.PotionBelt.Count * pc + (Player.PotionBelt.Count - 1) * pgap + 30f;
             float beltX = barW / 2f + 16f + beltW / 2f;
             Pill(root, "Potion Belt", new Vector2(0.5f, 0), new Vector2(beltX, 84), new Vector2(beltW, 80)).color = new Color(1, 1, 1, 0.92f);
@@ -217,10 +213,8 @@ namespace Uncrowned.UI
                 potionCds[i] = ov;
                 var tint = Player.PotionBelt.Tint(p);
                 Round(cell.transform, "Ring", "round_ring", Color.Lerp(new Color(0.72f, 0.7f, 0.8f), tint, 0.45f), new Vector2(0.5f, 0.5f), Vector2.zero, pc);
-                potionCounts[i] = UiKit.Numeric(UiKit.Text(cell.transform, "", 18, new Vector2(1, 0), new Vector2(-8, 12), new Vector2(40, 28), TextAnchor.MiddleRight), 28);
-                potionCounts[i].fontStyle = FontStyle.Bold;
-                var key = Pill(cell.transform, "Key", new Vector2(0.5f, 1), new Vector2(0, 6), new Vector2(34, 28));
-                UiKit.Numeric(UiKit.Text(key.transform, (i + 1).ToString(), 14, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(34, 28), color: UiKit.Gold), 22);
+                potionCounts[i] = UiKit.Numeric(UiKit.Text(cell.transform, "", 18, new Vector2(1, 0), new Vector2(-22, 12), new Vector2(40, 28), TextAnchor.MiddleRight), 24);   // inside its own ring, clear of the next one
+                KeyIcons.Place(cell.transform, (i + 1).ToString(), new Vector2(0.5f, 1), new Vector2(0, 6));
             }
 
             // ---------------- messages
@@ -234,7 +228,8 @@ namespace Uncrowned.UI
             TextPlate.Add(centerText);
 
             // ---------------- controls (F1)
-            TextPlate.Add(UiKit.Text(root, "F1 - controls", 18, new Vector2(0, 0), new Vector2(110, 30), new Vector2(200, 30), color: new Color(1, 1, 1, 0.5f)));
+            KeyIcons.Place(root, "F1", new Vector2(0, 0), new Vector2(40, 30)).color = new Color(1, 1, 1, 0.75f);
+            TextPlate.Add(UiKit.Text(root, "controls", 16, new Vector2(0, 0), new Vector2(142, 30), new Vector2(120, 30), TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.5f)));
             var help = UiKit.Frame(root, "Controls", new Vector2(0, 0.5f), new Vector2(290, 40), new Vector2(520, 440));
             UiKit.Text(help.transform, "A / D - move     Space - jump     S - drop down\nMouse - aim     E - pick up\n\nLMB - Sword Chain (3rd hit is heavy)\nRMB - Sweeping Arc, both sides\nShift - Dash toward the cursor\nQ - War Cry: +20% damage and speed\nR - Crown's Judgement\n\n1-6 - potions\nI - inventory     K - passives     U - skills\nM - world map     Esc - pause",
                 20, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(460, 400), TextAnchor.MiddleLeft);
@@ -256,8 +251,7 @@ namespace Uncrowned.UI
             };
             b.onClick.AddListener(() => onClick());
             UiKit.Image(b.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), new Vector2(0, 3), new Vector2(50, 50), icon).raycastTarget = false;
-            var k = Pill(b.transform, "Key", new Vector2(0.5f, 0), new Vector2(0, -6), new Vector2(key.Length > 1 ? 54 : 38, 28));
-            UiKit.Numeric(UiKit.Text(k.transform, key, 16, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(54, 28), color: UiKit.Gold), 21);
+            KeyIcons.Place(b.transform, key, new Vector2(0.5f, 0), new Vector2(0, -6));
         }
 
         /// <summary>A round skin piece (round_*) at a square size, not a raycast target.</summary>
@@ -345,14 +339,14 @@ namespace Uncrowned.UI
             }
 
             waveText.text = Rift.Active && stage.Current != StageDirector.State.Cleared
-                ? $"RIFT  ·  {Rift.Clock(Rift.Elapsed)}  ·  par {Rift.Clock(Rift.Par)}  ·  {(Rift.Collapsed ? "COLLAPSED" : Rift.Rank(Rift.Elapsed))}"
+                ? $"RIFT  |  {Rift.Clock(Rift.Elapsed)}  |  par {Rift.Clock(Rift.Par)}  |  {(Rift.Collapsed ? "COLLAPSED" : Rift.Rank(Rift.Elapsed))}"
                 : stage.Current switch
             {
-                _ when GameState.Difficulty > 0 && stage.Current == StageDirector.State.Road => $"{stage.LocationLabel}  ·  {GameState.DifficultyNames[GameState.Difficulty].ToUpperInvariant()}  ·  {Mathf.RoundToInt(stage.Progress * 100)}%",
-                StageDirector.State.Road => $"{stage.LocationLabel}  ·  {Mathf.RoundToInt(stage.Progress * 100)}%",
-                StageDirector.State.Ambush => $"{stage.LocationLabel}  ·  AMBUSH",
-                StageDirector.State.BossFight => $"{stage.LocationLabel}  ·  BOSS",
-                _ => $"{stage.LocationLabel}  ·  CLEARED"
+                _ when GameState.Difficulty > 0 && stage.Current == StageDirector.State.Road => $"{stage.LocationLabel}  |  {GameState.DifficultyNames[GameState.Difficulty].ToUpperInvariant()}  |  {Mathf.RoundToInt(stage.Progress * 100)}%",
+                StageDirector.State.Road => $"{stage.LocationLabel}  |  {Mathf.RoundToInt(stage.Progress * 100)}%",
+                StageDirector.State.Ambush => $"{stage.LocationLabel}  |  AMBUSH",
+                StageDirector.State.BossFight => $"{stage.LocationLabel}  |  BOSS",
+                _ => $"{stage.LocationLabel}  |  CLEARED"
             };
             if (Rift.Active)
             {

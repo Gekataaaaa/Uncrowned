@@ -45,8 +45,8 @@ namespace Uncrowned.UI
         static readonly Color FortuneColor = new(0.86f, 0.95f, 0.82f);
         static readonly string[] SectorBlurb =
         {
-            "damage  ·  attack speed  ·  Sword Chain", "crits  ·  elites and bosses", "skills  ·  mana  ·  cooldowns",
-            "armor  ·  block  ·  damage taken", "health  ·  regeneration  ·  lifesteal  ·  resistances", "dodge  ·  movement  ·  reach",
+            "damage  |  attack speed  |  Sword Chain", "crits  |  elites and bosses", "skills  |  mana  |  cooldowns",
+            "armor  |  block  |  damage taken", "health  |  regeneration  |  lifesteal  |  resistances", "dodge  |  movement  |  reach",
         };
         static readonly Color LearnedGold = new(1f, 0.74f, 0.3f);
         static readonly Color Dim = new(0.52f, 0.48f, 0.66f);
@@ -96,8 +96,8 @@ namespace Uncrowned.UI
             UiKit.Button(bar.transform, "Reset", new Vector2(1, 0.5f), new Vector2(-590, 0), new Vector2(150, 52), () => { HeroProgress.Respec(); focus = null; ShowCard(); }, 20);
             UiKit.Button(bar.transform, "Skills (U)", new Vector2(1, 0.5f), new Vector2(-400, 0), new Vector2(190, 52), () => { Close(); SkillsUi.Open(); }, 20);
             CornerClose(bar.transform, new Vector2(-90, 0), Close);
-            TextPlate.Add(UiKit.Text(root, "Drag - move   ·   Wheel - zoom   ·   Click a star - its card   ·   K / Esc - close", 18,
-                new Vector2(0, 0), new Vector2(330, 30), new Vector2(620, 28), TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.45f)));
+            TextPlate.Add(UiKit.Text(root, "Drag - move   |   Wheel - zoom   |   Click a star - its card   |   K / Esc - close", 18,
+                new Vector2(0, 0), new Vector2(420, 30), new Vector2(800, 28), TextAnchor.MiddleLeft, new Color(0.92f, 0.9f, 0.98f, 0.85f)));
 
             // The node card, bottom right.
             var c = UiKit.Frame(root, "Card", new Vector2(1, 0), new Vector2(-330, 170), new Vector2(600, 300));
@@ -136,9 +136,8 @@ namespace Uncrowned.UI
             b.transition = Selectable.Transition.SpriteSwap;
             b.spriteState = new SpriteState { highlightedSprite = UiKit.Skin("round_button_hover"), pressedSprite = UiKit.Skin("round_button_down"), selectedSprite = UiKit.Skin("round_button") };
             b.onClick.AddListener(() => onClick());
-            var t = UiKit.Text(img.transform, "X", 34, new Vector2(0.5f, 0.5f), new Vector2(0, 2), new Vector2(84, 84), color: UiKit.Gold);
+            var t = UiKit.Text(img.transform, "X", 32, new Vector2(0.5f, 0.5f), new Vector2(0, 2), new Vector2(84, 84), color: UiKit.Gold);
             t.font = UiKit.TitleFont;
-            t.fontStyle = FontStyle.Bold;
             return b;
         }
 
@@ -249,20 +248,23 @@ namespace Uncrowned.UI
                 if (Mathf.Abs(dir.y) > 0.9f) pos = new Vector2(560f, dir.y * (SkillTree.TipRadius - 60f));
                 var t = UiKit.Text(web, SkillTree.Branches[s], 96, new Vector2(0.5f, 0.5f), pos + new Vector2(0, 40), new Vector2(900, 110), color: ArmColor[s] * new Color(1, 1, 1, 0.95f));
                 t.font = UiKit.TitleFont;
-                var b = UiKit.Text(web, SectorBlurb[s], 46, new Vector2(0.5f, 0.5f), pos - new Vector2(0, 48), new Vector2(1100, 64), color: new Color(0.85f, 0.8f, 0.95f, 0.7f));
+                var b = UiKit.Text(web, SectorBlurb[s], 56, new Vector2(0.5f, 0.5f), pos - new Vector2(0, 56), new Vector2(1300, 72), color: new Color(0.93f, 0.9f, 1f));
                 foreach (var x in new[] { t, b })
                 {
                     x.raycastTarget = false;
                     x.horizontalOverflow = HorizontalWrapMode.Overflow;
                     x.verticalOverflow = VerticalWrapMode.Overflow;
                 }
+                // A dark plate behind the blurb: the web's lines no longer run through the words.
+                TextPlate.Add(b, 0.85f).pad = new Vector2(48, 14);
             }
             for (int s = 0; s < 6; s++)
             {
                 float a = (60f - 60f * s) * Mathf.Deg2Rad;
-                var t = UiKit.Text(web, "FORTUNE", 40, new Vector2(0.5f, 0.5f), new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (SkillTree.TipRadius / Mathf.Sqrt(3f) + 120f), new Vector2(400, 44), color: new Color(FortuneColor.r, FortuneColor.g, FortuneColor.b, 0.45f));
+                var t = UiKit.Text(web, "FORTUNE", 56, new Vector2(0.5f, 0.5f), new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (SkillTree.TipRadius / Mathf.Sqrt(3f) + 120f), new Vector2(400, 64), color: new Color(FortuneColor.r, FortuneColor.g, FortuneColor.b, 0.95f));
                 t.font = UiKit.TitleFont;
                 t.raycastTarget = false;
+                TextPlate.Add(t, 0.85f).pad = new Vector2(40, 12);
             }
         }
 
@@ -270,7 +272,7 @@ namespace Uncrowned.UI
         {
             if (points == null) return;
             int free = HeroProgress.FreePoints;
-            points.text = $"Level {HeroProgress.Level}   ·   <color=#eed878>{free}</color> point{(free == 1 ? "" : "s")} to spend   ·   {HeroProgress.SpentPoints} / {SkillTree.Nodes.Count - 1} stars";
+            points.text = $"Level {HeroProgress.Level}   |   <color=#eed878>{free}</color> point{(free == 1 ? "" : "s")} to spend   |   {HeroProgress.SpentPoints} / {SkillTree.Nodes.Count - 1} stars";
 
             foreach (var (a, b, img) in lines)
             {
@@ -299,10 +301,10 @@ namespace Uncrowned.UI
             cardTitle.text = focus.name;
             cardKind.text = focus.kind switch
             {
-                StarKind.Keystone => "UNIQUE PASSIVE  ·  " + Sector(focus),
+                StarKind.Keystone => "UNIQUE PASSIVE  |  " + Sector(focus),
                 StarKind.Origin => "ORIGIN",
-                StarKind.Notable => "NOTABLE  ·  " + Sector(focus),
-                _ => "PASSIVE  ·  " + Sector(focus),
+                StarKind.Notable => "NOTABLE  |  " + Sector(focus),
+                _ => "PASSIVE  |  " + Sector(focus),
             };
             cardBody.text = focus.desc;
             bool learned = SkillTree.Learned(focus);

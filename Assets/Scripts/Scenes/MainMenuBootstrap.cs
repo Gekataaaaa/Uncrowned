@@ -42,9 +42,8 @@ namespace Uncrowned.Scenes
             Stretch(menu);
             var m = menu.transform;
             // Title and buttons on the dark left half; the hero and the light on the right.
-            var title = UiKit.Text(m, "UNCROWNED", 118, new Vector2(0, 0.5f), new Vector2(520, 250), new Vector2(900, 160), color: UiKit.Gold);
+            var title = UiKit.Text(m, "UNCROWNED", 112, new Vector2(0, 0.5f), new Vector2(520, 250), new Vector2(900, 160), color: UiKit.Gold);
             title.font = UiKit.TitleFont;
-            title.fontStyle = FontStyle.Bold;
             UiKit.Divider(m, new Vector2(0, 0.5f), new Vector2(520, 165), 620);
             UiKit.Text(m, "Cast into the Abyss for the colour of his eyes.\nHe will climb back - and take the crown.",
                 26, new Vector2(0, 0.5f), new Vector2(520, 110), new Vector2(800, 80), color: UiKit.Muted).fontStyle = FontStyle.Italic;

@@ -134,7 +134,7 @@ namespace Uncrowned.UI
                     if (Story.Quests.State(quest) == st)
                         q.Add((quest.main ? "i_skull" : "i_chest", (quest.main ? "" : "Bounty: ") + quest.title,
                             st == Story.QuestState.Ready ? $"Done - return to {Story.Quests.GiverTitle(quest)}"
-                                : $"{quest.Goal}" + (Story.Quests.Need(quest) > 1 ? $"  ·  {Story.Quests.Count(quest)} / {Story.Quests.Need(quest)}" : ""),
+                                : $"{quest.Goal}" + (Story.Quests.Need(quest) > 1 ? $"  |  {Story.Quests.Count(quest)} / {Story.Quests.Need(quest)}" : ""),
                             st == Story.QuestState.Ready));
             var main = Story.Quests.CurrentMain();
             if (main == null) q.Add(("i_xp", "The Road Back - complete", "The crown is yours. Farm higher difficulties for better gear.", true));
@@ -142,7 +142,7 @@ namespace Uncrowned.UI
                 q.Add(("i_skull", "Next chapter: " + main.title, $"Talk to {Story.Quests.GiverTitle(main)}", false));
             int lvl = HeroProgress.Level;
             int goal = Mathf.Min(HeroProgress.MaxLevel, (lvl / 5 + 1) * 5);
-            q.Add(("i_xp", $"Grow stronger: reach level {goal}", $"Level {lvl}  ·  XP {HeroProgress.Xp} / {HeroProgress.XpToNext}", false));
+            q.Add(("i_xp", $"Grow stronger: reach level {goal}", $"Level {lvl}  |  XP {HeroProgress.Xp} / {HeroProgress.XpToNext}", false));
             if (HeroProgress.FreePoints > 0)
                 q.Add(("i_crit", "Unspent skill points: " + HeroProgress.FreePoints, "Open the skill tree (K) and learn new passives.", false));
             if (q.Count > 6) q.RemoveRange(6, q.Count - 6);

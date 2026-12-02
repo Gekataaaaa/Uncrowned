@@ -17,7 +17,8 @@ namespace Uncrowned.UI
         static bool hang = true;
 
         RectTransform root, plate;
-        Text actionText, keyText;
+        Text actionText;
+        Image keyIcon;
         CanvasGroup group;
 
         /// <summary>Show the plate hanging from a world point (its top centre there), or standing on it
@@ -44,10 +45,7 @@ namespace Uncrowned.UI
             group.blocksRaycasts = false;
             group.alpha = 0f;
 
-            var cap = UiKit.Sliced(UiKit.Image(plate, "Key", Color.white, new Vector2(0, 0.5f), new Vector2(27, 0), new Vector2(38, 38)), "button_hover_9s5");
-            cap.raycastTarget = false;
-            keyText = UiKit.Text(cap.transform, "E", 22, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(38, 38), color: UiKit.Gold);
-            keyText.fontStyle = FontStyle.Bold;
+            keyIcon = KeyIcons.Place(plate, "E", new Vector2(0, 0.5f), new Vector2(27, 0));
             actionText = UiKit.Text(plate, "", 22, new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(600, 40), TextAnchor.MiddleLeft);
             actionText.rectTransform.pivot = new Vector2(0, 0.5f);
             actionText.rectTransform.anchoredPosition = new Vector2(54, 1);
@@ -60,7 +58,12 @@ namespace Uncrowned.UI
             group.alpha = Mathf.MoveTowards(group.alpha, on ? 1f : 0f, Time.unscaledDeltaTime * 10f);
             if (!on) return;
             actionText.text = action;
-            keyText.text = key;
+            var keySprite = KeyIcons.Get(key);
+            if (keyIcon.sprite != keySprite)
+            {
+                keyIcon.sprite = keySprite;
+                keyIcon.rectTransform.sizeDelta = keySprite.rect.size * KeyIcons.Unit;
+            }
             plate.sizeDelta = new Vector2(54 + Mathf.Min(actionText.preferredWidth, 600) + 16, 50);
             plate.pivot = new Vector2(0.5f, hang ? 1f : 0f);
             var cam = Camera.main;

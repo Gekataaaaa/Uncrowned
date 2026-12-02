@@ -109,8 +109,8 @@ namespace Uncrowned.UI
             UiKit.Text(card, p.title, 18, new Vector2(0.5f, 1), new Vector2(0, -132), new Vector2(186, 26), color: UiKit.Muted);
             bool cr = p.kind == ProductKind.Crystals;
             int amount = cr ? p.amount : p.GoldAmount(HeroProgress.Level);
-            UiKit.Text(card, amount.ToString("N0"), 30, new Vector2(0.5f, 1), new Vector2(0, -166), new Vector2(186, 38),
-                color: cr ? new Color(0.82f, 0.66f, 1f) : new Color(0.93f, 0.85f, 0.47f)).fontStyle = FontStyle.Bold;
+            UiKit.Text(card, amount.ToString("N0"), 32, new Vector2(0.5f, 1), new Vector2(0, -166), new Vector2(186, 38),
+                color: cr ? new Color(0.82f, 0.66f, 1f) : new Color(0.93f, 0.85f, 0.47f));
             if (!string.IsNullOrEmpty(p.blurb))
                 UiKit.Text(card, p.blurb, 16, new Vector2(0.5f, 1), new Vector2(0, -198), new Vector2(186, 24), color: new Color(0.5f, 0.95f, 0.6f));
             var buy = UiKit.Button(card, p.Price, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(160, 52), () => Buy(p), 22);
@@ -129,7 +129,7 @@ namespace Uncrowned.UI
 
             var name = UiKit.Text(row, def.name, 24, new Vector2(0, 1), new Vector2(390, -26), new Vector2(480, 32), TextAnchor.MiddleLeft, Item.RarityColor(Rarity.Unique));
             name.font = UiKit.TitleFont;
-            UiKit.Text(row, $"{Item.SlotName(def.slot)}  ·  level {preview.level}  ·  \"{def.lore}\"", 15, new Vector2(0, 1), new Vector2(390, -54), new Vector2(480, 22),
+            UiKit.Text(row, $"{Item.SlotName(def.slot)}  |  level {preview.level}  |  \"{def.lore}\"", 15, new Vector2(0, 1), new Vector2(390, -54), new Vector2(480, 22),
                 TextAnchor.MiddleLeft, UiKit.Muted);
             // The exclusive stat first and bright, then the rest.
             var sb = new System.Text.StringBuilder();

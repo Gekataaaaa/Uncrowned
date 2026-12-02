@@ -78,7 +78,7 @@ namespace Uncrowned.Story
                     });
                 else if (st == QuestState.Available)
                     root.Option((q.main ? "[Story] " : "[Bounty] ") + q.title, () =>
-                        new DialogueNode(q.offer + $"\n\n<color=#a09ab8>Goal: {q.Goal}  ·  Reward: {q.gold} {UiKit.Coin}, {q.crystals} crystals, {q.xp} XP</color>")
+                        new DialogueNode(q.offer + $"\n\n<color=#a09ab8>Goal: {q.Goal}  |  Reward: {q.gold} {UiKit.Coin}, {q.crystals} crystals, {q.xp} XP</color>")
                             .Option(q.accept, () => { Quests.Accept(q); return Elder(town, "Then go. And come back alive."); })
                             .Option("Not yet.", () => Elder(town)));
                 else if (st == QuestState.Active)

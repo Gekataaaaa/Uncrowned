@@ -29,9 +29,9 @@ namespace Uncrowned.UI
         /// </summary>
         public static Text Numeric(Text t, int size)
         {
-            t.font = Font;   // the body face: its numerals read better than the title capitals
+            t.font = Font;
             t.fontSize = size;
-            t.fontStyle = FontStyle.Bold;
+            t.fontStyle = FontStyle.Normal;   // a pixel face: synthetic bold smears it, the outline does the work
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             t.verticalOverflow = VerticalWrapMode.Overflow;
             var o = t.gameObject.AddComponent<Outline>();
@@ -42,12 +42,13 @@ namespace Uncrowned.UI
 
         static Font font;
         /// <summary>
-        /// The RPG text face: Resources/Fonts/rpg_body if the project has one, else a book serif from the
-        /// system (Palatino Linotype / Book Antiqua / Georgia), else Unity's default.
+        /// The game's one face, everywhere: Alagard (pixel medieval, by Hewett Tsoi - credit in Fonts/alagard_CREDIT.txt).
+        /// It has ASCII only; its importer falls back to system fonts for the rest. Else rpg_body, a system serif,
+        /// Unity's default.
         /// </summary>
-        public static Font Font => font ??= LoadFont("Fonts/rpg_body");
-        /// <summary>Face for titles and buttons (Resources/Fonts/rpg_title, else the same as Font).</summary>
-        public static Font TitleFont => titleFont ??= Resources.Load<Font>("Fonts/rpg_title") ?? Font;
+        public static Font Font => font ??= Resources.Load<Font>("Fonts/alagard") ?? LoadFont("Fonts/rpg_body");
+        /// <summary>Titles and buttons use the same face (the player asked for one font everywhere).</summary>
+        public static Font TitleFont => titleFont ??= Font;
         static Font titleFont;
 
         static Font LoadFont(string resource)
@@ -100,7 +101,6 @@ namespace Uncrowned.UI
             r.raycastTarget = false;
             var t = Text(r.transform, text, fontSize, new Vector2(0.5f, 0.5f), new Vector2(0, 4), new Vector2(width - 80, 60), color: Gold);
             t.font = TitleFont;
-            t.fontStyle = FontStyle.Bold;
             // Long titles ("The Pit of Exiles I · Nightmare · 40%") shrink to fit instead of wrapping off.
             t.resizeTextForBestFit = true;
             t.resizeTextMaxSize = fontSize;
@@ -135,11 +135,7 @@ namespace Uncrowned.UI
         /// <summary>Square "X" close button for a window's top-right corner.</summary>
         public static Button CloseButton(Transform parent, Vector2 anchor, Vector2 pos, Action onClick)
         {
-            var b = Button(parent, "X", anchor, pos, new Vector2(64, 64), onClick, 30);
-            var t = b.GetComponentInChildren<Text>();
-            t.font = Font;
-            t.fontStyle = FontStyle.Bold;
-            return b;
+            return Button(parent, "X", anchor, pos, new Vector2(64, 64), onClick, 32);
         }
 
         /// <summary>Put in any text made by <see cref="Text"/>: shows the gold coin icon there ("120 ¤").</summary>

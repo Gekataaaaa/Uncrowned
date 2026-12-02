@@ -121,7 +121,7 @@ namespace Uncrowned.Scenes
             UiKit.Text(purse.transform, GameState.Gold.ToString("N0"), 24, new Vector2(0, 0.5f), new Vector2(130, 0), new Vector2(160, 40), TextAnchor.MiddleLeft, new Color(0.93f, 0.85f, 0.47f));
             UiKit.Image(purse.transform, "Crystals", Color.white, new Vector2(0, 0.5f), new Vector2(250, 0), new Vector2(30, 30), UiKit.Skin("i_crystal")).raycastTarget = false;
             UiKit.Text(purse.transform, GameState.Crystals.ToString("N0"), 24, new Vector2(0, 0.5f), new Vector2(350, 0), new Vector2(160, 40), TextAnchor.MiddleLeft, new Color(0.82f, 0.66f, 1f));
-            TextPlate.Add(UiKit.Text(root, "Drag - move the map   ·   Wheel - zoom   ·   Click - pick a location   ·   Enter - play", 20,
+            TextPlate.Add(UiKit.Text(root, "Drag - move the map   |   Wheel - zoom   |   Click - pick a location   |   Enter - play", 20,
                 new Vector2(0.5f, 0), new Vector2(-280, 30), new Vector2(1200, 30), color: UiKit.Muted));
 
             bool inTown = WorldMapData.Get(GameState.CurrentStageId)?.kind == NodeKind.Town;
@@ -138,8 +138,7 @@ namespace Uncrowned.Scenes
             var panel = UiKit.Frame(root, "Info", new Vector2(1, 0.5f), new Vector2(-300, 0), new Vector2(560, 1000));
             var p = panel.transform;
             infoRegion = UiKit.Text(p, "", 22, new Vector2(0.5f, 1), new Vector2(0, -44), new Vector2(500, 36), color: UiKit.Muted);
-            infoTitle = UiKit.Text(p, "", 34, new Vector2(0.5f, 1), new Vector2(0, -110), new Vector2(510, 90), color: UiKit.Gold);
-            infoTitle.fontStyle = FontStyle.Bold;
+            infoTitle = UiKit.Text(p, "", 32, new Vector2(0.5f, 1), new Vector2(0, -110), new Vector2(510, 90), color: UiKit.Gold);
             infoTitle.font = UiKit.TitleFont;
             UiKit.Divider(p, new Vector2(0.5f, 1), new Vector2(0, -152), 480);
             UiKit.Inset(p, "Loot Inset", new Vector2(0.5f, 1), new Vector2(0, -520), new Vector2(520, 400));
@@ -358,7 +357,7 @@ namespace Uncrowned.Scenes
             {
                 float best = Rift.Best(n.zone, n.index);
                 infoStatus.text = n.IsBoss ? "Cleared - farm it again"
-                    : "Cleared  ·  best rift time " + (best > 0 ? Rift.Clock(best) : "-");
+                    : "Cleared  |  best rift time " + (best > 0 ? Rift.Clock(best) : "-");
             }
             else infoStatus.text = "Not cleared";
             enterButton.interactable = unlocked && zone.playable;

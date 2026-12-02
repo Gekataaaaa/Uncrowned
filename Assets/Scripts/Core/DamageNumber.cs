@@ -35,7 +35,6 @@ namespace Uncrowned.Core
             tm.font = font;
             tm.text = s;
             tm.fontSize = big ? 96 : 64;
-            tm.fontStyle = FontStyle.Bold;
             tm.characterSize = 0.075f;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;

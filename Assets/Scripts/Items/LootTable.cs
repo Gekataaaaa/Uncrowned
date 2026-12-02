@@ -141,8 +141,8 @@ namespace Uncrowned.Items
             var sb = new StringBuilder();
             if (GameState.Difficulty > 0) sb.Append($"<color=#ff7a7a>{GameState.DifficultyNames[GameState.Difficulty]}: drops +{GameState.Difficulty * 40}%, better quality x{1 + GameState.Difficulty}</color>\n");
             sb.Append($"Item level <b>{level}</b>\n");
-            sb.Append($"Drop chance: monster {DropChance(DropSource.Monster) * 100:0}%  ·  brute {DropChance(DropSource.Brute) * 100:0}%  ·  elite {DropChance(DropSource.Elite) * 100:0}%");
-            if (boss) sb.Append("  ·  boss 2-3 items");
+            sb.Append($"Drop chance: monster {DropChance(DropSource.Monster) * 100:0}%  |  brute {DropChance(DropSource.Brute) * 100:0}%  |  elite {DropChance(DropSource.Elite) * 100:0}%");
+            if (boss) sb.Append("  |  boss 2-3 items");
             sb.Append("\n\n");
 
             var w = RarityWeights(boss ? DropSource.Boss : DropSource.Monster, tier, HeroStats.Current.magicFind);

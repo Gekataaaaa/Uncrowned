@@ -53,7 +53,7 @@ namespace Uncrowned.UI
         public static void LoadLocation(MapNode zone, int index)
         {
             int split = zone.title.IndexOf("  ", System.StringComparison.Ordinal);
-            string number = (split > 0 ? zone.title.Substring(0, split) : zone.id) + " · " + index + "/" + WorldMapData.LocationsPerZone;
+            string number = (split > 0 ? zone.title.Substring(0, split) : zone.id) + " | " + index + "/" + WorldMapData.LocationsPerZone;
             string sub = WorldMapData.IsBossLocation(index) ? "The lair of " + StageTheme.For(zone.id).bossName : WorldMapData.Regions[zone.region];
             Load(GameState.StageScene, number, WorldMapData.LocationName(zone, index), sub.Length <= 40 ? sub : null);
         }

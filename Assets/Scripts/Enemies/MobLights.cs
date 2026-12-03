@@ -44,6 +44,34 @@ namespace Uncrowned.Enemies
         /// <summary>The table's intensities times this: in the dark zones a light of 0.5 hardly shows on dark sprites.</summary>
         const float Boost = 1.9f;
 
+        /// <summary>
+        /// The colour a monster glows or burns with: its light's, or else the average of the sprite's bright,
+        /// saturated pixels (its eyes, runes, flames), or violet.
+        /// </summary>
+        public static Color ColorOf(string look, Sprite sprite)
+        {
+            if (Table.TryGetValue(look, out var t)) return t.c;
+            if (sprite != null && sprite.texture.isReadable)
+            {
+                var r = sprite.rect;
+                var px = sprite.texture.GetPixels((int)r.x, (int)r.y, (int)r.width, (int)r.height);
+                Color sum = Color.black; float n = 0;
+                foreach (var c in px)
+                {
+                    if (c.a < 0.5f) continue;
+                    Color.RGBToHSV(c, out _, out float s, out float v);
+                    if (s < 0.45f || v < 0.55f) continue;
+                    sum += c; n++;
+                }
+                if (n > 0)
+                {
+                    Color.RGBToHSV(sum / n, out float h, out _, out _);
+                    return Color.HSVToRGB(h, 0.75f, 1f);
+                }
+            }
+            return Violet;
+        }
+
         /// <summary>Adds the look's light to a monster whose body is `size` tall with its centre at the root.</summary>
         public static void Attach(Transform mob, string look, Vector2 size)
         {

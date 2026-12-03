@@ -73,7 +73,7 @@ namespace Uncrowned.UI
             crystals.text = GameState.Crystals.ToString("N0");
 
             Heading(left, "ABYSS CRYSTALS", -40);
-            UiKit.Text(left, "Revive where you fell, forge past +4, enchant, open sockets.", 18, new Vector2(0.5f, 1), new Vector2(0, -78), new Vector2(820, 26), color: UiKit.Muted);
+            UiKit.Text(left, "Revive where you fell, enchant gear, roll prefixes, open sockets.", 18, new Vector2(0.5f, 1), new Vector2(0, -78), new Vector2(820, 26), color: UiKit.Muted);
             Heading(left, "GOLD", -470);
             UiKit.Text(left, $"Packs grow with your level (now {HeroProgress.Level}).", 18, new Vector2(0.5f, 1), new Vector2(0, -508), new Vector2(820, 26), color: UiKit.Muted);
             int ci = 0, gi = 0;
@@ -135,7 +135,7 @@ namespace Uncrowned.UI
             var sb = new System.Text.StringBuilder();
             foreach (var r in preview.stats)
             {
-                if (ItemGen.IsExclusive(r.stat)) sb.Insert(0, $"<color=#ffd76a><b>{Item.StatText(r.stat, r.value)}</b></color>\n");
+                if (ItemGen.IsExclusive(r.stat)) sb.Insert(0, $"<color=#ffd76a>{Item.StatText(r.stat, r.value)}</color>\n");
                 else if (r.stat != preview.stats[0].stat || preview.stats.Count == 1) sb.Append($"<color=#8fb4ff>{Item.StatText(r.stat, r.value)}</color>   ");
             }
             var stats = UiKit.Text(row, sb.ToString(), 16, new Vector2(0, 1), new Vector2(390, -100), new Vector2(480, 64), TextAnchor.UpperLeft);

@@ -87,6 +87,9 @@ namespace Uncrowned.Core
 
         public static LocationLayout Plan(int tier, bool hasBoss, float screenW)
         {
+            // All of the world is drawn by hand (Core/Levels); the generator below is only for tiers past it.
+            if (tier < 100) return Levels.HandDrawn.Plan(tier, screenW);
+
             var L = new LocationLayout { hasBoss = hasBoss };
             var rng = new System.Random(1000 + tier * 7919);
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
@@ -252,10 +255,13 @@ namespace Uncrowned.Core
             else
             {
                 if (Chance(0.45f)) L.chests.Add(new ChestPlan { pos = new Vector2(x + 4f, 0) });
+                float exitStart = x;
                 Add(SectionKind.Exit, 12f);
                 L.exitX = x - 2f;
                 L.length = x;
-                L.ground.Add((x, x + 40f, 0f));
+                // From the exit stretch's start: it is added after the relief, and without it the floor art had a
+                // 12-unit hole under the gate.
+                L.ground.Add((exitStart, x + 40f, 0f));
             }
             return L;
         }
@@ -321,7 +327,7 @@ namespace Uncrowned.Core
             foreach (var a in L.ambushes)
                 if (a.x1 - a.x0 < 10f) bad.Add($"ambush at {a.x0:0} too narrow");
             foreach (var c in L.chests)
-                if (!c.secret && c.pos.y > 0.1f && c.pos.y - L.FloorAt(c.pos.x) > SafeJump + 2.2f) bad.Add($"chest at x={c.pos.x:0} out of reach");
+                if (!c.secret && c.pos.y > 0.1f && c.pos.y - Surface(c.pos.x) > SafeJump + 2.2f) bad.Add($"chest at x={c.pos.x:0} out of reach");
             return bad;
         }
 
@@ -368,15 +374,22 @@ namespace Uncrowned.Core
                     case BlockKind.Ceiling:
                     {
                         Collider(level, "Ceiling", new Vector2(cx, b.y + 4f), new Vector2(w, 8f));
-                        // The rim piece (6 units), and above it the same rock mirrored up to well past the top of the
-                        // view: a 7-unit slab ended below the screen top and hung in the air like a floating block.
+                        // The rim piece (6 units), and above it plain rock far past any camera height: a slab that ended
+                        // anywhere in view hung in the air like a floating block.
                         var sr = ArtKit.Place(level, folder + "/ceiling", new Vector2(cx, b.y), -12);
                         sr.drawMode = SpriteDrawMode.Tiled;
                         sr.size = new Vector2(w, 6f);
-                        var up = ArtKit.Place(level, folder + "/ceiling", new Vector2(cx, b.y + 12f), -12);
-                        up.drawMode = SpriteDrawMode.Tiled;
-                        up.size = new Vector2(w, 6f);
-                        up.transform.localScale = new Vector3(1f, -1f, 1f);   // drawn downward from y+12: covers y+6..y+12
+                        var rock = CeilingRock(sr.sprite);
+                        if (rock != null)
+                        {
+                            var up = new GameObject("ceiling rock").AddComponent<SpriteRenderer>();
+                            up.transform.SetParent(level, false);
+                            up.transform.position = new Vector2(cx, b.y + 6f);
+                            up.sprite = rock;
+                            up.sortingOrder = -12;
+                            up.drawMode = SpriteDrawMode.Tiled;
+                            up.size = new Vector2(w, 40f);
+                        }
                         break;
                     }
                 }
@@ -459,6 +472,26 @@ namespace Uncrowned.Core
             go.transform.SetParent(parent, false);
             go.transform.position = center;
             go.AddComponent<BoxCollider2D>().size = size;
+        }
+
+        static readonly Dictionary<Sprite, Sprite> Rock = new();
+
+        /// <summary>
+        /// The plain masonry of a ceiling sprite without its rim: its top 48 px (four courses of 12 px), so it tiles
+        /// upward with no seam. Pivot at its bottom centre.
+        /// </summary>
+        static Sprite CeilingRock(Sprite ceiling)
+        {
+            if (ceiling == null) return null;
+            if (!Rock.TryGetValue(ceiling, out var s) || s == null)
+            {
+                var r = ceiling.rect;
+                float h = Mathf.Min(48f, r.height);
+                s = Sprite.Create(ceiling.texture, new Rect(r.x, r.yMax - h, r.width, h), new Vector2(0.5f, 0f), ceiling.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                s.hideFlags = HideFlags.HideAndDontSave;
+                Rock[ceiling] = s;
+            }
+            return s;
         }
 
         /// <summary>Slab you can jump up through and stand on (S drops back down, see PlayerController).</summary>

@@ -33,13 +33,13 @@ namespace Uncrowned.UI
 
         /// <summary>
         /// About what one location pays out in crystals at this point of the game (elites, bosses, chests and
-        /// salvaging its drops; see Tools/balance_sim.py crystals): Normal 7 -> 21, Nightmare 9 -> 27, Hell 11 -> 33,
+        /// salvaging its drops; see Tools/balance_sim.py crystals): Normal 7 -> 11, Nightmare 9 -> 14, Hell 11 -> 17,
         /// doubled for every revive already bought in this visit.
         /// </summary>
         public static int Price(string zone, int location, int revivesSoFar)
         {
             int d = Mathf.Clamp(GameState.Difficulty, 0, 2);
-            float baseCost = PriceBase[d] * Mathf.Pow(1.13f, WorldMapData.Tier(zone, location) / 10f);
+            float baseCost = PriceBase[d] * Mathf.Pow(Balance.RevivePriceGrowth, WorldMapData.Tier(zone, location) / 10f);
             return Mathf.RoundToInt(baseCost) * (1 << Mathf.Min(revivesSoFar, 6));
         }
 

@@ -133,7 +133,7 @@ namespace Uncrowned.Enemies
             busy = false;
             moveX = 0;
             body.sprite = idle;
-            nextAttack = Time.time + (phase == 1 ? 1.5f : 0.8f);
+            nextAttack = Time.time + (phase == 1 ? Balance.KingPause : Balance.KingPauseRage);
         }
 
         /// <summary>Plays Root/anim/anim_N; onFrame(i) runs as frame i shows.</summary>
@@ -166,7 +166,7 @@ namespace Uncrowned.Enemies
             {
                 if (i == 2)
                 {
-                    HitFront(0.5f, 4.4f, phase == 1 ? 24f : 30f);
+                    HitFront(0.5f, 4.4f, (phase == 1 ? 240f : 300f) * DamageScale);
                     GameFeel.Shake(0.3f, 0.3f);
                 }
             });
@@ -197,7 +197,7 @@ namespace Uncrowned.Enemies
 
         IEnumerator Guard()
         {
-            nextGuard = Time.time + 12f;
+            nextGuard = Time.time + Balance.KingGuardEvery;
             var lights = new List<SpriteRenderer>();
             float[] spots = { 2.4f, 3.8f };
             yield return Play("guard", i =>
@@ -210,6 +210,7 @@ namespace Uncrowned.Enemies
                     foreach (var s in spots)
                     {
                         var g = Enemy.Create(EnemyKind.Grunt, new Vector2(Spot(s), Arena.GroundY + 1.5f), target, "royal_halberdier");
+                        g.ApplyTier(enemy.Tier);
                         g.aggroRange = 999f;
                         guards.Add(g);
                     }
@@ -250,7 +251,7 @@ namespace Uncrowned.Enemies
         {
             yield return Play("sweep", i =>
             {
-                if (i == 1) HitFront(0.3f, 3.6f, 22f);
+                if (i == 1) HitFront(0.3f, 3.6f, 220f * DamageScale);
                 if (i == 2)
                 {
                     var w = Effect("fx/wave", transform.position.x + dir * 2.5f, 0, 6);
@@ -258,6 +259,7 @@ namespace Uncrowned.Enemies
                     var wave = w.gameObject.AddComponent<KingWave>();
                     wave.target = target;
                     wave.velocity = dir * 9f;
+                    wave.damage = 180f * DamageScale;
                 }
             });
         }

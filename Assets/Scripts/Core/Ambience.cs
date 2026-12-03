@@ -228,6 +228,7 @@ namespace Uncrowned.Core
             var s = ArtKit.Sprite(path);
             var sr = ArtKit.Place(hook, path, Vector2.zero, order);
             if (s != null) sr.transform.localPosition = new Vector3(0, -(s.rect.height - s.pivot.y) / ArtKit.PPU, 0);   // hang below the hook by its top
+            MoreChain(parent, sr);
             var sw = hook.gameObject.AddComponent<Sway>();
             bool heavy = path.EndsWith("_cage");
             sw.degrees = heavy ? Mathf.Min(degrees, 1.4f) : degrees;
@@ -365,6 +366,25 @@ namespace Uncrowned.Core
             r.x0 = b.min.x + 0.2f; r.x1 = b.max.x - 0.2f; r.y = b.min.y + b.size.y * 0.5f;
         }
 
+        /// <summary>
+        /// The chain, rope or pole of a hanging prop goes on up past anything the camera can see: the sprite's top
+        /// 8 rows (a whole link of every chain and rope) repeated. It stays still while the prop swings on it.
+        /// </summary>
+        static void MoreChain(Transform parent, SpriteRenderer prop)
+        {
+            if (prop.sprite == null) return;
+            const int rows = 8;
+            var r = prop.sprite.rect;
+            var b = prop.bounds;
+            var up = new GameObject("Chain").AddComponent<SpriteRenderer>();
+            up.transform.SetParent(parent, false);
+            up.transform.position = new Vector3(b.center.x, b.max.y, 0);
+            up.sprite = Sprite.Create(prop.sprite.texture, new Rect(r.x, r.yMax - rows, r.width, rows), new Vector2(0.5f, 0f), prop.sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            up.sortingOrder = prop.sortingOrder;
+            up.drawMode = SpriteDrawMode.Tiled;
+            up.size = new Vector2(r.width / ArtKit.PPU, 12f);
+        }
+
         /// <summary>A ceiling prop hung from (x, top) by its pivot that swings on its hook; censers smoke, chandeliers burn.</summary>
         public static void HangProp(Transform parent, string path, Vector2 pivotPx, float x, float top, int order)
         {
@@ -372,6 +392,7 @@ namespace Uncrowned.Core
             hook.SetParent(parent, false);
             hook.position = new Vector3(x, top, 0);
             var sr = ArtKit.Place(hook, path, new Vector2(x, top), order, pivotPx);
+            MoreChain(parent, sr);
             var sw = hook.gameObject.AddComponent<Sway>();
             bool heavy = path.EndsWith("_cage") || path.EndsWith("_chandelier");   // long and heavy: its bottom swept a whole metre
             sw.degrees = heavy ? Random.Range(0.8f, 1.4f) : Random.Range(2f, 4f);

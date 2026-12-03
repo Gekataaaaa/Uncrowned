@@ -17,6 +17,8 @@ namespace Uncrowned.Core
         public const float ScreenW = 320 / PPU;
         public const float ScreenH = 180 / PPU;
         public const float GroundBelow = 30 / PPU;
+        /// <summary>How far the camera may sink after the hero into a dip; the ground art reaches this much lower.</summary>
+        public const float MaxDip = 1.25f;
         /// <summary>How much more than the art's 320x180 screen the camera sees.</summary>
         public const float ViewScale = 1.2f;
         /// <summary>Width of a screen-sized layer as placed in the world (scaled by ViewScale).</summary>
@@ -87,6 +89,19 @@ namespace Uncrowned.Core
             sr.drawMode = SpriteDrawMode.Tiled;
             sr.size = new Vector2(x1 - x0, GroundBelow);
             FaceShade(parent, x0, x1, Arena.GroundY, GroundBelow);
+            // Under the strip, seen when the camera sinks into a dip: the zone's rock, as dark as the strip's bottom edge.
+            string ledge = tilePath.Substring(0, tilePath.LastIndexOf('/')) + "/ledge";
+            if (Sprite(ledge, false) != null)
+            {
+                var rock = Place(parent, ledge, new Vector2((x0 + x1) / 2f, Arena.GroundY - 6f), order - 1);
+                rock.drawMode = SpriteDrawMode.Tiled;
+                rock.size = new Vector2(x1 - x0, 6f);
+                var dark = new GameObject("Deep Shade");
+                dark.transform.SetParent(parent, false);
+                dark.transform.position = new Vector3((x0 + x1) / 2f, Arena.GroundY - GroundBelow - 1.5f, 0);
+                dark.transform.localScale = new Vector3(x1 - x0, 3f, 1);
+                SpriteFactory.AddRenderer(dark, SpriteFactory.Square, new Color(0, 0, 0, 0.55f), -9);
+            }
             if (tilePath.EndsWith("/ground_tile")) RoadTop(parent, tilePath.Substring(0, tilePath.Length - "/ground_tile".Length), x0, x1, Arena.GroundY);
             return sr;
         }
@@ -154,6 +169,18 @@ namespace Uncrowned.Core
             for (int i = 0; i < w; i++)
                 if (t.GetPixel((int)r.x + i, above).a > 0.5f && t.GetPixel((int)r.x + i, below).a < 0.1f) n++;
             return Standing[s] = n >= w / 10;
+        }
+
+        /// <summary>How much of a layer's very top row is drawn (0..1).</summary>
+        static float TopRow(Sprite s)
+        {
+            if (s == null || !s.texture.isReadable) return 0f;
+            var r = s.textureRect;
+            if (r.height < 180) return 0f;
+            int n = 0;
+            for (int i = 0; i < (int)r.width; i++)
+                if (s.texture.GetPixel((int)r.x + i, (int)r.yMax - 1).a > 0.05f) n++;
+            return n / r.width;
         }
 
         static readonly Dictionary<Sprite, float> Brightness = new();
@@ -224,11 +251,15 @@ namespace Uncrowned.Core
             layer.SetParent(root, false);
             // A layer of buildings standing on the ground stands on the road's far edge and stays put in height
             // when the camera rises after the hero, so its feet never slide off the road.
-            bool stands = order > -100 && order < 0 && Stands(sprite);
+            // A cave ceiling (its top row all drawn) rises with the camera even so: its cut edge would show first.
+            float top = order < 0 ? TopRow(sprite) : 0f;
+            bool stands = order > -100 && order < 0 && top < 0.9f && Stands(sprite);
             layer.position = new Vector3(x, y + (stands ? StandingLift : 0f), 0);
             var p = layer.gameObject.AddComponent<ParallaxLayer>();
             p.factor = fx;
-            p.factorY = stands ? 0f : fy;
+            // A layer that reaches the screen's top (a cave ceiling, shafts of light) rises with the camera: slower, it
+            // showed its cut edge when the hero climbed high.
+            p.factorY = stands ? 0f : top > 0f ? 1f : fy;
             p.tileWidth = tile ? LayerW : 0;
             layer.localScale = new Vector3(ViewScale, ViewScale, 1);
             int copies = tile ? 1 : 0;
@@ -242,6 +273,18 @@ namespace Uncrowned.Core
                 sr.sprite = sprite;
                 sr.sortingOrder = order;
                 sr.color = tint;
+                if (stands && top > 0f)
+                {
+                    // Its feet stay on the road, so its columns go on up instead: the top row of pixels, drawn out.
+                    var r = sprite.rect;
+                    var up = new GameObject("Up").AddComponent<SpriteRenderer>();
+                    up.transform.SetParent(go.transform, false);
+                    up.transform.localPosition = new Vector3(0, (r.height - sprite.pivot.y) / PPU, 0);
+                    up.transform.localScale = new Vector3(1, 100f, 1);
+                    up.sprite = UnityEngine.Sprite.Create(sprite.texture, new Rect(r.x, r.yMax - 1, r.width, 1), new Vector2(0.5f, 0f), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                    up.sortingOrder = order;
+                    up.color = tint;
+                }
                 if (LayerLights.TryGetValue(path, out var lights))
                     foreach (var (px, color, radius, intensity) in lights)
                     {

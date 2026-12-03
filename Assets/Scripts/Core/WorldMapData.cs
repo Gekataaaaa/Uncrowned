@@ -166,7 +166,7 @@ namespace Uncrowned.Core
 
         /// <summary>How strong a location is on the current difficulty: its tier + 50 per difficulty step (0..199).
         /// Sets monster stats, monster and item level. The layout always comes from the plain tier.</summary>
-        public static int PowerTier(string zone, int index) => Tier(zone, index) + 50 * GameState.Difficulty;
+        public static int PowerTier(string zone, int index) => GameState.Difficulty <= 0 ? Tier(zone, index) : 50 + 50 * GameState.Difficulty + Tier(zone, index) / 2;
 
         /// <summary>0..99 across the whole world: sets enemy level and how complex the location's layout is.</summary>
         public static int Tier(string zone, int index)

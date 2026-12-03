@@ -6,7 +6,7 @@ namespace Uncrowned.UI
 {
     /// <summary>
     /// Pixel key caps for the HUD, drawn in code: a light key with a dark glyph and a shaded front edge
-    /// ("Q", "1", "Esc", "F1"), an up arrow for Shift and a mouse with the pressed button lit for LMB / RMB.
+    /// ("Q", "1", "Esc", "F1", "Shift"), and a mouse with the pressed button lit for LMB / RMB.
     /// Glyphs are baked into the texture (not the font), so a key reads the same whatever the font
     /// (Alagard's I looks like a 1 and its M like an m).
     /// </summary>
@@ -54,10 +54,11 @@ namespace Uncrowned.UI
             ['S'] = new[] { "###", "#..", "###", "..#", "###" },
             ['C'] = new[] { "###", "#..", "#..", "#..", "###" },
             ['F'] = new[] { "###", "#..", "##.", "#..", "#.." },
+            ['H'] = new[] { "#.#", "#.#", "###", "#.#", "#.#" },
+            ['I'] = new[] { "###", ".#.", ".#.", ".#.", "###" },
+            ['T'] = new[] { "###", ".#.", ".#.", ".#.", ".#." },
             ['1'] = new[] { ".#.", "##.", ".#.", ".#.", "###" },
         };
-
-        static readonly string[] ShiftArrow = { "...#...", "..###..", ".#####.", "#######", "..###..", "..###..", "..###.." };
 
         // o rim, L / R the buttons, d the seam, f the body, s the skirt (its last row darker).
         static readonly string[] Mouse =
@@ -86,7 +87,6 @@ namespace Uncrowned.UI
             {
                 "LMB" => MouseSprite(true),
                 "RMB" => MouseSprite(false),
-                "Shift" => Cap(new[] { ShiftArrow }, 0),
                 _ when key.Length == 1 && Big.ContainsKey(char.ToUpperInvariant(key[0])) => Cap(new[] { Big[char.ToUpperInvariant(key[0])] }, 0),
                 _ => Cap(SmallGlyphs(key), 1),
             };

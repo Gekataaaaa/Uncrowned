@@ -4,6 +4,8 @@ Every gear slot has 8 kinds of item (ItemCatalog.cs, in the same order) and each
 materials by item level (0 iron for low levels, 1 ashen steel, 2 royal gold):
 
   Assets/Resources/Art/Items/<slot>_<kind>_<material>.png    slot = weapon, helmet, armor, gloves, boots, ring, amulet
+  Assets/Resources/Art/Items/<weapon|armor>_<kind>_<material>_<1|2>.png   two more looks (Item.IconPath picks one)
+  Art/Previews/item_looks.png                                 kinds by threes: the first look and the two more
   Art/Previews/item_icons.png                                 every icon x5 (rows: slot x material, columns: kind)
 
 Run:  python Tools/ArtGen/item_icons.py
@@ -225,13 +227,109 @@ def amulet(c, v, m, sh, ac, gem):
         c.ell(5, 9, 10, 13, BONE); c.ell(6, 10, 9, 12, gem)
 
 
+# ---------------------------------------------------------------- more looks of the same kinds (Item.IconPath picks one)
+# A blade along the diagonal: (distance from the guard, half width) pairs; the upper-left half is lit, the other shaded.
+BLADES = {   # kind: (look 1, look 2)
+    0: ([(0, 1), (6, 1.4), (10, 1), (12, 0)], [(0, 1.6), (4, 1), (7, 1.6), (9, 0.4)]),                       # rusted: short sword, snapped
+    1: ([(0, 1.2), (3, 2), (9, 1.6), (12.5, 0)], [(0, 1.8), (8, 1.8), (10, 2.6), (12.5, 0)]),                # greatsword: leaf, spear point
+    2: ([(0, 1), (2, 3), (9, 3.4), (10, 0.6)], [(0, 2), (4, 1.4), (6, 3.4), (9, 2.4), (11, 0)]),             # cleaver: slab, hooked
+    3: ([(0, 0.8), (5, 1.2), (9, 2.6), (12, 0)], [(0, 1.4), (4, 2.2), (8, 1.4), (12.5, 0)]),                 # falchion: scimitar, sabre
+    4: ([(0, 1.2), (2, 2.2), (4, 1.2), (6, 2.2), (8, 1.2), (10, 2), (12.5, 0)], [(0, 2.4), (3, 1), (6, 2.2), (8.5, 1), (12.5, 0)]),   # flamberge: waves
+    5: ([(0, 1.6), (7, 2.2), (10, 3.2), (11, 2)], [(0, 2.6), (9, 2.6), (11, 2.6), (11.5, 0)]),               # executioner: axe-nosed, square
+    6: ([(0, 1), (1.5, 2.2), (3, 1), (12.5, 1), (13.2, 0)], [(0, 1.5), (3, 1.5), (3.5, 2.4), (11, 0.8), (13, 0)]),   # zweihander: parry lugs
+    7: ([(0, 2.2), (4, 1.4), (10, 1.8), (13, 0)], [(0, 1.4), (6, 2.2), (9, 1.2), (13, 0)]),                  # claymore
+}
+
+
+def weapon_look(c, v, look, m, sh, ac, gem):
+    if v == 2:
+        m = BONE
+    prof = BLADES[v][look - 1]
+    at = lambda t, off: (4 + t * 0.78 + off * 0.75, 11 - t * 0.78 + off * 0.75)
+    curve = (lambda t: -0.06 * (t - 6) ** 2 + 1.5) if v == 3 else (lambda t: 0)
+    spine = [at(t, curve(t)) for t, _ in prof]
+    c.poly([at(t, curve(t) - w) for t, w in prof] + spine[::-1], m)
+    c.poly([at(t, curve(t) + w) for t, w in prof] + spine[::-1], sh)
+    c.line(spine, m)
+    for i, t in enumerate(range(2, 9)):                       # fuller, runes, or a nick
+        if look == 2 and v in (1, 6, 7) and i % 2 == 0:
+            c.px(*at(t, 0), gem if v == 7 else sh)
+        if look == 1 and v in (5, 7):
+            c.px(*at(t, 0), sh)
+    if v == 0:
+        c.px(*at(6, 0.8), CLEAR); c.px(*at(3, 0.2), ac)       # rust and a bite out of the edge
+    g = {0: 2, 1: 3, 2: 2, 3: 2, 4: 3, 5: 3, 6: 4, 7: 4}[v]
+    if look == 1:                                             # swept guard: arms bent toward the blade
+        c.line([at(0.5, -g), at(-0.6, 0), at(0.5, g)], ac, 2)
+    else:                                                     # short bar with a knob at each end
+        c.line([at(-0.4, -g + 1), at(-0.4, g - 1)], ac)
+        for k in (-g + 1, g - 1):
+            x, y = at(-0.4, k); c.rect(int(x), int(y), int(x) + 1, int(y) + 1, ac)
+    c.line([(1, 14), (3, 12)], sh if look == 1 else ac, 2)
+    c.px(2, 13, m if look == 1 else sh)                       # the grip's wrap
+    c.rect(0, 14, 1, 15, gem if v >= 4 else m)
+
+
+def armor_look(c, v, look, m, sh, ac, gem):
+    soft = v in (0, 1)
+    body = ac if soft else m
+    if look == 1:      # long: skirts below the belt, collar standing up
+        c.poly([(4, 3), (11, 3), (10, 9), (12, 14), (3, 14), (5, 9)], body)
+        c.rect(5, 9, 10, 9, sh if soft else ac)
+        c.rect(5, 2, 5, 4, body); c.rect(10, 2, 10, 4, body); c.rect(6, 3, 9, 4, OUT)
+        c.px(7, 11, sh); c.px(7, 12, sh); c.px(8, 13, sh)
+    else:              # cropped cuirass with a pointed waist and crossed straps
+        c.poly([(3, 3), (12, 3), (12, 9), (8, 14), (7, 14), (3, 9)], body)
+        c.rect(6, 3, 9, 3, OUT); c.px(7, 4, OUT); c.px(8, 4, OUT)
+        c.line([(4, 5), (10, 11)], sh); c.line([(11, 5), (5, 11)], sh)
+    if v >= 4:         # pauldrons: round, or spiked
+        if look == 1:
+            c.ell(0, 2, 4, 6, sh); c.ell(11, 2, 15, 6, sh)
+        else:
+            c.poly([(4, 3), (0, 1), (1, 6), (4, 7)], sh); c.poly([(11, 3), (15, 1), (14, 6), (11, 7)], sh)
+    elif soft:
+        c.rect(1, 3, 3, 10 if look == 1 else 6, body); c.rect(12, 3, 14, 10 if look == 1 else 6, body)
+        c.px(2, 10 if look == 1 else 6, sh); c.px(13, 10 if look == 1 else 6, sh)
+    else:
+        c.rect(2, 3, 3, 7, sh); c.rect(12, 3, 13, 7, sh)
+    if v in (2, 4):    # chain
+        for y in range(5, 13):
+            for x in range(4 + y % 2, 12, 2):
+                if c.img.getpixel((x, y)) == body:
+                    c.px(x, y, sh)
+    if v == 3:         # scales
+        for y in range(5, 14, 2):
+            for x in range(4 + (y // 2) % 2, 12, 2):
+                if c.img.getpixel((x, y)) == body:
+                    c.px(x, y, sh)
+    if v == 5:         # ribs of the breastplate
+        for y in (6, 8, 10):
+            c.line([(5, y), (7, y + 1)], sh); c.line([(10, y), (8, y + 1)], sh)
+    if v == 6:         # the banner, worn as a sash or a half tabard
+        if look == 1:
+            c.poly([(4, 4), (6, 4), (12, 12), (10, 13)], ac)
+        else:
+            c.rect(6, 5, 11, 10, ac); c.px(8, 7, gem); c.px(9, 7, gem)
+    if v == 7:
+        c.rect(7, 6, 8, 7, gem)
+        c.line([(4, 5), (7, 9), (8, 9), (11, 5)], ac)
+        if look == 1:
+            c.rect(2, 8, 3, 14, ac); c.rect(12, 8, 13, 14, ac)
+
+
+LOOKS = {"weapon": weapon_look, "armor": armor_look}   # two more looks each: <slot>_<kind>_<material>_<1|2>.png
+
+
 SLOTS = [("weapon", weapon), ("helmet", helmet), ("armor", armor), ("gloves", gloves),
          ("boots", boots), ("ring", ring), ("amulet", amulet)]
 
 
-def icon(fn, kind, tier):
+def icon(fn, kind, tier, look=0):
     c = Canvas(16, 16)
-    fn(c, kind, *TIERS[tier])
+    if look:
+        fn(c, kind, look, *TIERS[tier])
+    else:
+        fn(c, kind, *TIERS[tier])
     c.img = lighting.shaded(c.img)
     c.d = ImageDraw.Draw(c.img)
     c.outline(OUT)
@@ -255,6 +353,16 @@ def main():
                 img = icon(fn, k, t)
                 img.save(os.path.join(out, f"{name}_{k}_{t}.png"))
                 sheet.alpha_composite(img, (k * 20 + 2, (si * 3 + t) * 20 + 2))
+    more = Image.new("RGBA", (8 * 20 * 3, len(LOOKS) * 3 * 20), hexc("#0e0b14"))
+    for si, (name, fn) in enumerate(LOOKS.items()):
+        for t in range(3):
+            for k in range(8):
+                for look in (0, 1, 2):
+                    img = icon(fn, k, t, look) if look else icon(dict(SLOTS)[name], k, t)
+                    if look:
+                        img.save(os.path.join(out, f"{name}_{k}_{t}_{look}.png"))
+                    more.alpha_composite(img, ((k * 3 + look) * 20 + 2, (si * 3 + t) * 20 + 2))
+    more.resize((more.width * 4, more.height * 4), Image.NEAREST).save(os.path.join(ROOT, "Art", "Previews", "item_looks.png"))
     p = os.path.join(ROOT, "Art", "Previews", "item_icons.png")
     sheet.resize((sheet.width * 5, sheet.height * 5), Image.NEAREST).save(p)
     print("item icons:", len(SLOTS) * 8 * 3, "->", p)

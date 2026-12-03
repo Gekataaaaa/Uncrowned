@@ -61,7 +61,7 @@ namespace Uncrowned.Items
             else if (potion.HasValue)
             {
                 var pi = PotionBelt.All[(int)potion.Value];
-                UiKit.Text(t, $"<b>{pi.name}</b>  |  {PotionBelt.Price(potion.Value)} ¤\n{pi.desc}\n<color=#a09ab8>Cooldown {pi.cooldown:0} s  |  the belt holds {pi.stack}</color>",
+                UiKit.Text(t, $"{pi.name}  |  {PotionBelt.Price(potion.Value)} ¤\n{pi.desc}\n<color=#a09ab8>Cooldown {pi.cooldown:0} s  |  the belt holds {pi.stack}</color>",
                     19, new Vector2(0.5f, 1), new Vector2(0, -545), new Vector2(560, 170), TextAnchor.UpperLeft);
             }
             else Hint(t, "Click a ware to look at it,\nor an item of yours to sell it.", -150);

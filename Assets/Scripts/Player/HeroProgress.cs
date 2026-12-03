@@ -72,8 +72,8 @@ namespace Uncrowned.Player
 
         public static int Level => D.level;
         public static int Xp => D.xp;
-        /// <summary>80 x L: level ~8 after the first zone, ~57 after Normal, ~107 after Nightmare, ~148 at the end of Hell (balance_sim.py xpfit).</summary>
-        public static int XpToNext => Level >= MaxLevel ? 0 : 80 * Level;
+        /// <summary>About one location of the hero's own level up to level 45, then more and more (Core/Balance.cs, balance_sim.py).</summary>
+        public static int XpToNext => Level >= MaxLevel ? 0 : Core.Balance.XpToNext(Level);
 
         public static int SpentPoints
         {

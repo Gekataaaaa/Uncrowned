@@ -13,11 +13,23 @@ namespace Uncrowned.Core
         public static Vector2 Pos => Player != null ? (Vector2)Player.transform.position : new Vector2(-999, -999);
     }
 
-    /// <summary>Opens when the hero touches it: a burst of gold; a hidden one also heals.</summary>
+    /// <summary>
+    /// Broken by the hero's blows (any attack skill): every hit makes it jerk and flash white for a few
+    /// frames; the third one bursts it open in a spray of wood chips. Gives a burst of gold; a hidden one also heals.
+    /// </summary>
     public class Chest : MonoBehaviour
     {
+        const int HitsToBreak = 3;
+        const float FlashTime = 0.07f, ShakeTime = 0.16f;
+
+        static readonly System.Collections.Generic.List<Chest> All = new();
+        static Material whiteMat;
+
         bool secret, opened;
-        SpriteRenderer sr;
+        int hits;
+        float flash, shake;
+        Vector3 basePos;
+        SpriteRenderer sr, white;
 
         public static Chest Create(Transform parent, Vector2 feet, bool secret)
         {
@@ -28,13 +40,75 @@ namespace Uncrowned.Core
             return c;
         }
 
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        void Start()
+        {
+            basePos = transform.localPosition;
+            // A white silhouette of the chest over it, shown during the flash (the font shader draws a sprite's
+            // shape in its vertex colour, so it is solid white whatever the sprite's colours).
+            if (whiteMat == null) whiteMat = new Material(Shader.Find("GUI/Text Shader") ?? UiKit.Font.material.shader);
+            var go = new GameObject("Hit Flash");
+            go.transform.SetParent(transform, false);
+            white = go.AddComponent<SpriteRenderer>();
+            white.sprite = sr.sprite;
+            white.sharedMaterial = whiteMat;
+            white.color = Color.white;
+            white.sortingLayerID = sr.sortingLayerID;
+            white.sortingOrder = sr.sortingOrder + 1;
+            white.enabled = false;
+        }
+
+        /// <summary>The hero swung at `range` around `origin`, within `arc` degrees of `dir`: chests in reach take the hit. True if any did.</summary>
+        public static bool HitInArc(Vector2 origin, Vector2 dir, float range, float arc)
+        {
+            bool any = false;
+            for (int i = All.Count - 1; i >= 0; i--)
+            {
+                var c = All[i];
+                if (c.opened) continue;
+                Vector2 to = (Vector2)c.transform.position + Vector2.up * 0.5f - origin;
+                if (to.sqrMagnitude > (range + 0.6f) * (range + 0.6f)) continue;
+                if (arc < 360f && to.sqrMagnitude > 0.36f && Vector2.Angle(dir, to) > arc * 0.5f) continue;
+                c.TakeHit(Mathf.Sign(to.x == 0 ? 1 : to.x));
+                any = true;
+            }
+            return any;
+        }
+
+        float side = 1f;
+
+        void TakeHit(float fromSide)
+        {
+            side = fromSide;
+            flash = FlashTime;
+            shake = ShakeTime;
+            if (++hits >= HitsToBreak) Break();
+            else GameFeel.Shake(0.03f, 0.05f);
+        }
+
         void Update()
         {
-            if (opened) return;
-            var d = LevelHero.Pos - ((Vector2)transform.position + Vector2.up * 0.9f);
-            if (Mathf.Abs(d.x) > 0.9f || Mathf.Abs(d.y) > 1f) return;
+            if (flash > 0) flash -= Time.deltaTime;
+            if (white != null) { white.sprite = sr.sprite; white.enabled = flash > 0; }
+            if (shake > 0)
+            {
+                // A jerk away from the blow that rocks back and settles.
+                shake -= Time.deltaTime;
+                float k = Mathf.Clamp01(shake / ShakeTime);
+                float wob = Mathf.Sin((1f - k) * Mathf.PI * 3f) * k;
+                transform.localPosition = basePos + new Vector3(side * 0.09f * wob, 0f);
+                transform.localRotation = Quaternion.Euler(0, 0, -side * 6f * wob);
+                if (shake <= 0) { transform.localPosition = basePos; transform.localRotation = Quaternion.identity; }
+            }
+        }
+
+        void Break()
+        {
             opened = true;
             sr.sprite = ArtKit.Sprite("Backgrounds/Props/chest_open");
+            WoodChips((Vector2)transform.position + Vector2.up * 0.5f, side);
             Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? 16 : 8, value: 1 + WorldMapData.PowerTier(GameState.CurrentStageId, GameState.CurrentLocation) / 6);
             if (secret || Random.value < 0.3f) Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? 3 : 1, crystals: true);
             Items.ItemDrop.Spawn(secret ? Items.DropSource.SecretChest : Items.DropSource.Chest, (Vector2)transform.position + Vector2.up * 0.6f);
@@ -47,6 +121,43 @@ namespace Uncrowned.Core
                 Hud.Toast("Hidden cache found!");
             }
             GameFeel.Shake(0.08f, 0.1f);
+        }
+
+        /// <summary>Splinters of the lid flying away from the blow, falling and fading.</summary>
+        static void WoodChips(Vector2 at, float side)
+        {
+            var wood = new[] { new Color(0.55f, 0.36f, 0.2f), new Color(0.4f, 0.25f, 0.14f), new Color(0.72f, 0.55f, 0.3f) };
+            for (int i = 0; i < 9; i++)
+            {
+                var go = new GameObject("Wood Chip");
+                go.transform.position = at + new Vector2(Random.Range(-0.35f, 0.35f), Random.Range(-0.1f, 0.3f));
+                go.transform.localScale = new Vector3(Random.Range(0.1f, 0.2f), Random.Range(0.06f, 0.1f), 1f);
+                go.transform.rotation = Quaternion.Euler(0, 0, Random.Range(0f, 360f));
+                SpriteFactory.AddRenderer(go, SpriteFactory.Square, wood[i % wood.Length], 16);
+                go.AddComponent<WoodChip>().vel = new Vector2(side * Random.Range(1f, 4f) + Random.Range(-1.5f, 1.5f), Random.Range(3f, 7f));
+            }
+        }
+    }
+
+    /// <summary>A splinter from a broken chest: flies, spins, falls and fades out.</summary>
+    public class WoodChip : MonoBehaviour
+    {
+        public Vector2 vel;
+        float age, spin;
+        SpriteRenderer sr;
+
+        void Start() { sr = GetComponent<SpriteRenderer>(); spin = Random.Range(-720f, 720f); }
+
+        void Update()
+        {
+            age += Time.deltaTime;
+            vel.y -= 22f * Time.deltaTime;
+            transform.position += (Vector3)(vel * Time.deltaTime);
+            transform.Rotate(0, 0, spin * Time.deltaTime);
+            const float life = 0.7f;
+            var c = sr.color;
+            sr.color = new Color(c.r, c.g, c.b, Mathf.Clamp01((life - age) / 0.25f));
+            if (age >= life) Destroy(gameObject);
         }
     }
 

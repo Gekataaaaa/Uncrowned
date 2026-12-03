@@ -410,6 +410,20 @@ def eye_banner():
     return img, (9, 0)
 
 
+def banner_post():
+    """The azure banner on a post of its own: for open sky, where there is no ceiling to hang it from."""
+    img = blank(26, 84)
+    d = ImageDraw.Draw(img)
+    d.rectangle([2, 4, 4, 83], fill=hexc("#4a3a30"))
+    d.line([(2, 4), (2, 83)], fill=hexc("#6e5844"))
+    d.rectangle([0, 80, 6, 83], fill=hexc("#4e4868"))
+    d.rectangle([1, 1, 5, 4], fill=GOLD, outline=OUT)
+    d.rectangle([2, 8, 25, 9], fill=hexc("#4a3a30"))
+    d.line([(4, 17), (11, 10)], fill=hexc("#4a3a30"), width=2)
+    img.alpha_composite(eye_banner()[0].crop((0, 12, 18, 64)), (7, 8))
+    return img, (3, 83)
+
+
 def king_statue():
     """Wall prop: the king in marble on a plinth, sword raised. Weathered, behind the road."""
     c = Canvas(34, 92)
@@ -826,7 +840,7 @@ def main():
     MOBS["king_aurelian"] = pad(king_b(phase="p1"))
     MOBS["king_aurelian_unmasked"] = pad(king_b(phase="soldier"))
 
-    props = {"lamp_post": lamp_post(), "eye_banner": eye_banner(), "king_statue": king_statue(),
+    props = {"lamp_post": lamp_post(), "eye_banner": eye_banner(), "banner_post": banner_post(), "king_statue": king_statue(),
              "candelabra": candelabra(), "hanging_censer": hanging_censer(), "royal_portrait": portrait(),
              "suit_of_armor": suit_of_armor(), "golden_throne": golden_throne()}
     for name, spr in props.items():

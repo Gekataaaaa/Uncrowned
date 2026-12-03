@@ -9,31 +9,54 @@ namespace Uncrowned.Items
     public enum Service { Forge, Enchanter, Salvage, Shop, Stash, Artisan, Craft }
 
     /// <summary>
-    /// Rules of the town services: the forge raises an item's level (+1..+10, risky past +5), the enchanter
-    /// re-rolls its random stats, the scrapper breaks items into abyss crystals, the merchant buys and sells,
+    /// Rules of the town services: the Blacksmith raises an item's level up to the hero's, the Enchanter enchants
+    /// it (+1..+10, risky past +5), re-rolls its random stats and rolls its prefix, the scrapper breaks items into abyss crystals, the merchant buys and sells,
     /// the stash keeps items safe. Prices in gold and crystals grow with the item's level and quality.
     /// </summary>
     public static class TownServices
     {
         public const int MaxUpgrade = 10;
 
-        // ---------------------------------------------------------------- forge
-        public static int ForgeGold(Item it) => Mathf.RoundToInt(15 * (it.level + 5) * (it.upgrade + 1) * (1 + (int)it.rarity * 0.3f));
-        public static int ForgeCrystals(Item it) => it.upgrade < 4 ? 0 : it.upgrade - 2;
-        /// <summary>Sure up to +5, then 80, 65, 50, 35, 25%. A failed try costs the price but never breaks the item.</summary>
-        public static float ForgeChance(Item it) => it.upgrade < 5 ? 1f : new[] { 0.8f, 0.65f, 0.5f, 0.35f, 0.25f }[Mathf.Min(it.upgrade - 5, 4)];
+        // ---------------------------------------------------------------- blacksmith
+        /// <summary>Gold to raise an item by this many levels: every level raised already makes the next one dearer.</summary>
+        public static int RaiseGold(Item it, int levels)
+        {
+            double sum = 0;
+            for (int i = 0; i < levels; i++)
+                sum += Balance.RaiseGold * (it.level + i + 5) * (1 + (int)it.rarity * 0.3) * System.Math.Pow(Balance.RaiseGrowth, it.raised + i);
+            return (int)System.Math.Min(2e9, System.Math.Round(sum));
+        }
 
-        public static string Forge(Item it)
+        /// <summary>Levels the item can still gain: up to the hero's own.</summary>
+        public static int RaiseRoom(Item it) => Mathf.Max(0, HeroProgress.Level - it.level);
+
+        public static string Raise(Item it, int levels)
+        {
+            if (levels <= 0 || levels > RaiseRoom(it)) return "It can't go above your own level";
+            if (!Pay(RaiseGold(it, levels), 0)) return "Not enough gold";
+            ItemGen.SetLevel(it, it.level + levels);
+            it.raised += levels;
+            Inventory.Touched();
+            return $"{it.DisplayName}: level {it.level}";
+        }
+
+        // ---------------------------------------------------------------- enchanter: +1..+10
+        public static int UpgradeGold(Item it) => Mathf.RoundToInt(15 * (it.level + 5) * (it.upgrade + 1) * (1 + (int)it.rarity * 0.3f));
+        public static int UpgradeCrystals(Item it) => it.upgrade < 4 ? 0 : it.upgrade - 2;
+        /// <summary>Sure up to +5, then 80, 65, 50, 35, 25%. A failed try costs the price but never breaks the item.</summary>
+        public static float UpgradeChance(Item it) => it.upgrade < 5 ? 1f : new[] { 0.8f, 0.65f, 0.5f, 0.35f, 0.25f }[Mathf.Min(it.upgrade - 5, 4)];
+
+        public static string Upgrade(Item it)
         {
             if (it.upgrade >= MaxUpgrade) return "Already at +10";
-            if (!Pay(ForgeGold(it), ForgeCrystals(it))) return "Not enough gold or crystals";
-            if (Random.value > ForgeChance(it)) { Inventory.Touched(); return "The steel did not take it. Try again."; }
+            if (!Pay(UpgradeGold(it), UpgradeCrystals(it))) return "Not enough gold or crystals";
+            if (Random.value > UpgradeChance(it)) { Inventory.Touched(); return "The enchantment did not hold. Try again."; }
             it.upgrade++;
             Inventory.Touched();
             return $"{it.DisplayName}!";
         }
 
-        // ---------------------------------------------------------------- enchanter
+        // ---------------------------------------------------------------- enchanter: stats and prefix
         public static bool CanEnchant(Item it) => it.rarity >= Rarity.Magic && it.rarity <= Rarity.Legendary;
         public static int EnchantGold(Item it) => 10 * it.level + 20;
         public static int EnchantCrystals(Item it) => 1 + (int)it.rarity;
@@ -55,6 +78,20 @@ namespace Uncrowned.Items
                 if (used.Add(fresh.stats[i].stat)) it.stats.Add(fresh.stats[i]);
             Inventory.Touched();
             return "New enchantments!";
+        }
+
+        public static bool CanPrefix(Item it) => it.rarity != Rarity.Unique;
+        public static int PrefixGold(Item it) => 20 * it.level + 50;
+        public static int PrefixCrystals(Item it) => 3 + (int)it.rarity;
+
+        /// <summary>Rolls a prefix onto the item, in place of the one it has, if any.</summary>
+        public static string RollPrefix(Item it)
+        {
+            if (!CanPrefix(it)) return "Uniques take no prefix";
+            if (!Pay(PrefixGold(it), PrefixCrystals(it))) return "Not enough gold or crystals";
+            it.prefix = ItemPrefixes.Reroll(it, new System.Random());
+            Inventory.Touched();
+            return $"{it.prefix}!";
         }
 
         // ---------------------------------------------------------------- salvage
@@ -81,7 +118,7 @@ namespace Uncrowned.Items
             int c = 0, g = 0, n = 0, sc = 0;
             var list = new List<Item>(Inventory.Bag);
             foreach (var it in list)
-                if (it.rarity <= r && it.rarity != Rarity.Unique && Inventory.Take(it))
+                if (it.rarity <= r && it.rarity != Rarity.Unique && it.upgrade < 5 && Inventory.Take(it))   // forged +5 and up: only one by one
                 {
                     c += SalvageCrystals(it); g += SalvageGold(it); sc += SalvageScrap(it); n++;
                     foreach (var gem in it.gems) Inventory.AddGem(gem);

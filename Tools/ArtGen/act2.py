@@ -653,6 +653,15 @@ def march_layers():
     far = blank()
     fill_below(far, heights(71, 112, 14), hexc("#3a3046"), hexc("#4e4058"))
     forts(far, 72, 108, hexc("#2e2838"), hexc("#4e4058"))
+    # The forts' footings go down to the hill, or they float over its dips.
+    px = far.load()
+    for x in range(W):
+        if px[x, 108][3] or px[x, 107][3]:
+            for y in range(108, H):
+                if px[x, y][3]:
+                    if y > 108:
+                        break
+                px[x, y] = hexc("#2e2838")
 
     mid = blank()
     fill_below(mid, heights(73, 140, 6, 4, 1), hexc("#221c28"), hexc("#3a3040"))

@@ -76,6 +76,8 @@ namespace Uncrowned.Items
     {
         public string id;
         public string name;
+        /// <summary>Word before the name with its own pluses and minuses (ItemPrefixes); null or empty for none.</summary>
+        public string prefix;
         public Slot slot;
         public Rarity rarity;
         public int level;
@@ -86,19 +88,26 @@ namespace Uncrowned.Items
         public List<StatRoll> stats = new();
         /// <summary>Set on unique items: their line of lore.</summary>
         public string unique;
-        /// <summary>Forge level +0..+10: every stat of the item is 8% stronger per level.</summary>
+        /// <summary>Enchantment +0..+10 (the Enchanter): every stat of the item is 8% stronger per level.</summary>
         public int upgrade;
+        /// <summary>Levels the Blacksmith added: each makes the next one dearer.</summary>
+        public int raised;
 
         /// <summary>Sockets (0..3) and the gems set in them (Gems.cs).</summary>
         public int sockets;
         public List<GemStone> gems = new();
 
         public float UpgradeMult => 1f + 0.08f * upgrade;
-        public string DisplayName => upgrade > 0 ? $"+{upgrade} {name}" : name;
+        public string DisplayName => (upgrade > 0 ? $"+{upgrade} " : "") + (string.IsNullOrEmpty(prefix) ? "" : prefix + " ") + name;
 
-        /// <summary>Wearable four levels early: the hero runs a little behind the monsters on the first climb.</summary>
-        public int RequiredLevel => Mathf.Clamp(level - 4, 1, Player.HeroProgress.MaxLevel);
-        public string IconPath => $"Items/{slot.ToString().ToLowerInvariant()}_{variant}_{tier}";
+        /// <summary>The hero wears nothing above his own level.</summary>
+        public int RequiredLevel => Mathf.Clamp(level, 1, Player.HeroProgress.MaxLevel);
+        public string IconPath => $"Items/{slot.ToString().ToLowerInvariant()}_{variant}_{tier}" + (Look > 0 ? "_" + Look : "");
+
+        /// <summary>Swords and armor come in three looks, told apart by the item's name and the level it dropped at, so an item keeps its look for life. Named uniques keep the first.</summary>
+        int Look => (slot is Slot.Weapon or Slot.Armor) && string.IsNullOrEmpty(unique) ? NameHash % 3 : 0;
+
+        int NameHash { get { int h = (level - raised) * 7; foreach (char c in name ?? "") h = (h * 31 + c) & 0xffffff; return h; } }
         public Color Color => RarityColor(rarity);
 
         public int SellPrice => Mathf.RoundToInt((4 + level * 1.5f) * (1 + (int)rarity * (int)rarity * 0.8f) * (1 + upgrade * 0.25f));
@@ -142,7 +151,7 @@ namespace Uncrowned.Items
             return v;
         }
 
-        public static string StatText(Stat s, float v) => s switch
+        public static string StatText(Stat s, float v) => v < 0 ? "-" + StatText(s, -v).TrimStart('+') : s switch
         {
             Stat.Damage => $"+{UI.UiKit.Num(v)} damage",
             Stat.DamagePct => $"+{v:0}% damage",
@@ -186,10 +195,11 @@ namespace Uncrowned.Items
         public string Tooltip(int heroLevel, bool price = true)
         {
             var sb = new StringBuilder();
-            sb.Append($"<color={Hex(rarity)}><b>{DisplayName}</b></color>\n");
+            sb.Append($"<color={Hex(rarity)}>{DisplayName}</color>\n");
             sb.Append($"<color=#a09ab8>{RarityName(rarity)} {SlotName(slot)}  |  item level {level}</color>\n");
             for (int i = 0; i < stats.Count; i++)
-                sb.Append(i == 0 ? $"<b>{StatText(stats[i].stat, stats[i].value * UpgradeMult)}</b>\n" : $"<color=#8fb4ff>{StatText(stats[i].stat, stats[i].value * UpgradeMult)}</color>\n");
+                sb.Append(i == 0 ? $"{StatText(stats[i].stat, stats[i].value * UpgradeMult)}\n" : $"<color=#8fb4ff>{StatText(stats[i].stat, stats[i].value * UpgradeMult)}</color>\n");
+            foreach (var p in ItemPrefixes.Stats(this)) sb.Append($"<color={(p.value < 0 ? "#ff7a7a" : "#ffb45a")}>{StatText(p.stat, p.value)} ({prefix})</color>\n");
             if (!string.IsNullOrEmpty(unique)) sb.Append($"<color=#7fe8c0><i>{unique}</i></color>\n");
             if (gems == null) gems = new List<GemStone>();
             for (int i = 0; i < sockets; i++)

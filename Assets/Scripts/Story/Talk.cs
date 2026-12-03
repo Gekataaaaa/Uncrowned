@@ -22,9 +22,9 @@ namespace Uncrowned.Story
         static string Greeting(Service s) => s switch
         {
             Service.Shop => "Potions, blades, trinkets. Everything has a price down here - even hope.",
-            Service.Enchanter => "Every item remembers more than one shape. I can make it remember another.",
+            Service.Enchanter => "Every item remembers more than one shape. I can wake its power, or give it another name. Past +5 it may resist, mind you.",
             Service.Artisan => "Stones from the deep keep the light of what they have seen. Set them in steel and they keep fighting.",
-            Service.Forge => "Bring me steel and gold and I will make it sing. Past +5 it may crack, mind you.",
+            Service.Forge => "You outgrow your steel, so I hammer it up to you. Each time it takes more gold than the last.",
             Service.Craft => "Bring me what the deep is made of - its iron, its silk, its glass - and I will shape it into armour.",
             _ => "Well met.",
         };
@@ -32,9 +32,9 @@ namespace Uncrowned.Story
         static string Offer(Service s) => s switch
         {
             Service.Shop => "Show me your wares.",
-            Service.Enchanter => "Re-roll an item.",
+            Service.Enchanter => "Enchant an item.",
             Service.Artisan => "Gems and sockets.",
-            Service.Forge => "Upgrade my gear.",
+            Service.Forge => "Raise my gear's level.",
             Service.Craft => "Craft gear.",
             _ => "Let's trade.",
         };

@@ -72,7 +72,7 @@ namespace Uncrowned.Items
                 string Need(bool ok, string s) => ok ? $"<color=#9fe09f>{s}</color>" : $"<color=#ff8a8a>{s}</color>";
                 var u = ItemCatalog.BossUnique(z);
                 var req = UiKit.Text(t,
-                    $"<b>{Item.SlotName(slot)}</b> of {Crafting.Name(Crafting.Mat(z))}, level {Crafting.ZoneLevel(z)}:  " +
+                    $"{Item.SlotName(slot)} of {Crafting.Name(Crafting.Mat(z))}, level {Crafting.ZoneLevel(z)}:  " +
                     $"{Need(Inventory.ResCount(Crafting.Mat(z)) >= Crafting.CraftMats, $"{Crafting.CraftMats} material")}, " +
                     $"{Need(GameState.Scrap >= Crafting.CraftScrap(z), $"{Crafting.CraftScrap(z)} scrap")}, {Need(GameState.Gold >= Crafting.CraftGold(z), $"{Crafting.CraftGold(z):N0} ¤")}" +
                     (u == null ? "" :

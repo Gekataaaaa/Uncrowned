@@ -77,7 +77,7 @@ namespace Uncrowned.Items
             float pw = then.PowerIndex / Mathf.Max(1e-4f, now.PowerIndex) - 1f;
             float tg = then.Toughness / Mathf.Max(1e-4f, now.Toughness) - 1f;
             string P(float v) => Mathf.Abs(v) < 0.0005f ? "<color=#c6c0da>no change</color>"
-                : $"<color={(v > 0 ? Up : Down)}><b>{(v > 0 ? "+" : "-")}{Mathf.Abs(v) * 100:0.#}%</b></color>";
+                : $"<color={(v > 0 ? Up : Down)}>{(v > 0 ? "+" : "-")}{Mathf.Abs(v) * 100:0.#}%</color>";
             summary = $"<color=#c6c0da>Power</color>  {P(pw)}      <color=#c6c0da>Toughness</color>  {P(tg)}";
             var list = new List<string>();
             foreach (var (label, get, kind, lowerBetter) in Lines)

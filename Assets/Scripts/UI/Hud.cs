@@ -152,15 +152,15 @@ namespace Uncrowned.UI
             MenuButton(root, UiKit.Skin("icon_book"), "K", new Vector2(-250, -62), () => SkillTreeUi.Toggle());
             MenuButton(root, UiKit.Skin("icon_map"), "M", new Vector2(-155, -62), () => Scenes.WorldMapBootstrap.OpenOverlay());
             MenuButton(root, UiKit.Skin("i_gear"), "Esc", new Vector2(-60, -62), () => PauseMenu.Open());
-            var goldBox = Pill(root, "Gold Box", new Vector2(1, 1), new Vector2(-155, -140), new Vector2(276, 44));
+            var goldBox = Pill(root, "Gold Box", new Vector2(1, 1), new Vector2(-155, -158), new Vector2(276, 44));
             UiKit.Image(goldBox.transform, "Coin", Color.white, new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(30, 30), UiKit.Skin("i_gold")).raycastTarget = false;
             goldText = UiKit.Numeric(UiKit.Text(goldBox.transform, "", 28, new Vector2(1, 0.5f), new Vector2(-124, 0), new Vector2(220, 40), TextAnchor.MiddleRight, new Color(0.93f, 0.85f, 0.47f)), 27);
-            var crystalBox = Pill(root, "Crystal Box", new Vector2(1, 1), new Vector2(-155, -190), new Vector2(276, 44));
+            var crystalBox = Pill(root, "Crystal Box", new Vector2(1, 1), new Vector2(-155, -208), new Vector2(276, 44));
             UiKit.Image(crystalBox.transform, "Crystal", Color.white, new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(30, 30), UiKit.Skin("i_crystal")).raycastTarget = false;
             crystalText = UiKit.Numeric(UiKit.Text(crystalBox.transform, "", 28, new Vector2(1, 0.5f), new Vector2(-124, 0), new Vector2(220, 40), TextAnchor.MiddleRight, new Color(0.82f, 0.66f, 1f)), 27);
 
             // Quest tracker under the purse: the story quest (or the next one to take).
-            questText = UiKit.Text(root, "", 22, new Vector2(1, 1), new Vector2(-160, -258), new Vector2(300, 80), TextAnchor.UpperRight, new Color(0.95f, 0.9f, 0.75f));
+            questText = UiKit.Text(root, "", 22, new Vector2(1, 1), new Vector2(-160, -282), new Vector2(300, 80), TextAnchor.UpperRight, new Color(0.95f, 0.9f, 0.75f));
             TextPlate.Add(questText);
 
             // ---------------- bottom-centre: the skill bar

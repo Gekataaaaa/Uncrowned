@@ -92,7 +92,7 @@ namespace Uncrowned.UI
             UiKit.Image(bar.transform, "Book", Color.white, new Vector2(0, 0.5f), new Vector2(70, 0), new Vector2(72, 72), UiKit.Skin("icon_book")).raycastTarget = false;
             var title = UiKit.Text(bar.transform, "Hero  /  Passive skills", 40, new Vector2(0, 0.5f), new Vector2(430, 0), new Vector2(620, 60), TextAnchor.MiddleLeft, new Color(0.92f, 0.88f, 0.8f));
             title.font = UiKit.TitleFont;
-            points = UiKit.Text(bar.transform, "", 26, new Vector2(0.5f, 0.5f), new Vector2(60, 0), new Vector2(520, 40), color: new Color(0.85f, 0.7f, 1f));
+            points = UiKit.Text(bar.transform, "", 26, new Vector2(0.5f, 0.5f), new Vector2(-60, 0), new Vector2(680, 40), color: new Color(0.85f, 0.7f, 1f));
             UiKit.Button(bar.transform, "Reset", new Vector2(1, 0.5f), new Vector2(-590, 0), new Vector2(150, 52), () => { HeroProgress.Respec(); focus = null; ShowCard(); }, 20);
             UiKit.Button(bar.transform, "Skills (U)", new Vector2(1, 0.5f), new Vector2(-400, 0), new Vector2(190, 52), () => { Close(); SkillsUi.Open(); }, 20);
             CornerClose(bar.transform, new Vector2(-90, 0), Close);

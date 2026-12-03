@@ -118,8 +118,7 @@ namespace Uncrowned.Core
             "3-1" => new StageTheme
             {
                 folder = "Backgrounds/3-1_GildedGate",
-                groundProps = new[] { new PropArt("Backgrounds/Props/lamp_post") },
-                ceilingProp = new PropArt("Backgrounds/Props/eye_banner", new Vector2(9, 0)),
+                groundProps = new[] { new PropArt("Backgrounds/Props/lamp_post"), new PropArt("Backgrounds/Props/lamp_post"), new PropArt("Backgrounds/Props/banner_post") },   // open sky: banners stand on posts
                 wallProp = new PropArt("Backgrounds/Props/king_statue"),
                 grunts = new[] { "royal_halberdier", "gilded_hound", "watcher_sigil" },
                 brute = "bastion_knight",

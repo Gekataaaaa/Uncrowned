@@ -62,8 +62,18 @@ namespace Uncrowned.Core
         }
 
         /// <summary>Invisible ground collider for the whole level; the visible ground is art (see ArtKit.GroundStrip).</summary>
-        /// <summary>Frictionless: characters slide up the ramps of the relief instead of sticking to them.</summary>
-        public static PhysicsMaterial2D Slippery => slippery ??= new PhysicsMaterial2D("Slippery") { friction = 0f, bounciness = 0f };
+        /// <summary>Frictionless, whatever it touches: characters slide along ramps and walls instead of sticking to them.</summary>
+        public static PhysicsMaterial2D Slippery
+        {
+            get
+            {
+                // Not "??=": a scene load could destroy the material under the cached reference, and the next hero got none
+                // (the default friction, which held him to walls). HideAndDontSave keeps it alive across scenes.
+                if (slippery == null)
+                    slippery = new PhysicsMaterial2D("Slippery") { friction = 0f, bounciness = 0f, frictionCombine = PhysicsMaterialCombine2D.Minimum, hideFlags = HideFlags.HideAndDontSave };
+                return slippery;
+            }
+        }
         static PhysicsMaterial2D slippery;
 
         /// <summary>Just the level root, for locations whose ground is built by LocationBuilder.BuildTerrain.</summary>

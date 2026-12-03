@@ -362,7 +362,7 @@ def candle_skulls():
     img = blank(20, 16)
     d = ImageDraw.Draw(img)
     for x in (2, 10):
-        d.ellipse([x, 6, x + 7, 15], fill=hexc("#e3d6b8"), outline=OUT)
+        d.ellipse([x, 6, x + 7, 15], fill=hexc("#8a7078"), outline=OUT)
         d.point([(x + 2, 10), (x + 5, 10)], fill=OUT)
     d.rectangle([5, 1, 6, 6], fill=hexc("#fff6e0"))
     d.point((5, 0), fill=hexc("#ffc44a"))

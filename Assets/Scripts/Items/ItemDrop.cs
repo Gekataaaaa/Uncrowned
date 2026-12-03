@@ -94,7 +94,7 @@ namespace Uncrowned.Items
         public static void MaybeGem(Enemies.EnemyKind kind, bool elite, Vector2 pos)
         {
             if (Rng.NextDouble() > Gems.GemDropChance(kind, elite)) return;
-            int lvl = LootTable.MonsterLevel(WorldMapData.PowerTier(GameState.CurrentStageId, GameState.CurrentLocation));
+            int lvl = LootTable.DropLevel(WorldMapData.PowerTier(GameState.CurrentStageId, GameState.CurrentLocation));
             SpawnGem(Gems.Roll(lvl, Rng), pos);
         }
 
@@ -211,6 +211,8 @@ namespace Uncrowned.Items
             if (kb != null && kb.eKey.wasPressedThisFrame) TryPick();
         }
 
+        static float fullSaid = -9f;
+
         void TryPick()
         {
             if (gem.HasValue)
@@ -236,7 +238,12 @@ namespace Uncrowned.Items
             }
             if (!Inventory.Add(item))
             {
-                if (age > 1f && Time.frameCount % 120 == 0) Hud.Toast("Bag is full - sell something (I)");
+                // Left on the floor; said over the hero's head, now and then while he stands on it.
+                if (Time.time - fullSaid > 1.5f)
+                {
+                    fullSaid = Time.time;
+                    DamageNumber.SpawnText(LevelHero.Pos + Vector2.up * 2.3f, "Bag is full!", new Color(1f, 0.55f, 0.45f));
+                }
                 return;
             }
             Hud.Toast($"<color={Item.Hex(item.rarity)}>{item.DisplayName}</color>");

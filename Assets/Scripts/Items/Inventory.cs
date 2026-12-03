@@ -312,17 +312,23 @@ namespace Uncrowned.Items
         public static int Sell(Item it)
         {
             if (it == null || !D.bag.Remove(it)) return 0;
+            foreach (var g in it.gems) AddGem(g, save: false);   // set gems come back, as at the Altar
             Core.GameState.Gold += it.SellPrice;
             Commit();
             return it.SellPrice;
         }
 
-        /// <summary>Sells every bag item of this quality or lower (worn items are safe).</summary>
+        /// <summary>Sells every bag item of this quality or lower (worn items and items forged to +5 or more are safe).</summary>
         public static int SellUpTo(Rarity r)
         {
             int gold = 0;
             for (int i = D.bag.Count - 1; i >= 0; i--)
-                if (D.bag[i].rarity <= r) { gold += D.bag[i].SellPrice; D.bag.RemoveAt(i); }
+                if (D.bag[i].rarity <= r && D.bag[i].upgrade < 5)   // forged +5 and up: only one by one
+                {
+                    gold += D.bag[i].SellPrice;
+                    foreach (var g in D.bag[i].gems) AddGem(g, save: false);
+                    D.bag.RemoveAt(i);
+                }
             Core.GameState.Gold += gold;
             Commit();
             return gold;

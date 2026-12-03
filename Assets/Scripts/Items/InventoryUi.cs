@@ -11,7 +11,7 @@ namespace Uncrowned.Items
     /// Inventory screen (I): worn gear and hero stats on the left; in the middle three tabs - BAG (the bag, sort,
     /// purse), MATERIALS (the gem pouch, zone materials, relics, tomes, scrap) and AUTO-COLLECT (the master switch, a quality slider for every equipment slot, a tier slider for
     /// gems, switches for materials, tomes and potions); on the right the picked item and what the hero's own
-    /// numbers would become if he wore it (ItemCompare). Every equipment cell shows its level and forge level.
+    /// numbers would become if he wore it (ItemCompare). Every equipment cell shows its level and enchantment.
     /// Built in code, over everything; the stage pauses while it is open.
     /// </summary>
     public class InventoryUi : MonoBehaviour
@@ -115,7 +115,7 @@ namespace Uncrowned.Items
             UiKit.Image(bagTab, "Crystal Icon", Color.white, new Vector2(0.5f, 1), new Vector2(60, -690), new Vector2(32, 32), UiKit.Skin("i_crystal")).raycastTarget = false;
             crystals = UiKit.Text(bagTab, "", 24, new Vector2(0.5f, 1), new Vector2(170, -690), new Vector2(180, 34), TextAnchor.MiddleLeft, new Color(0.82f, 0.66f, 1f));
             UiKit.Text(bagTab, "Sell at the Merchant, salvage at the Altar of Salvage (in every town).", 17, new Vector2(0.5f, 1), new Vector2(0, -745), new Vector2(620, 30), color: UiKit.Muted);
-            UiKit.Text(bagTab, "Each cell: level bottom-left (red - too high for you), forge level top-right.", 17, new Vector2(0.5f, 1), new Vector2(0, -780), new Vector2(620, 30), color: UiKit.Muted);
+            UiKit.Text(bagTab, "Each cell: level bottom-left (red - too high for you), enchantment top-right.", 17, new Vector2(0.5f, 1), new Vector2(0, -780), new Vector2(620, 30), color: UiKit.Muted);
 
             // Auto-collect, as in Darkrise: the switch top-left of the screen too. Anything filtered out waits for E.
             autoButton = UiKit.Button(root, "", new Vector2(0, 1), new Vector2(160, -50), new Vector2(280, 56), () => Inventory.AutoCollect = !Inventory.AutoCollect, 22);
@@ -176,7 +176,7 @@ namespace Uncrowned.Items
             crystals.text = GameState.Crystals.ToString("N0");
 
             var st = HeroStats.Current;
-            stats.text = $"<color=#eed878><b>Level {lvl}</b></color>   <color=#a09ab8>XP {HeroProgress.Xp} / {HeroProgress.XpToNext}</color>" +
+            stats.text = $"<color=#eed878>Level {lvl}</color>   <color=#a09ab8>XP {HeroProgress.Xp} / {HeroProgress.XpToNext}</color>" +
                          (HeroProgress.FreePoints > 0 ? $"   <color=#b46bff>+{HeroProgress.FreePoints} pts (K)</color>" : "");
             foreach (Transform c in statRows) Destroy(c.gameObject);
             var rows = st.Rows();
@@ -322,7 +322,7 @@ namespace Uncrowned.Items
                 var g = new GemStone(c.kind, c.tier);
                 var pos = new Vector2(-245 + (i % 8) * step, y - size / 2 - (i / 8) * step);
                 MatCell(pos, size, Gems.Icon(g), c.count, new Color(0.75f, 0.6f, 0.95f),
-                    $"<color={Gems.Hex(g)}><b>{Gems.Name(g)}</b></color>  x{c.count}\n<color=#a09ab8>Gem  |  tier {g.tier} of {Gems.MaxTier}  |  fits {Gems.FitName(Gems.Info(g.kind).fit)}</color>\n{Gems.Bonus(g)}\n\n" +
+                    $"<color={Gems.Hex(g)}>{Gems.Name(g)}</color>  x{c.count}\n<color=#a09ab8>Gem  |  tier {g.tier} of {Gems.MaxTier}  |  fits {Gems.FitName(Gems.Info(g.kind).fit)}</color>\n{Gems.Bonus(g)}\n\n" +
                     "<color=#a09ab8>At the Artisan: drag it into a socket, raise its tier with dust or shatter it into dust.</color>");
             }
             if (pouch.Count > 0) y -= ((pouch.Count + 7) / 8) * step;
@@ -349,7 +349,7 @@ namespace Uncrowned.Items
                     : "A zone material: crafts an item of that zone's level at the Armorer.";
                 var pos = new Vector2(-245 + (i % 8) * step, y - size / 2 - (i / 8) * step);
                 MatCell(pos, size, Crafting.Icon(r.id), r.count, col,
-                    $"<color=#{ColorUtility.ToHtmlStringRGB(col)}><b>{Crafting.Name(r.id)}</b></color>  x{r.count}\n\n<color=#a09ab8>{use}</color>");
+                    $"<color=#{ColorUtility.ToHtmlStringRGB(col)}>{Crafting.Name(r.id)}</color>  x{r.count}\n\n<color=#a09ab8>{use}</color>");
             }
             UiKit.Text(matTab, "Gems and materials take no room in the bag.", 17, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(620, 30), color: UiKit.Muted);
         }
@@ -422,8 +422,8 @@ namespace Uncrowned.Items
             b.GetComponent<Image>().color = on ? new Color(0.22f, 0.17f, 0.3f) : new Color(0.08f, 0.07f, 0.1f);
         }
 
-        /// <summary>A stepped slider (min..max) with its fill in `fill` colour; greyed out while auto-collect is off.</summary>
-        static Slider Slider(Transform parent, Vector2 pos, float width, int min, int max, int value, Color fillColor, bool on, System.Action<int> set)
+        /// <summary>A stepped slider (min..max) with its fill in `fill` colour; dead while `on` is false.</summary>
+        internal static Slider Slider(Transform parent, Vector2 pos, float width, int min, int max, int value, Color fillColor, bool on, System.Action<int> set)
         {
             var back = UiKit.Sliced(UiKit.Image(parent, "Slider", Color.white, new Vector2(0.5f, 1), pos, new Vector2(width, 26)), "bar_back_9s3");
             var area = UiKit.Rect(back.transform, "Fill Area", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(width - 16, 14));
@@ -453,11 +453,7 @@ namespace Uncrowned.Items
         static void RefreshHero()
         {
             var hp = LevelHero.Player;
-            if (hp == null) return;
-            float frac = hp.Current / hp.max;
-            var st = HeroStats.Current;
-            hp.max = st.maxHealth;
-            hp.Heal(Mathf.Max(0, st.maxHealth * frac - hp.Current), silent: true);
+            if (hp != null) hp.SetMaxKeepFraction(HeroStats.Current.maxHealth);
         }
     }
 

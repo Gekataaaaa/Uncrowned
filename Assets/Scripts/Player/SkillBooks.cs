@@ -99,7 +99,7 @@ namespace Uncrowned.Player
         {
             if (kind == Enemies.EnemyKind.Boss) ItemDrop.SpawnResource(TomeId(Rng.NextDouble() < 0.3 ? 2 : 1), pos);
             else if (elite && Rng.NextDouble() < 0.15) ItemDrop.SpawnResource(TomeId(0), pos);
-            else if (Rng.NextDouble() < 0.008) ItemDrop.SpawnResource(TomeId(0), pos);
+            else if (Rng.NextDouble() < Core.Balance.TomeMonster) ItemDrop.SpawnResource(TomeId(0), pos);
         }
     }
 }

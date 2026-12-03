@@ -82,12 +82,7 @@ namespace Uncrowned.Player
             if (hp == null || hp.IsDead) return;
             var st = Current;
             if (!Mathf.Approximately(hp.max, st.maxHealth))
-            {
-                float frac = hp.Current / hp.max;
-                hp.max = st.maxHealth;
-                float goal = st.maxHealth * frac;
-                if (goal > hp.Current) hp.Heal(goal - hp.Current, silent: true);
-            }
+                hp.SetMaxKeepFraction(st.maxHealth);
             var mana = hp.GetComponent<Mana>();
             if (mana != null) { mana.max = 100f + st.manaMax; mana.regenPerSecond = 5f + st.manaRegen; }
         }
@@ -99,9 +94,9 @@ namespace Uncrowned.Player
         public static HeroStats Compute(Item wear = null, Slot? takeOff = null)
         {
             var s = new HeroStats { level = HeroProgress.Level };
-            // Big numbers (Docs/Darkrise.md, "Balance"): 1500 health and 100 attack at level 1, x10 the old scale.
-            s.maxHealth = 1500f + 60f * (s.level - 1);
-            s.attack = 100f + 1.5f * (s.level - 1);
+            // Big numbers (Docs/Darkrise.md, "Balance"): x10 the old scale.
+            s.maxHealth = Core.Balance.HeroHealth + Core.Balance.HeroHealthPerLevel * (s.level - 1);
+            s.attack = Core.Balance.HeroAttack + Core.Balance.HeroAttackPerLevel * (s.level - 1);
             float pctHealth = 0, pctDamage = 0;
             var gear = new List<Item>();
             foreach (var it in Inventory.AllEquipped)
@@ -112,11 +107,12 @@ namespace Uncrowned.Player
                 var rolls = new List<StatRoll>();
                 foreach (var raw in it.stats) rolls.Add(new StatRoll(raw.stat, raw.value * it.UpgradeMult));   // forge levels
                 if (it.gems != null) foreach (var g in it.gems) rolls.Add(new StatRoll(Gems.Info(g.kind).stat, Gems.Value(g)));   // socketed gems
+                rolls.AddRange(ItemPrefixes.Stats(it));
                 foreach (var r in rolls)
                 {
                     switch (r.stat)
                     {
-                        case Stat.Damage: s.attack += r.value * 0.5f; break;
+                        case Stat.Damage: s.attack += r.value * Core.Balance.GearDamageShare; break;
                         case Stat.DamagePct: pctDamage += r.value / 100f; break;
                         case Stat.Health: s.maxHealth += r.value; break;
                         case Stat.HealthPct: pctHealth += r.value / 100f; break;
@@ -157,13 +153,22 @@ namespace Uncrowned.Player
             s.damageMult += pctDamage;
             s.healthMult += pctHealth;
             SkillTree.ApplyAll(s);
-            s.maxHealth = Mathf.Round(s.maxHealth * s.healthMult);
+            // The same growth the monsters get (Balance.LevelPower), so a level is worth as much late as early.
+            s.damageMult = Mathf.Max(s.damageMult, 0.2f); s.healthMult = Mathf.Max(s.healthMult, 0.2f);   // prefixes take away too
+            s.armor = Mathf.Max(s.armor, 0f);
+            s.attackSpeed = Mathf.Max(s.attackSpeed, 0.5f);
+            s.healthRegen = Mathf.Max(s.healthRegen, 0f);
+            float lp = Core.Balance.LevelPower(s.level);
+            s.attack *= lp;
+            s.lifeOnKill *= lp;
+            s.healthRegen *= lp;
+            s.maxHealth = Mathf.Round(s.maxHealth * s.healthMult * lp);
             s.armor *= s.armorMult;
             s.lifesteal *= s.lifestealMult;
             s.healthRegen = s.noRegen ? 0f : s.healthRegen + s.regenPct * s.maxHealth;
-            s.critChance = Mathf.Min(s.critChance, 0.75f);
+            s.critChance = Mathf.Clamp(s.critChance, 0f, 0.75f);
             s.cooldownMult = Mathf.Max(s.cooldownMult, 0.4f);
-            s.moveSpeed = Mathf.Min(s.moveSpeed, 1.6f);
+            s.moveSpeed = Mathf.Clamp(s.moveSpeed, 0.7f, 1.6f);
             // Caps that keep the hero mortal.
             s.dodge = Mathf.Min(s.dodge, s.dodgeCap);
             s.block = Mathf.Min(s.block, 0.5f);

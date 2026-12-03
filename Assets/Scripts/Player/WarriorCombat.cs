@@ -287,6 +287,7 @@ namespace Uncrowned.Player
         {
             var dir = new Vector2(controller.Facing, 0);
             const float length = 8f;
+            Core.Chest.HitInArc(transform.position, dir, length, 40f);
             foreach (var e in CombatUtil.EnemiesInArc(transform.position, dir, length, 360f).ToArray())
             {
                 Vector2 to = e.transform.position - transform.position;
@@ -353,10 +354,12 @@ namespace Uncrowned.Player
             Animate(DashPose, dashTime);
 
             var hitSet = new System.Collections.Generic.HashSet<Enemy>();
+            bool chestHit = false;   // one blow per dash
             float t = 0;
             while (t < dashTime)
             {
                 t += Time.deltaTime;
+                if (!chestHit) chestHit = Core.Chest.HitInArc(transform.position, dir, dashHitRadius, 360f);
                 foreach (var e in CombatUtil.EnemiesInArc(transform.position, dir, dashHitRadius, 360f))
                 {
                     if (!hitSet.Add(e)) continue;
@@ -386,6 +389,7 @@ namespace Uncrowned.Player
             Vector2 to = transform.position;
             float minX = Mathf.Min(from.x, to.x) - dashHitRadius, maxX = Mathf.Max(from.x, to.x) + dashHitRadius;
             var mid = (from + to) / 2f;
+            Core.Chest.HitInArc(mid, dir, Mathf.Abs(to.x - from.x) / 2f + dashHitRadius, 360f);
             foreach (var e in CombatUtil.EnemiesInArc(mid, dir, Mathf.Abs(to.x - from.x) / 2f + dashHitRadius * 2f, 360f).ToArray())
             {
                 var p = e.transform.position;
@@ -425,6 +429,7 @@ namespace Uncrowned.Player
             yield return new WaitForSeconds(UltLaunchAt);
 
             // Phase 1: circular swing that launches enemies.
+            Core.Chest.HitInArc(transform.position, Vector2.right, ultLaunchRadius, 360f);
             foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, ultLaunchRadius, 360f))
             {
                 Deal(e, ultLaunchDamage * DamageMult);
@@ -438,6 +443,7 @@ namespace Uncrowned.Player
 
             // Phase 2: slam them back into the ground for fixed damage.
             int slammed = 0;
+            Core.Chest.HitInArc(transform.position, Vector2.right, ultSlamRadius, 360f);
             foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, ultSlamRadius, 360f))
             {
                 slammed++;
@@ -465,6 +471,7 @@ namespace Uncrowned.Player
             {
                 yield return new WaitForSeconds(0.5f);
                 if (health.IsDead) yield break;
+                Core.Chest.HitInArc(at, Vector2.right, ultSlamRadius, 360f);
                 foreach (var e in CombatUtil.EnemiesInArc(at, Vector2.right, ultSlamRadius, 360f).ToArray())
                 {
                     Deal(e, ultSlamDamage * 0.4f * DamageMult);
@@ -507,7 +514,7 @@ namespace Uncrowned.Player
             bool crit = forceCrit || Random.value < st.critChance;
             damage *= crit ? st.critMult : st.nonCritMult;                             // Deadeye
             float before = hp.Current;
-            hp.TakeDamage(damage, big || crit);
+            hp.TakeDamage(damage, big || crit, crit);
             float dealt = before - hp.Current;
             if (st.lifesteal > 0 && dealt > 0) health.Heal(dealt * st.lifesteal, silent: true);
             if (hp.IsDead && before > 0 && (st.killHeal > 0 || st.lifeOnKill > 0)) health.Heal(health.max * st.killHeal + st.lifeOnKill, silent: true);
@@ -517,6 +524,7 @@ namespace Uncrowned.Player
         int Strike(Vector2 dir, float range, float arc, float damage, float knock, bool forceCrit = false, System.Action<Enemy, float> onHit = null)
         {
             var targets = CombatUtil.EnemiesInArc(transform.position, dir, range, arc);
+            Core.Chest.HitInArc(transform.position, dir, range, arc);   // chests break under the blows
             int count = targets.Count;
             foreach (var e in targets.ToArray())
             {

@@ -651,7 +651,7 @@ def skull_pile():
              "#o##o##",
              "###.###",
              " #-#-# "]
-    hi, mid, sh = hexc("#fff6e0"), hexc("#e3d6b8"), hexc("#a89878")
+    hi, mid, sh = hexc("#a0949c"), hexc("#7c7080"), hexc("#564c60")   # old grey bone, in the abyss stone's range
     hole = hexc("#1a1622")
     img = blank(18, 12)
     px = img.load()
@@ -783,7 +783,7 @@ def cave_layers(pal, seed, faces=False):
     ground(gr, 150, pal["g_top"], pal["g_mid"], pal["g_dark"], pal["g_seam"])
 
     fg = blank()
-    chain_line(fg, 8, 0, 120, BLACK)
+    # (No chain in the frame: glued to the screen, it hung there motionless and black.)
     fill_below(fg, [H if 30 < x < 300 else 160 + abs(x - (15 if x <= 30 else 310)) for x in range(W)], pal["fg"])
     return {"0_sky": sky, "1_far": far, "2_mid": mid, "3_ground": gr, "4_fg": fg}
 
@@ -923,19 +923,31 @@ def lantern():
 
 
 def lantern_string():
-    img = blank(150, 32)
+    """A rope of lanterns between two posts of its own (so it never hangs from thin air). Bulbs: TownBootstrap.LanternString."""
+    img = blank(128, 72)
     d = ImageDraw.Draw(img)
-    pts = [(5, 10), (75, 18), (145, 8)]
-    for a, b in zip(pts, pts[1:]):
-        for i in range(21):
-            t = i / 20
-            x = a[0] + (b[0] - a[0]) * t
-            y = a[1] + (b[1] - a[1]) * t + math.sin(t * math.pi) * 8
-            d.point((x, y), fill=hexc("#2a1c18"))
-            if i % 5 == 2:
-                glow(img, int(x), int(y) + 3, 7, hexc("#ffb84a"), 0.35, 2)
-                d.rectangle([x - 1, y + 1, x + 1, y + 4], fill=hexc("#ffc46b"))
-    return img, (5, 10)
+    wood, lit, dark = hexc("#4a382e"), hexc("#6a5242"), hexc("#2a1e1a")
+    for x, s in ((4, 1), (120, -1)):
+        d.rectangle([x, 2, x + 3, 71], fill=wood)
+        d.line([(x, 2), (x, 71)], fill=lit)
+        d.line([(x + 3, 2), (x + 3, 71)], fill=dark)
+        d.rectangle([x - 1, 0, x + 4, 2], fill=lit)          # cap
+        d.line([(x, 14), (x + 3, 14)], fill=hexc("#8a7256"))  # rope turns round the post
+        d.line([(x, 12), (x + 3, 12)], fill=hexc("#8a7256"))
+        d.polygon([(x - 2, 71), (x, 66), (x + 3, 66), (x + 5, 71)], fill=dark)   # stones at the foot
+    prev = None
+    for x in range(8, 120):
+        t = (x - 8) / 111
+        y = 13 + round(math.sin(t * math.pi) * 10)
+        d.line([(x - 1, prev if prev is not None else y), (x, y)], fill=hexc("#6e5844"))
+        prev = y
+    for i in range(7):
+        t = (i + 0.5) / 7
+        x, y = round(8 + t * 111), 13 + round(math.sin(t * math.pi) * 10)
+        d.point((x, y + 1), fill=hexc("#6e5844"))
+        d.rectangle([x - 1, y + 2, x + 1, y + 5], fill=hexc("#ffc46b"))
+        d.line([(x - 1, y + 2), (x + 1, y + 2)], fill=hexc("#6e5844"))
+    return img, (0, 71)
 
 
 SKIN = ramp("#ffdcc2", "#e8a787", "#b46d5a")
@@ -1309,7 +1321,7 @@ def main():
                       ("crystal_teal_small", crystal(8, TEAL, hexc("#4fa6b8"))),
                       ("crystal_teal_large", crystal(11, TEAL, hexc("#4fa6b8"))),
                       ("skull_pile", skull_pile()), ("hanging_cage", cage()), ("puddle", puddle()),
-                      ("weeping_face", weeping_face()), ("bone_throne", throne())]:
+                      ("weeping_face", weeping_face())]:   # bone_throne: bone_throne.py
         export_sprite(spr, f"Backgrounds/Props/{name}.png")
 
     # Town: layers + buildings, objects, townsfolk.

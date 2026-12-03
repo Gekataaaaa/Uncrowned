@@ -66,8 +66,7 @@ namespace Uncrowned.Core
             else
             {
                 exitX = layout.exitX;
-                exitGate = ArtKit.Place(level, "Transitions/stage_gate", new Vector2(exitX, layout.FloorAt(exitX) + ArtKit.RoadDepth), -50, new Vector2(42, 66)).gameObject;
-                GateLight(exitGate.transform, new Vector2(exitX, layout.FloorAt(exitX) + ArtKit.RoadDepth));
+                exitGate = Waygate.ForStage(level, stage.stageId, new Vector2(exitX, layout.FloorAt(exitX) + ArtKit.RoadDepth)).gameObject;
             }
 
             Ambience.ForZone(stage.stageId);   // fireflies, drips, embers, ash, fog: the zone's air
@@ -113,10 +112,6 @@ namespace Uncrowned.Core
                         Ambience.Animate(level, ArtKit.Place(level, theme.wallProp.path, new Vector2(x, layout.FloorAt(x) + ArtKit.RoadDepth), -75, theme.wallProp.pivot), theme.wallProp.path);
         }
 
-        /// <summary>The violet light in the arch of the way out (it was painted into the gate's art).</summary>
-        static void GateLight(Transform gate, Vector2 foot) =>
-            Ambience.Pulse(gate, foot + new Vector2(0, 22f / ArtKit.PPU), new Color(0.72f, 0.45f, 1f), 3.6f, 1f, 1.4f);
-
         /// <summary>
         /// Real light around the throne at the far end of a boss arena, in the arena's colours (these were painted as
         /// rings in its 5_lights layer): a big main light and a smaller accent.
@@ -141,15 +136,14 @@ namespace Uncrowned.Core
         {
             for (float x = start; x < end + 10f; x += ArtKit.LayerW)
                 ArtKit.WorldLayer(level, theme.arena + "/1_back", x + ArtKit.LayerW / 2f, -70);   // lifted onto the road's far edge if it stands on the ground
-            float throneX = end - 6f;
+            float throneX = end - (theme.throne.path == "Backgrounds/Props/bone_throne" ? 7f : 6f);   // the bone throne is wide: clear of the gate
             if (theme.throne.path != null)
                 ArtKit.Place(level, theme.throne.path, new Vector2(throneX, Arena.GroundY + ArtKit.RoadDepth), -60, theme.throne.pivot);
             // The light pools are drawn around the throne at x = 230 px of the 320 px layer.
             ThroneLights(level, theme.arena, throneX);
 
             exitX = end - 1.5f;
-            exitGate = ArtKit.Place(level, "Transitions/stage_gate", new Vector2(exitX, Arena.GroundY + ArtKit.RoadDepth), -50, new Vector2(42, 66)).gameObject;
-            GateLight(exitGate.transform, new Vector2(exitX, Arena.GroundY + ArtKit.RoadDepth));
+            exitGate = Waygate.ForStage(level, stage.stageId, new Vector2(exitX, Arena.GroundY + ArtKit.RoadDepth)).gameObject;
             exitGate.SetActive(false);
         }
 

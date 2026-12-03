@@ -41,12 +41,13 @@ namespace Uncrowned.Player
         float moveX;
         bool jumpQueued, dropQueued;
         Collider2D ownCollider, standingOn, droppedThrough;
-        float dropTimer, sinceJump = 99f, airTime;
+        float dropTimer, sinceJump = 99f, airTime, gravity = 3f;
         bool jumped;
 
         void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
+            gravity = rb.gravityScale;
             health = GetComponent<Health>();
             ownCollider = GetComponent<Collider2D>();
         }
@@ -94,7 +95,10 @@ namespace Uncrowned.Player
 
         void FixedUpdate()
         {
-            var hit = Physics2D.Raycast(rb.position, Vector2.down, PlayerFactory.HalfHeight + 0.1f, 1 << 0);
+            // A thin box as wide as the feet, not one ray from the middle: on a ramp the body rests on its lower
+            // corner, the middle hangs ~0.4 above the slope, and a ray missed it - the hero counted as falling
+            // and slid down every slope.
+            var hit = Physics2D.BoxCast(rb.position, new Vector2(0.8f, 0.1f), 0f, Vector2.down, PlayerFactory.HalfHeight + 0.05f, 1 << 0);
             // Moving up only counts as leaving the ground right after a jump: walking up a ramp lifts the body too.
             sinceJump += Time.fixedDeltaTime;
             // (Not on one-way platforms: rising through one, the ray finds it under the feet mid-jump.)
@@ -124,13 +128,26 @@ namespace Uncrowned.Player
 
             if (ForcedVelocity.HasValue)
             {
-                rb.linearVelocity = ForcedVelocity.Value;
+                rb.linearVelocity = ForcedVelocity.Value;   // (gravity is the dash's business meanwhile)
             }
             else
             {
                 float vy = rb.linearVelocity.y;
                 if (jumpQueued) { vy = jumpSpeed * Arena.LaunchScale; jumpQueued = false; jumped = true; sinceJump = 0f; Grounded = false; }   // same height under the heavier gravity
-                rb.linearVelocity = new Vector2(moveX * speed * SpeedMultiplier * StatusSlow * PotionSpeed, vy);
+                float vx = moveX * speed * SpeedMultiplier * StatusSlow * PotionSpeed;
+                // On a ramp: walk along it and stand still on it (no gravity pulling him down the slope, no hop off
+                // its top when walking down).
+                var n = hit.normal;
+                if (Grounded && sinceJump > 0.15f && n.y > 0.3f && n.y < 0.98f)
+                {
+                    rb.gravityScale = 0f;
+                    rb.linearVelocity = new Vector2(n.y, -n.x) * vx;
+                }
+                else
+                {
+                    rb.gravityScale = gravity;
+                    rb.linearVelocity = new Vector2(vx, vy);
+                }
             }
 
             var p = rb.position;

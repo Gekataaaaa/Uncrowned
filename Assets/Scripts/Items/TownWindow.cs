@@ -96,6 +96,9 @@ namespace Uncrowned.Items
             leftContent = UiKit.Rect(left, "Content", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(620, 900));
             status = UiKit.Text(leftContent, statusText, 22, new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(560, 34), color: StatusColor);
             status.font = UiKit.TitleFont;
+            status.resizeTextForBestFit = true;   // long item names must not cut the line off
+            status.resizeTextMinSize = 14;
+            status.resizeTextMaxSize = 22;
             BuildLeft(leftContent);
             BuildDoll();
             BuildBag();

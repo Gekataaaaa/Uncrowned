@@ -149,7 +149,7 @@ namespace Uncrowned.Scenes
             Ambience.FireLight(level, new Vector2(39.2f, yard + 1.2f), new Color(1f, 0.5f, 0.2f), 3f, 0.7f);
             Ambience.SparksAt(level, new Vector2(39.2f, yard + 1.3f), new Color(1f, 0.6f, 0.2f), 1.5f);
             Ambience.Smoke(level, new Vector2(40.25f, yard + 5.75f), new Color(0.5f, 0.48f, 0.54f, 0.45f));
-            // The altar of salvage stands alone by the road out (x 53.5).
+            // The altar of salvage stands alone by the road out (x 52.4).
             if (folder != "Town") ArtKit.Place(level, folder + "/landmark", new Vector2(30.5f, Back(30.5f)), -32);
             if (folder == "Towns/Cinderwatch")   // the watchfire on top of the tower (Tools/ArtGen/towns.py landmark)
             {
@@ -158,8 +158,9 @@ namespace Uncrowned.Scenes
                 Ambience.SparksAt(level, fireTop, new Color(1f, 0.6f, 0.25f), 3f);
                 Ambience.Smoke(level, fireTop + new Vector2(0, 0.6f), new Color(0.35f, 0.3f, 0.32f, 0.35f));
             }
-            LanternString(level, new Vector2(6.4f, Back(6.4f) + 2.5f));
-            LanternString(level, new Vector2(28.5f, Back(28.5f) + 2.6f));
+            // Between the houses and round the landmark, each on one level of the relief.
+            LanternString(level, 5.6f, -25);
+            LanternString(level, 25.2f, -33);
 
             // Campfire in the square, with its light pool (drawn at x = 150 px of the 320 px layer).
             float square = Back(CampfireX);
@@ -174,8 +175,8 @@ namespace Uncrowned.Scenes
             Npc(level, "Town/Objects/npc_artisan", 33.5f, Service.Artisan, "Artisan", Color.white, true);
             Npc(level, "Town/Objects/npc_blacksmith", 42.5f, Service.Forge, "Blacksmith", Color.white, false);   // faces the forge
             Npc(level, "Town/Objects/npc_armorer", 47f, Service.Craft, "Armorer", Color.white, false);
-            Npc(level, "Town/Objects/salvage_altar", 53.5f, Service.Salvage, "Altar of Salvage", Color.white, false, 1.4f);
-            Ambience.Pulse(level, new Vector2(53.5f, Back(53.5f) + 26f / ArtKit.PPU * 1.4f), new Color(0.7f, 0.42f, 1f), 3f, 0.6f, 1.6f);   // its abyss flame
+            Npc(level, "Town/Objects/salvage_altar", 52.4f, Service.Salvage, "Altar of Salvage", Color.white, false, 1.4f);
+            Ambience.Pulse(level, new Vector2(52.4f, Back(52.4f) + 26f / ArtKit.PPU * 1.4f), new Color(0.7f, 0.42f, 1f), 3f, 0.6f, 1.6f);   // its abyss flame
 
             // Things of the town's own land between the townsfolk, and its air (Core/Ambience.cs).
             BiomeProps(level, town.id);
@@ -193,26 +194,29 @@ namespace Uncrowned.Scenes
 
             // Road out.
             float road = Back(ExitX);
-            LevelKit.Block(level, new Vector2(ExitX, road + 2f), new Vector2(0.5f, 4f), new Color(0.4f, 0.3f, 0.2f), -3);
-            LevelKit.Block(level, new Vector2(ExitX + 0.6f, road + 3.4f), new Vector2(1.8f, 0.7f), new Color(0.55f, 0.42f, 0.25f), -3);
-            var lamp = Ambience.Hang(level, "Town/Objects/lantern", ExitX + 1.3f, road + 3.05f, -2, 6f, 1.1f);   // swings on the sign arm
-            Ambience.FireLight(lamp, new Vector2(ExitX + 1.3f, road + 2.6f), new Color(1f, 0.78f, 0.45f), 2.5f, 0.5f);
+            Waygate.ForTown(level, town.id, new Vector2(ExitX, road));
 
             var ui = UiKit.Canvas("Town UI");
+            townUi = ui.GetComponent<Canvas>();
             UiKit.Button(ui, "Crown Shop", new Vector2(1, 1), new Vector2(-130, -50), new Vector2(220, 56), ShopUi.Open, 22);
             UiKit.Banner(ui, town.title.ToUpperInvariant(), new Vector2(0.5f, 1), new Vector2(0, -60), 560, 38);
             TextPlate.Add(UiKit.Text(ui, WorldMapData.Regions[town.region], 22, new Vector2(0.5f, 1), new Vector2(0, -118), new Vector2(800, 30), color: UiKit.Muted));
-            TextPlate.Add(UiKit.Text(ui, "A / D - walk    Space - jump    E - talk    I - inventory    K - passives    U - skills    Esc - pause", 18, new Vector2(0, 1), new Vector2(390, -40), new Vector2(740, 30),
+            TextPlate.Add(UiKit.Text(ui, "A / D - walk    Space - jump    E - talk    I - inventory    K - passives    U - skills    Esc - pause", 18, new Vector2(0, 0), new Vector2(470, 36), new Vector2(900, 30),
                 TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.5f)));
         }
 
-        /// <summary>A string of lanterns (pivot at its left hook, 5,10 px), each bulb with its own flickering light.</summary>
-        static void LanternString(Transform level, Vector2 hook)
+        /// <summary>A rope of lanterns between its two posts (8 units wide, left edge at x), each bulb with its own flickering light.</summary>
+        static void LanternString(Transform level, float x, int order)
         {
-            ArtKit.Place(level, "Town/Objects/lantern_string", hook, -25, new Vector2(5, 10));
-            // Bulb centres in the 150x32 sprite (Tools/ArtGen/world.py).
-            foreach (var (px, py) in new[] { (12f, 15.5f), (29f, 21.5f), (47f, 24.5f), (64f, 22.5f), (82f, 21.5f), (99f, 23.5f), (117f, 21.5f), (134f, 15.5f) })
-                Ambience.FireLight(level, hook + new Vector2(px - 5f, -(py - 10f)) / ArtKit.PPU, new Color(1f, 0.8f, 0.45f), 1.6f, 0.55f);
+            var foot = new Vector2(x, Back(x + 0.5f));
+            ArtKit.Place(level, "Town/Objects/lantern_string", foot, order, new Vector2(0, 71));
+            // Bulb centres in the 128x72 sprite (Tools/ArtGen/world.py lantern_string).
+            for (int i = 0; i < 7; i++)
+            {
+                float t = (i + 0.5f) / 7f;
+                var bulb = new Vector2(8f + t * 111f, 71f - (16.5f + Mathf.Sin(t * Mathf.PI) * 10f));
+                Ambience.FireLight(level, foot + bulb / ArtKit.PPU, new Color(1f, 0.8f, 0.45f), 1.6f, 0.55f);
+            }
         }
 
         /// <summary>
@@ -246,18 +250,18 @@ namespace Uncrowned.Scenes
                     Ambience.Hang(level, P + "hanging_rope", 17f, ArtKit.ScreenTop + 0.3f, -27, 2.5f, 0.6f);
                     Ambience.Hang(level, P + "hanging_cage", 36f, ArtKit.ScreenTop - 0.2f, -27, 3.5f, 0.7f);
                     Ambience.Hang(level, P + "hanging_keys", 45.5f, ArtKit.ScreenTop + 0.2f, -27, 4f, 0.9f);
-                    Lamp(21.8f); Put("stake_fence", 26.2f); Put("skull_pile", 40.3f, -6); Lamp(50.3f);
+                    Lamp(21.8f); Put("stake_fence", 26.2f); Put("skull_pile", 44.8f, -6); Lamp(50.3f);
                     break;
                 case "town3":   // Cinderwatch
-                    Brazier(21.8f); Put("march_banner", 26.2f); Put("ember_pile", 36f, -6); Put("charred_stump", 40.3f, -6);
-                    Put("stake_fence", 44.8f); Brazier(50.3f);
+                    Brazier(21.8f); Put("ember_pile", 36f, -6); Put("charred_stump", 17.6f, -6);   // nothing stands in front of the forge (38..41.3)
+                    Put("march_banner", 44.8f); Brazier(50.3f);
                     break;
                 case "town4":   // Lowgate
-                    Lamp(21.8f); Put("puddle", 26.2f, -6); Put("eye_banner", 36f); Put("stake_fence", 40.3f); Put("puddle", 44.8f, -6); Lamp(50.3f);
+                    Lamp(21.8f); Put("puddle", 26.2f, -6); Put("banner_post", 36f); Put("stake_fence", 17.6f); Put("puddle", 44.8f, -6); Lamp(50.3f);
                     break;
                 default:        // Lastlight, in the cave
                     Ambience.Hang(level, P + "hanging_cage", 17f, ArtKit.ScreenTop + 0.2f, -27, 3f, 0.6f);
-                    Ambience.Hang(level, P + "hanging_rope", 40.3f, ArtKit.ScreenTop + 0.3f, -27, 2f, 0.5f);
+                    Ambience.Hang(level, P + "hanging_rope", 45.8f, ArtKit.ScreenTop + 0.3f, -27, 2f, 0.5f);
                     Put("crystal_violet_large", 21.8f); Put("crystal_teal_small", 26.2f, -6); Put("stalagmite", 36f);
                     Put("skull_pile", 44.8f, -6); Put("crystal_teal_large", 50.3f);
                     break;
@@ -268,9 +272,9 @@ namespace Uncrowned.Scenes
         {
             Service.Shop => "Buy and sell",
             Service.Stash => "Store items",
-            Service.Enchanter => "Re-roll stats",
+            Service.Enchanter => "Enchant gear",
             Service.Artisan => "Gems and sockets",
-            Service.Forge => "Upgrade gear",
+            Service.Forge => "Raise gear level",
             Service.Craft => "Craft gear",
             Service.Salvage => "Break gear into scrap",
             null => "Talk",
@@ -285,8 +289,11 @@ namespace Uncrowned.Scenes
             DialogueUi.Open(name, sr.sprite, sr.color, node);
         }
 
+        Canvas townUi;
+
         void Update()
         {
+            townUi.enabled = !GameMenus.AnyOpen;   // its banner and Crown Shop button showed under the windows
             if (SceneTransition.Busy) return;
             if (GameMenus.Handle()) return;
             bool atExit = hero.position.x > ExitX - 2.5f;
@@ -294,7 +301,7 @@ namespace Uncrowned.Scenes
             (float x, Service? svc, string name, float top, SpriteRenderer sr)? near = null;
             foreach (var n in npcs)
                 if (Mathf.Abs(hero.position.x - n.x) < 1.6f) near = n;
-            if (atExit) InteractPrompt.Show(new Vector3(ExitX + 0.6f, Back(ExitX) + 3f, 0), "Leave for the world map");
+            if (atExit) InteractPrompt.Show(new Vector3(ExitX, Back(ExitX) + 2.6f, 0), "Leave for the world map");
             else if (near.HasValue) InteractPrompt.Show(new Vector3(near.Value.x, near.Value.top, 0), Action(near.Value.svc));
 
             var kb = Keyboard.current;

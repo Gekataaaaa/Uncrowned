@@ -14,15 +14,15 @@ namespace Uncrowned.Enemies
     [RequireComponent(typeof(Rigidbody2D), typeof(Health))]
     public class Enemy : MonoBehaviour
     {
-        public float speed = 2.4f;
-        public float damage = 130f;
+        public float speed = Balance.GruntSpeed;
+        public float damage = Balance.GruntDamage;
         public float reach = 1.2f;
-        public float windup = 0.45f;
-        public float attackCooldown = 1.2f;
+        public float windup = Balance.GruntWindup;
+        public float attackCooldown = Balance.MobCooldown;
         /// <summary>Bosses and brutes resist knockback.</summary>
         public float poise = 1f;
         /// <summary>Enemies stand idle along the level until the player comes this close (or hits them).</summary>
-        public float aggroRange = 11f;
+        public float aggroRange = Balance.AggroRange;
 
         bool aggro;
 
@@ -40,6 +40,8 @@ namespace Uncrowned.Enemies
         Color baseColor;
         bool flying;
         float hoverY;   // flyers drift back to this height after a hit sends them up or down
+        float shotTimer = 1.5f;   // flyers: time to the next volley of fireballs (FlyerShot)
+        Color shotColor = Color.clear;
         float bodyY;
         Transform shadow;
         SpriteRenderer shadowSr;
@@ -107,7 +109,7 @@ namespace Uncrowned.Enemies
             col.size = size;
 
             var hp = go.AddComponent<Health>();
-            hp.SetMax(kind switch { EnemyKind.Brute => 1600f, EnemyKind.Boss => 24000f, _ => 400f });   // big numbers: x10
+            hp.SetMax(kind switch { EnemyKind.Brute => Balance.BruteHealth, EnemyKind.Boss => Balance.BossHealth, _ => Balance.GruntHealth });
             hp.body = sr;
 
             var e = go.AddComponent<Enemy>();
@@ -129,33 +131,27 @@ namespace Uncrowned.Enemies
                 go.AddComponent<BossMoves>().kit = BossMoves.For(look);
             if (kind == EnemyKind.Brute)
             {
-                e.speed = 1.7f; e.damage = 260f; e.reach = 1.8f; e.windup = 0.7f; e.poise = 0.4f;
+                e.speed = Balance.BruteSpeed; e.damage = Balance.BruteDamage; e.reach = 1.8f; e.windup = Balance.BruteWindup; e.poise = 0.4f;
             }
             else if (kind == EnemyKind.Boss)
             {
-                e.speed = 1.5f; e.damage = 420f; e.reach = 2.6f; e.windup = 0.9f; e.attackCooldown = 1.6f; e.poise = 0.15f;
+                e.speed = Balance.BossSpeed; e.damage = Balance.BossDamage; e.reach = 2.6f; e.windup = Balance.BossWindup; e.attackCooldown = Balance.BossCooldown; e.poise = 0.15f;
             }
             return e;
         }
 
-        /// <summary>Enemy level: health and damage grow with the location's tier power tier (location 0..99 + 50 per difficulty).</summary>
+        /// <summary>Enemy level: health and damage grow with the location's tier power tier (WorldMapData.PowerTier).</summary>
         public int Tier { get; private set; }
-
-        static readonly float[] DifficultyHealth = { 1f, 3.93f, 7.19f };
-        static readonly float[] DifficultyDamage = { 1f, 2.48f, 3.33f };
 
         public void ApplyTier(int tier)
         {
             Tier = tier;
-            // Full-progression balance (Tools/balance_sim.py): the hero's power grows with level, item level and
-            // quality, forging, enchanting and gems, which multiply (attack x damage% x crits), so monsters grow
-            // faster than linearly with the tier (location tier + 50 per difficulty). For a hero who forges,
-            // enchants and fills his sockets (level cap 150, big numbers): a grunt kills him in ~18-27 hits, a boss in
-            // ~6-8, a boss lives 30-50 s; an end-of-Hell boss has ~25M health, the hero hits for ~100-170K.
+            // The hero's power grows with level, item level and quality, forging, enchanting and gems, which multiply,
+            // so monsters grow faster than linearly with the tier. Numbers: Core/Balance.cs, checked by Tools/balance_sim.py.
             int d = Mathf.Clamp(Core.GameState.Difficulty, 0, 2);
-            float t = tier;
-            Health.SetMax(Health.max * (1f + 0.0366f * t + 0.003415f * t * t) * DifficultyHealth[d]);
-            damage *= (1f + 0.0753f * t + 0.001957f * t * t) * DifficultyDamage[d];
+            float t = tier, lp = Balance.MobLevelPower(Items.LootTable.MonsterLevel(tier));
+            Health.SetMax(Health.max * lp * (1f + Balance.MobHealthA * t + Balance.MobHealthB * t * t) * (Kind == EnemyKind.Boss ? Balance.BossDifficultyHealth : Balance.DifficultyHealth)[d]);
+            damage *= lp * (1f + Balance.MobDamageA * t + Balance.MobDamageB * t * t) * (Kind == EnemyKind.Boss ? Balance.BossDifficultyDamage : Balance.DifficultyDamage)[d];
         }
 
         /// <summary>Affixes of an empowered monster (empty for ordinary ones). See EliteAffixes.</summary>
@@ -169,8 +165,8 @@ namespace Uncrowned.Enemies
         public void MakeElite(System.Random rng = null)
         {
             Elite = true;
-            Health.SetMax(Health.max * 4f);
-            damage *= 1.8f;
+            Health.SetMax(Health.max * Balance.EliteHealthMult);
+            damage *= Balance.EliteDamageMult;
             poise *= 0.5f;
             transform.localScale = Vector3.one * 1.2f;
             Affixes.AddRange(EliteAffixes.Roll(Tier, rng ?? new System.Random()));
@@ -358,6 +354,20 @@ namespace Uncrowned.Enemies
             if (!aggro) return;
             bool inReach = Mathf.Abs(to.x) <= reach && Mathf.Abs(to.y) < 2f;
 
+            // Flyers spit a volley of fireballs in their own colour from a distance, then close in.
+            if (flying && Kind != EnemyKind.Boss && windupTimer < 0 && (shotTimer -= Time.deltaTime) <= 0f)
+            {
+                float d = to.magnitude;
+                if (d > 2.5f && d < 11f)
+                {
+                    if (shotColor == Color.clear) shotColor = MobLights.ColorOf(look ?? "", bodySr != null ? bodySr.sprite : null);
+                    FlyerShot.Volley(transform.position, target, shotColor, damage * Balance.FlyerShotDamage);
+                    if (attackFrames != null) { attackAnim = 0f; ShowFrame(1); }
+                    shotTimer = Random.Range(Balance.FlyerShotMin, Balance.FlyerShotMax);
+                }
+                else shotTimer = 0.4f;
+            }
+
             if (windupTimer >= 0)
             {
                 windupTimer += Time.deltaTime;
@@ -398,7 +408,14 @@ namespace Uncrowned.Enemies
             }
             float vy = rb.linearVelocity.y;
             // No gravity pulls a flyer back after a launch, so steer it back to its hover height.
-            if (flying) vy = Mathf.Lerp(vy, (hoverY - rb.position.y) * 4f, 6f * Time.fixedDeltaTime);
+            // Once it has seen the hero it comes down to his head height (it hung at its spawn height out of
+            // reach before); otherwise back to where it hovered.
+            if (flying)
+            {
+                float want = hoverY;
+                if (aggro && target != null && !target.IsDead) want = target.transform.position.y + 0.7f;
+                vy = Mathf.Lerp(vy, (want - rb.position.y) * 4f, 6f * Time.fixedDeltaTime);
+            }
             rb.linearVelocity = new Vector2(move + knockX, vy);
             knockX = Mathf.Lerp(knockX, 0, 8f * Time.fixedDeltaTime);
 
@@ -551,8 +568,8 @@ namespace Uncrowned.Enemies
             int crystals = Kind == EnemyKind.Boss ? 5 + Random.Range(0, 4) : Elite ? 1 + Random.Range(0, 2) : 0;
             if (crystals > 0) Coin.Burst(transform.position, crystals, crystals: true);
             // Experience and loot (see LootTable for the chances).
-            int xp = Kind switch { EnemyKind.Boss => 150, EnemyKind.Brute => 15, _ => 5 } * (Elite ? 4 : 1);
-            Player.HeroProgress.AddXp(Mathf.RoundToInt(xp * (1f + Tier * 0.02f) * (1f + Player.HeroStats.Current.xpBonus) * (1f + GameState.Difficulty)));   // balance_sim xpfit
+            float xp = Kind switch { EnemyKind.Boss => Balance.BossXp, EnemyKind.Brute => Balance.BruteXp, _ => Balance.GruntXp } * (Elite ? Balance.EliteXpMult : 1f);
+            Player.HeroProgress.AddXp(Mathf.RoundToInt(xp * (1f + Tier * Balance.XpPerTier) * (1f + Player.HeroStats.Current.xpBonus) * (1f + GameState.Difficulty * Balance.XpPerDifficulty)));
             var source = Kind == EnemyKind.Boss ? Items.DropSource.Boss : Elite ? Items.DropSource.Elite
                        : Kind == EnemyKind.Brute ? Items.DropSource.Brute : Items.DropSource.Monster;
             Items.ItemDrop.Spawn(source, transform.position);

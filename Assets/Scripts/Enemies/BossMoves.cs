@@ -8,7 +8,7 @@ namespace Uncrowned.Enemies
 {
     /// <summary>
     /// Signature moves of the zone bosses (all but King Aurelian, who has KingBoss). Between its plain swings a
-    /// boss stops every 6-8 s (4-5.5 s below half health) and uses one of its 2-3 moves. Every move is telegraphed:
+    /// boss stops every few seconds (Balance.BossMove*, more often below half health) and uses one of its 2-3 moves. Every move is telegraphed:
     /// the boss glows in its colour, the floor shows where it will land, and the name of the move appears.
     ///   Slam      - a ring of the floor around the boss erupts: step out of it or jump.
     ///   Charge    - a line on the floor, then the boss rushes along it to the wall.
@@ -75,7 +75,7 @@ namespace Uncrowned.Enemies
             hp = enemy.Health;
             rb = GetComponent<Rigidbody2D>();
             body = transform.Find("Body").GetComponent<SpriteRenderer>();
-            next = Time.time + 4f;
+            next = Time.time + 2f;
             hp.Died += () => { foreach (var m in minions) if (m != null) m.Health.TakeDamage(m.Health.max * 100f); };
         }
 
@@ -119,13 +119,13 @@ namespace Uncrowned.Enemies
             enemy.Scripted = false;
             Current = null;
             bool enraged = hp.Current < hp.max * 0.5f;
-            next = Time.time + (enraged ? Random.Range(4f, 5.5f) : Random.Range(6f, 8f));
+            next = Time.time + (enraged ? Random.Range(Balance.BossMoveRageMin, Balance.BossMoveRageMax) : Random.Range(Balance.BossMoveMin, Balance.BossMoveMax));
         }
 
         /// <summary>The boss glows in its colour for `time` seconds (the telegraph).</summary>
         IEnumerator Glow(float time)
         {
-            time *= TelegraphScale;
+            time *= TelegraphScale * Balance.BossTelegraph;
             for (float t = 0; t < time; t += Time.deltaTime)
             {
                 if (hp.IsDead) yield break;

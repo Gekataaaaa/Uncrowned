@@ -76,6 +76,11 @@ def house(wid, h, wall, seam, roof, roof_hi, window, tent=False, seed=1, sign=No
         d.line([(bx, mid_y), (bx + beam, top)], fill=dark)
     # Shingled roof with an overhang, ridge light and a chimney (its smoke is live: Core/Ambience.cs Chimney).
     rt = top - roof_h
+    # The chimney comes up behind the roof: drawn first and carried down past the slope that covers its foot.
+    cx = x + wid * 3 // 4
+    cy = rt + roof_h // 2
+    d.rectangle([cx, cy - 18, cx + 7, top - 2], fill=hexc("#4e4868"))
+    d.rectangle([cx - 1, cy - 20, cx + 8, cy - 18], fill=hexc("#38324c"))
     d.polygon([(x - 8, top + 2), (x + wid // 2, rt), (x + wid + 8, top + 2)], fill=roof)
     for k, ry in enumerate(range(rt + 6, top, 5)):
         half = (ry - rt) * (wid // 2 + 8) / (top - rt)
@@ -83,10 +88,6 @@ def house(wid, h, wall, seam, roof, roof_hi, window, tent=False, seed=1, sign=No
         for sx in range(int(x + wid // 2 - half) + (k % 2) * 3, int(x + wid // 2 + half), 6):
             d.point((sx, ry + 1), fill=shade(roof, 0.72))
     d.line([(x - 8, top + 2), (x + wid // 2, rt)], fill=roof_hi, width=2)
-    cx = x + wid * 3 // 4
-    cy = rt + roof_h // 2
-    d.rectangle([cx, cy - 18, cx + 7, cy], fill=hexc("#4e4868"))
-    d.rectangle([cx - 1, cy - 20, cx + 8, cy - 18], fill=hexc("#38324c"))
 
     def window_at(wx, wy, ww=9, wh=9):
         glow(img, wx + ww // 2, wy + wh // 2, 16, window, 0.32, 3)
@@ -110,8 +111,9 @@ def house(wid, h, wall, seam, roof, roof_hi, window, tent=False, seed=1, sign=No
     d.pieslice([dx, base - 28, dx + 12, base - 16], 180, 360, fill=hexc("#2a1a10"))
     d.line([(dx + 6, base - 26), (dx + 6, base - 10)], fill=hexc("#1a0e08"))
     d.point((dx + 9, base - 16), fill=window)
-    glow(img, dx - 5, base - 24, 10, window, 0.4, 3)
-    d.rectangle([dx - 6, base - 26, dx - 4, base - 22], fill=window)
+    if not small:   # on a small house it would hang over the window
+        glow(img, dx - 5, base - 24, 10, window, 0.4, 3)
+        d.rectangle([dx - 6, base - 26, dx - 4, base - 22], fill=window)
     if small:
         pass
     elif sign is None:   # striped awning over the lower window
@@ -190,8 +192,10 @@ def layers(name, p, seed):
     else:
         fill_below(far, heights(seed, 84, 22), hexc(p["far"][0]), hexc(p["far"][1]))
         if name == "GallowsRest":
+            hills, far = far, blank()   # behind the hills, so the posts stand in them
             for x in (60, 170, 260):
-                gallows(far, x, 100 + rnd.randint(-8, 8), hexc("#0e0a12"), hexc("#6a5a7a"))
+                gallows(far, x, 100 + rnd.randint(-8, 8), hexc("#3a2c40"), hexc("#6a5a7a"))   # light enough to see what the noose hangs from
+            far.alpha_composite(hills)
         else:   # ruined fort towers and burnt trees
             for x in (50, 140, 250):
                 d.rectangle([x, 60, x + 22, 120], fill=hexc("#1e1416"))

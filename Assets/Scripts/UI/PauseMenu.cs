@@ -114,13 +114,15 @@ namespace Uncrowned.UI
             Clear();
             pageTitle.text = "JOURNAL";
             float y = 270;
-            foreach (var (icon, title, detail, done) in Quests())
+            var quests = Quests();
+            float step = Mathf.Min(92f, 560f / Mathf.Max(1, quests.Count - 1));   // a long list closes up to stay inside the frame
+            foreach (var (icon, title, detail, done) in quests)
             {
                 UiKit.Image(page, "Icon", Color.white, new Vector2(0.5f, 0.5f), new Vector2(-320, y - 4), new Vector2(36, 36), UiKit.Skin(icon)).raycastTarget = false;
                 UiKit.Text(page, title, 24, new Vector2(0.5f, 0.5f), new Vector2(30, y + 10), new Vector2(640, 32), TextAnchor.MiddleLeft,
                     done ? new Color(0.5f, 0.85f, 0.5f) : UiKit.Gold).font = UiKit.TitleFont;
                 UiKit.Text(page, detail, 19, new Vector2(0.5f, 0.5f), new Vector2(30, y - 20), new Vector2(640, 28), TextAnchor.MiddleLeft, UiKit.Muted);
-                y -= 92;
+                y -= step;
             }
         }
 
@@ -149,7 +151,7 @@ namespace Uncrowned.UI
             int worn = 0;
             foreach (var _ in Inventory.AllEquipped) worn++;
             q.Add(("i_armor", $"Gear up: {worn} / 7 slots worn", "Monsters, chests and bosses drop gear; wear it in the inventory (I).", worn == 7));
-            q.Add(("i_crystal", $"Abyss crystals: {GameState.Crystals}", "Kept for the forge. Elites, bosses and hidden caches drop them.", false));
+            q.Add(("i_crystal", $"Abyss crystals: {GameState.Crystals}", "Kept for the Enchanter. Elites, bosses and hidden caches drop them.", false));
             return q;
         }
 

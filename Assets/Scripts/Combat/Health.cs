@@ -54,6 +54,13 @@ namespace Uncrowned.Combat
             Current = value;
         }
 
+        /// <summary>A new maximum, as full as before (gear put on or taken off).</summary>
+        public void SetMaxKeepFraction(float value)
+        {
+            if (!IsDead) Current = Mathf.Clamp(value * Current / max, 1f, value);
+            max = value;
+        }
+
         /// <param name="silent">No floating number (lifesteal ticks would flood the screen).</param>
         public void Heal(float amount, bool silent = false)
         {
@@ -62,13 +69,14 @@ namespace Uncrowned.Combat
             if (!silent) DamageNumber.Spawn(transform.position, amount, new Color(0.45f, 1f, 0.5f), false);
         }
 
-        public void TakeDamage(float amount, bool big = false)
+        /// <param name="crit">A critical hit: the number is orange with a small CRIT on its left.</param>
+        public void TakeDamage(float amount, bool big = false, bool crit = false)
         {
             if (IsDead || Invulnerable || amount <= 0) return;
             if (incoming != null) amount = incoming(this, amount);
             Current = Mathf.Max(0, Current - amount);
             if (Current <= 0 && preventDeath != null && preventDeath(this)) Current = 1;
-            DamageNumber.Spawn(transform.position, amount, numberColor, big);
+            DamageNumber.Spawn(transform.position, amount, crit ? DamageNumber.CritColor : numberColor, big, crit);
             if (body != null)
             {
                 if (flash != null) StopCoroutine(flash);

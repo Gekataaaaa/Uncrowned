@@ -23,6 +23,7 @@ namespace Uncrowned.Core.Levels
             ["etheraion"] = new Zone { rooms = "Backgrounds/3-3_RoyalHalls/room", art = "Backgrounds/Scenes/Etheraion/", pieces = HallsPieces, small = HallsSmall, wash = HallsWash },
             ["1-1"] = new Zone { rooms = "Backgrounds/1-1_PitOfExiles/cave", art = "Backgrounds/Scenes/Pit/", pieces = PitPieces, small = PitSmall, wash = PitWash },
             ["1-2"] = new Zone { rooms = "Backgrounds/1-2_WeepingHollows/cave", art = "Backgrounds/Scenes/Hollows/", pieces = HollowsPieces, small = HollowsSmall, wash = HollowsWash },
+            ["1-3"] = new Zone { rooms = "Backgrounds/1-3_ChasmOfEchoes/cave", art = "Backgrounds/Scenes/Chasm/", pieces = ChasmPieces, small = ChasmSmall, wash = ChasmWash },
         };
 
         public static bool Has(string zone) => Zones.ContainsKey(zone);
@@ -165,6 +166,43 @@ namespace Uncrowned.Core.Levels
             5 => new Color(0.96f, 0.92f, 0.86f),
             10 => new Color(0.88f, 0.92f, 0.96f),
             _ => new Color(0.86f, 0.94f, 0.96f),
+        };
+
+        // The Chasm of Echoes, a ledge road over the deep: bridge crews' anchors and planks, climbers' signs, the bat roost,
+        // what fell off the spans, the fallen tower, the shriekers' islands, the wyrm's road, the ring at the ledge's end.
+        static Piece[] ChasmPieces(int location) => location switch
+        {
+            1 => new[] { F("bridge_anchor", 0.08f), F("plank_pile", 0.3f), F("echo_stone", 0.52f), F("marker_post", 0.76f) },
+            2 => new[] { F("snapped_anchor", 0.1f), F("bone_chimes", 0.32f), F("rolled_bridge", 0.54f), F("stalagmite_ring", 0.8f) },
+            3 => new[] { F("bridge_stub", 0.08f), F("climbers_pack", 0.3f), F("echo_horn", 0.54f), F("split_echo_stone", 0.78f) },
+            4 => new[] { F("chalk_slab", 0.1f), F("signal_bell", 0.32f), F("fallen_ladder", 0.56f), F("rope_coils", 0.8f) },
+            5 => new[] { H("roost_stalactite", 0.12f), F("guano_heap", 0.34f), F("hollow_rock", 0.56f), F("dropped_torch", 0.8f) },
+            6 => new[] { F("bridge_wreck", 0.08f), F("split_barrel", 0.3f), F("stalagmite_cluster", 0.54f), F("fallen_bones", 0.8f) },
+            7 => new[] { F("tower_chunk", 0.1f), F("watch_bell", 0.34f), F("rubble_arch", 0.58f), F("stair_stones", 0.82f) },
+            8 => new[] { F("shrieker_nest", 0.1f), F("clawed_boulder", 0.32f), F("gnawed_rope", 0.56f), F("bone_totem", 0.68f) },
+            9 => new[] { F("shed_skin", 0.08f), F("scored_rock", 0.32f), F("scale_pile", 0.56f), F("crushed_post", 0.8f) },
+            _ => new[] { F("ring_of_stones", 0.12f), F("prey_bones", 0.36f), F("last_lamp", 0.6f), F("broken_horn", 0.84f) },
+        };
+
+        static string[] ChasmSmall(int location) => location switch
+        {
+            1 => new[] { "plank_ends", "rope_scrap", "pebble_cairn" },
+            2 => new[] { "iron_spikes", "bone_bits", "ringing_pebbles" },
+            3 => new[] { "frayed_knot", "tin_lamp", "echo_shards" },
+            4 => new[] { "chalk_stub", "rung_bits", "iron_spikes" },
+            5 => new[] { "bat_bones", "guano_spots", "soot_mark" },
+            6 => new[] { "splinters", "barrel_hoop", "lost_glove" },
+            7 => new[] { "tower_rubble", "arrow_head", "slate_shards" },
+            8 => new[] { "rag_tatters", "gnawed_bone", "teeth" },
+            9 => new[] { "loose_scales", "wyrm_tooth", "splinters" },
+            _ => new[] { "echo_shards", "lamp_oil", "gnawed_bone" },
+        };
+
+        static Color ChasmWash(int location) => location switch
+        {
+            5 => new Color(0.86f, 0.86f, 0.94f),
+            10 => new Color(0.9f, 0.94f, 1f),
+            _ => new Color(0.9f, 0.92f, 1f),
         };
 
         public static void Build(Transform level, LocationLayout layout, string zone, int location, float roadStart, float roadEnd)
@@ -355,6 +393,10 @@ namespace Uncrowned.Core.Levels
                 case "burst_cask": sr.gameObject.AddComponent<Drip>().Init(new Color(0.5f, 0.1f, 0.2f)); break;
                 case "lantern_post": Ambience.FireLight(level, P(0.75f, 0.8f), fire, 3f, 0.7f); break;
                 case "lantern_pole": Ambience.FireLight(level, P(0.7f, 0.85f), fire, 2.8f, 0.6f); break;
+                case "last_lamp": Ambience.FireLight(level, P(0.75f, 0.55f), fire, 2.6f, 0.6f); break;
+                case "echo_stone":
+                case "split_echo_stone":
+                case "ring_of_stones": Ambience.Pulse(level, P(0.5f, 0.6f), new Color(0.4f, 0.85f, 0.95f), 2.4f, 0.35f, 0.5f); break;
                 case "candle_rock":
                 case "tallow_stubs": Ambience.FireLight(level, P(0.5f, 0.7f), candle, 2f, 0.45f); break;
                 case "cookfire":

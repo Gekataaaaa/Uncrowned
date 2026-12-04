@@ -27,6 +27,7 @@ namespace Uncrowned.Core.Levels
             ["1-4"] = new Zone { rooms = "Backgrounds/1-4_JailersDescent/cave", art = "Backgrounds/Scenes/Jail/", pieces = JailPieces, small = JailSmall, wash = JailWash },
             ["2-1"] = new Zone { rooms = "Backgrounds/2-1_AshenWilds/cave", art = "Backgrounds/Scenes/Ashen/", pieces = AshenPieces, small = AshenSmall, wash = AshenWash },
             ["2-2"] = new Zone { rooms = "Backgrounds/2-2_ShatteredMarch/cave", art = "Backgrounds/Scenes/March/", pieces = MarchPieces, small = MarchSmall, wash = MarchWash },
+            ["3-1"] = new Zone { rooms = "Backgrounds/3-1_GildedGate/cave", art = "Backgrounds/Scenes/Gate/", pieces = GatePieces, small = GateSmall, wash = GateWash },
             ["1-5"] = new Zone { rooms = "Backgrounds/1-5_HallOfEyes/cave", art = "Backgrounds/Scenes/Eyes/", pieces = EyesPieces, small = EyesSmall, wash = EyesWash },
         };
 
@@ -357,6 +358,39 @@ namespace Uncrowned.Core.Levels
             _ => new Color(0.95f, 0.92f, 0.96f),
         };
 
+        // The Gilded Gate, dawn at the walls of Etheraion: the road and its toll, the inspection of eyes, the market, the
+        // gilding of the king's image, the guard and its hounds, the proclamations, the wall-works, the old postern, the
+        // barracks yard, the captain's ground.
+        static Piece[] GatePieces(int location) => location switch
+        {
+            1 => new[] { F("toll_booth", 0.1f), F("pilgrim_handcart", 0.36f), F("eye_waystone", 0.62f) },
+            2 => new[] { F("inspection_desk", 0.1f), F("eye_chart", 0.38f), F("confiscation_chest", 0.64f) },
+            3 => new[] { F("shuttered_stall", 0.1f), F("lily_cart", 0.38f), F("eye_fountain", 0.66f) },
+            4 => new[] { F("gilding_scaffold", 0.14f), F("marble_blocks", 0.42f), F("sculptors_bench", 0.7f) },
+            5 => new[] { F("sentry_box", 0.1f), F("hound_kennel", 0.38f), F("feeding_trough", 0.66f) },
+            6 => new[] { F("proclamation_pillar", 0.1f), F("herald_stand", 0.38f), F("torn_notices", 0.66f) },
+            7 => new[] { F("wall_crane", 0.14f), F("mortar_tub", 0.42f), F("stone_pallet", 0.7f) },
+            8 => new[] { F("postern_door", 0.12f), F("mounting_block", 0.4f), F("hitching_rail", 0.68f) },
+            9 => new[] { F("polishing_bench", 0.1f), F("boots_row", 0.38f), F("wash_trough", 0.66f) },
+            _ => new[] { F("oath_stone", 0.12f), F("shield_rack", 0.4f), F("gate_lion", 0.68f) },
+        };
+
+        static string[] GateSmall(int location) => location switch
+        {
+            1 => new[] { "toll_token", "apple", "bread_loaf" },
+            2 => new[] { "glass_eye", "quill", "dropped_seal" },
+            3 => new[] { "lily_petals", "apple", "eye_coin" },
+            4 => new[] { "chisel_chips", "gold_leaf", "chisel_chips" },
+            5 => new[] { "hound_bone", "azure_ribbon", "eye_coin" },
+            6 => new[] { "notice_scrap", "dropped_seal", "quill" },
+            7 => new[] { "chisel_chips", "bread_loaf", "toll_token" },
+            8 => new[] { "lily_petals", "azure_ribbon", "glass_eye" },
+            9 => new[] { "bread_loaf", "azure_ribbon", "eye_coin" },
+            _ => new[] { "gold_leaf", "lily_petals", "notice_scrap" },
+        };
+
+        static Color GateWash(int location) => new Color(1f, 0.95f, 0.9f);
+
         public static void Build(Transform level, LocationLayout layout, string zone, int location, float roadStart, float roadEnd)
         {
             var z = Zones[zone];
@@ -493,12 +527,15 @@ namespace Uncrowned.Core.Levels
             return y;
         }
 
+        /// <summary>Every piece and small thing 1.3x darker than its art (the user's call): scenery sits behind the play, not on it.</summary>
+        static readonly Color Dim = new(1f / 1.3f, 1f / 1.3f, 1f / 1.3f, 1f);
+
         static SpriteRenderer Place(Transform level, string name, Vector2 foot, int order, Color wash)
         {
             var sr = ArtKit.Place(level, Art + name, foot, order);
             float k = order == -11 || name.EndsWith("_stand") ? 0.82f : name is "great_oven" or "great_hearth" ? 0.72f : Depth.Prop;
             Depth.Push(sr, k);
-            sr.color *= wash;
+            sr.color *= wash * Dim;
             Live(level, sr, name);
             return sr;
         }
@@ -569,6 +606,7 @@ namespace Uncrowned.Core.Levels
                 case "ember_coals": Ambience.FireLight(level, P(0.5f, 0.5f), new Color(1f, 0.45f, 0.25f), 1.2f, 0.3f); break;
                 case "ghost_campfire":
                 case "ghost_brazier": Ambience.Pulse(level, P(0.5f, 0.7f), new Color(0.62f, 0.9f, 0.95f), 2.8f, 0.55f, 0.7f); break;
+                case "inspection_desk": Ambience.FireLight(level, P(0.9f, 0.75f), candle, 2f, 0.45f); break;
                 case "last_lamp": Ambience.FireLight(level, P(0.75f, 0.55f), fire, 2.6f, 0.6f); break;
                 case "echo_stone":
                 case "split_echo_stone":

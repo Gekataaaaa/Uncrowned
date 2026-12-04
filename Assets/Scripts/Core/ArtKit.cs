@@ -113,6 +113,7 @@ namespace Uncrowned.Core
             var sr = Place(parent, folder + "/road_top", new Vector2((x0 + x1) / 2f, y), RoadOrder);
             sr.drawMode = SpriteDrawMode.Tiled;
             sr.size = new Vector2(x1 - x0, RoadDepth);
+            Depth.Push(sr, Depth.Road);
             return sr;
         }
 
@@ -146,7 +147,7 @@ namespace Uncrowned.Core
             sr.transform.localScale = new Vector3(ViewScale, ViewScale, 1);
             if (path.EndsWith("/1_back"))
             {
-                sr.color = BackdropTint(sr.sprite, 0.16f);
+                sr.color = BackdropTint(sr.sprite, 0.12f);
                 if (Stands(sr.sprite)) sr.transform.position += Vector3.up * StandingLift;
             }
             return sr;
@@ -187,7 +188,7 @@ namespace Uncrowned.Core
 
         /// <summary>
         /// Keeps a backdrop layer behind the action: if its opaque pixels are brighter on average than
-        /// <paramref name="target"/> (luminance 0..1), it is tinted down toward it (never below x0.55, a hint cooler),
+        /// <paramref name="target"/> (luminance 0..1), it is tinted down toward it (never below x0.45, a hint cooler),
         /// so heroes, monsters, townsfolk and labels read against it. The dark Abyss layers stay as they are;
         /// the white halls of Etheraion and the walls of Lowgate get dimmed.
         /// </summary>
@@ -196,7 +197,7 @@ namespace Uncrowned.Core
             if (s == null) return Color.white;
             float lum = Luminance(s);
             if (lum <= target) return Color.white;
-            float f = Mathf.Clamp(target / lum, 0.55f, 1f);
+            float f = Mathf.Clamp(target / lum, 0.45f, 1f);
             return new Color(f, f, Mathf.Min(1f, f * 1.08f));
         }
 
@@ -226,7 +227,8 @@ namespace Uncrowned.Core
 
         /// <summary>
         /// Parallax backdrop from a folder of layers that follow the camera: 0_sky (fixed to the screen),
-        /// 1_far or 1_back and 2_mid (slower than the world, tiled sideways) and 4_fg (screen frame on top).
+        /// 1_far or 1_back and 2_mid (slower than the world, tiled sideways). What passes between the lens and the hero
+        /// moves with the world (GroundLife's Foreground); nothing is glued to the screen in front (the old 4_fg frame).
         /// </summary>
         public static Transform Backdrop(string folder, Camera cam)
         {
@@ -234,40 +236,43 @@ namespace Uncrowned.Core
             var c = cam.transform.position;
             float bottom = c.y - cam.orthographicSize;
             float widen = Mathf.Max(1f, cam.orthographicSize * 2f * cam.aspect / LayerW); // wider than 16:9
-            Layer(root, folder + "/0_sky", c.x, bottom, -100, 1f, 1f, false, widen, 0.2f);
-            Layer(root, folder + "/1_far", c.x, bottom, -90, 0.8f, 0.9f, true, 1f, 0.16f);
-            Layer(root, folder + "/1_back", c.x, bottom, -90, 0.8f, 0.9f, true, 1f, 0.16f);
-            Layer(root, folder + "/2_mid", c.x, bottom, -80, 0.55f, 0.8f, true, 1f, 0.14f);
-            Layer(root, folder + "/4_fg", c.x, bottom, 50, 1f, 1f, false, widen);
+            Layer(root, folder + "/0_sky", c.x, bottom, -100, 1f, 1f, false, widen, 0.15f);
+            Layer(root, folder + "/1_far", c.x, bottom, -90, 0.8f, 0.9f, true, 1f, 0.12f);
+            Layer(root, folder + "/1_back", c.x, bottom, -90, 0.8f, 0.9f, true, 1f, 0.12f);
+            Layer(root, folder + "/2_mid", c.x, bottom, -80, 0.55f, 0.8f, true, 1f, 0.11f);
             return root;
         }
+
+        const float BackDark = 1.3f;   // every backdrop layer is this many times darker than drawn
 
         static void Layer(Transform root, string path, float x, float y, int order, float fx, float fy, bool tile, float widen = 1f, float dimTo = 0f)
         {
             var sprite = Sprite(path, warnIfMissing: false);
             if (sprite == null) return;
             var tint = dimTo > 0f ? BackdropTint(sprite, dimTo) : Color.white;
+            tint = new Color(tint.r / BackDark, tint.g / BackDark, tint.b / BackDark, tint.a);   // the backdrop sits further back than the play plane
             var layer = new GameObject(System.IO.Path.GetFileName(path)).transform;
             layer.SetParent(root, false);
             // A layer of buildings standing on the ground stands on the road's far edge and stays put in height
             // when the camera rises after the hero, so its feet never slide off the road.
             // A cave ceiling (its top row all drawn) rises with the camera even so: its cut edge would show first.
             float top = order < 0 ? TopRow(sprite) : 0f;
-            bool stands = order > -100 && order < 0 && top < 0.9f && Stands(sprite);
+            bool stands = order > -100 && order < 0 && (path.Contains("/room") || top < 0.9f && Stands(sprite));   // a room's walls stand on its floor, doors and all
             layer.position = new Vector3(x, y + (stands ? StandingLift : 0f), 0);
             var p = layer.gameObject.AddComponent<ParallaxLayer>();
             p.factor = fx;
             // A layer that reaches the screen's top (a cave ceiling, shafts of light) rises with the camera: slower, it
             // showed its cut edge when the hero climbed high.
             p.factorY = stands ? 0f : top > 0f ? 1f : fy;
-            p.tileWidth = tile ? LayerW : 0;
+            float wide = sprite.rect.width / PPU;   // a layer may be several screens wide (Etheraion's rooms)
+            p.tileWidth = tile ? wide * ViewScale : 0;
             layer.localScale = new Vector3(ViewScale, ViewScale, 1);
             int copies = tile ? 1 : 0;
             for (int i = -copies; i <= copies; i++)
             {
                 var go = new GameObject("Tile " + i);
                 go.transform.SetParent(layer, false);
-                go.transform.localPosition = new Vector3(i * ScreenW, 0, 0);   // local units: the layer is scaled
+                go.transform.localPosition = new Vector3(i * wide, 0, 0);   // local units: the layer is scaled
                 go.transform.localScale = new Vector3(widen, 1, 1);
                 var sr = go.AddComponent<SpriteRenderer>();
                 sr.sprite = sprite;
@@ -288,8 +293,8 @@ namespace Uncrowned.Core
                 if (LayerLights.TryGetValue(path, out var lights))
                     foreach (var (px, color, radius, intensity) in lights)
                     {
-                        // Image pixels (from the top-left, as the generator draws them) to the tile's local units.
-                        var local = new Vector2((px.x - sprite.pivot.x) / PPU, (sprite.rect.height - px.y - sprite.pivot.y) / PPU);
+                        // Image pixels (from the top-left of the 320x180 screen; a taller layer goes on above it) to the tile's local units.
+                        var local = new Vector2((px.x - sprite.pivot.x) / PPU, (ScreenH * PPU - px.y - sprite.pivot.y) / PPU);
                         // Additive (Renderer2D blend style 1): a multiplied light barely shows on the layer's dark
                         // walls, while an added one reads as the candles' halo.
                         Ambience.FireLight(go.transform, go.transform.TransformPoint(local), color, radius, intensity).blendStyleIndex = 1;
@@ -303,12 +308,13 @@ namespace Uncrowned.Core
         /// </summary>
         static readonly Dictionary<string, (Vector2 px, Color color, float radius, float intensity)[]> LayerLights = new()
         {
-            // Royal Halls: a chandelier of five candles at x = 0 (shared by two tiles) and 160 (kingdom.py halls_layers).
-            ["Backgrounds/3-3_RoyalHalls/2_mid"] = new[]
-            {
-                (new Vector2(0, 27), new Color(1f, 0.72f, 0.29f), 2.8f, 0.28f),
-                (new Vector2(160, 27), new Color(1f, 0.72f, 0.29f), 2.8f, 0.28f),
-            },
+            // Etheraion's rooms (halls_rooms.py): the ballroom's chandeliers, and the sky's colour round big windows.
+            ["Backgrounds/3-3_RoyalHalls/room1/1_far"] = new[] { (new Vector2(116, 106), new Color(1f, 0.5f, 0.3f), 3.0f, 0.16f), (new Vector2(358, 112), new Color(1f, 0.5f, 0.3f), 1.8f, 0.12f), (new Vector2(388, 112), new Color(1f, 0.5f, 0.3f), 1.8f, 0.12f) },
+            ["Backgrounds/3-3_RoyalHalls/room4/2_mid"] = new[] { (new Vector2(105, 73), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(378, 69), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(700, 73), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(973, 69), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(1295, 73), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(1568, 69), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(1890, 73), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(2163, 69), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(2485, 73), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(2758, 69), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(3080, 73), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f), (new Vector2(3353, 69), new Color(1f, 0.72f, 0.29f), 2.4f, 0.3f) },
+            ["Backgrounds/3-3_RoyalHalls/room5/1_far"] = new[] { (new Vector2(65, 102), new Color(0.55f, 0.65f, 1f), 3.0f, 0.18f), (new Vector2(430, 102), new Color(0.55f, 0.65f, 1f), 2.6f, 0.18f) },
+            ["Backgrounds/3-3_RoyalHalls/room7/1_far"] = new[] { (new Vector2(192, 101), new Color(0.35f, 0.8f, 0.8f), 3.0f, 0.2f) },
+            ["Backgrounds/3-3_RoyalHalls/room9/1_far"] = new[] { (new Vector2(54, 96), new Color(1f, 0.4f, 0.45f), 3.0f, 0.2f), (new Vector2(170, 96), new Color(0.4f, 0.6f, 1f), 2.6f, 0.2f), (new Vector2(326, 96), new Color(1f, 0.8f, 0.4f), 3.8f, 0.22f), (new Vector2(469, 96), new Color(0.5f, 0.9f, 0.5f), 2.6f, 0.18f), (new Vector2(585, 96), new Color(0.65f, 0.45f, 1f), 3.0f, 0.2f) },
+            ["Backgrounds/3-3_RoyalHalls/room10/1_far"] = new[] { (new Vector2(306, 96), new Color(1f, 0.35f, 0.2f), 4.5f, 0.25f) },
         };
     }
 }

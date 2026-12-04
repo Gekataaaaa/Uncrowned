@@ -23,6 +23,8 @@ namespace Uncrowned.Items
         static ItemDrop bidNow, bidPrev;
         static float bidNowKey;
         static int bidFrame = -1;
+        /// <summary>A drop by the hero's feet takes E this frame (gates leave it to the drop).</summary>
+        public static bool TakesE => bidPrev != null && Time.frameCount - bidFrame <= 1;
 
         static void Tick()
         {

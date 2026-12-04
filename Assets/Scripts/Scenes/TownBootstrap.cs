@@ -53,6 +53,8 @@ namespace Uncrowned.Scenes
             }
         }
 
+        const float BackX = -4f;
+        MapLoc behind;   // where the gate back leads, if anywhere
         Transform hero;
         readonly System.Collections.Generic.List<(float x, Service? svc, string name, float top, SpriteRenderer sr)> npcs = new();
         string townId;
@@ -68,7 +70,7 @@ namespace Uncrowned.Scenes
             if (s == null) return;
             float h = s.rect.height;
             float y = Back(x);
-            ArtKit.Place(level, path, new Vector2(x, y), -30, new Vector2(16, h - 1));
+            Depth.Push(ArtKit.Place(level, path, new Vector2(x, y), -30, new Vector2(16, h - 1)), Depth.Building);
             Vector2 At(float px, float py) => new(x + (px - 16f) / ArtKit.PPU, y + (h - 1f - py) / ArtKit.PPU);
             bool large = path.EndsWith("house_large");
             if (path.Contains("GallowsRest"))
@@ -113,12 +115,21 @@ namespace Uncrowned.Scenes
         void Awake()
         {
             Physics2D.IgnoreLayerCollision(Arena.CharacterLayer, Arena.CharacterLayer, true);
-            Arena.MinX = 0;
+            Time.timeScale = 1f;
+            var place = WorldMapData.Get(GameState.CurrentStageId);
+            string here = (place != null && place.kind == NodeKind.Town ? place.id : "town") + "#0";
+            bool atFarEnd = Travel.Arrive(here);
+            behind = Travel.Behind(here);
+            Arena.MinX = behind != null ? -8f : 0f;   // room for the gate back, left of the first house
             Arena.MaxX = Length;
 
-            hero = PlayerFactory.Create(new Vector2(4, 1.5f), withCombat: false).transform;
+            var player = PlayerFactory.Create(new Vector2(atFarEnd ? ExitX - 3f : 4f, 1.5f), withCombat: true);
+            hero = player.transform;
+            HeroStats.Current.ApplyTo(player);
+            LevelHero.Player = player.GetComponent<Combat.Health>();
             LevelKit.SetupCamera(LevelKit.Town, hero);
             LevelKit.EnsureGlobalLight();
+            if (atFarEnd) FindAnyObjectByType<CameraFollow>().SnapTo(hero.position);
             new GameObject("GameFeel").AddComponent<GameFeel>();
 
             // Each town has its own look (Tools/ArtGen/towns.py); Lastlight keeps its cave (Art/Town).
@@ -135,22 +146,22 @@ namespace Uncrowned.Scenes
             Steps(level, folder);
             // Pebbles, grass and cracks on the ground, dark shapes near the lens, birds or bats far off
             // (Core/GroundLife.cs), and a faint light on the hero if the town is too dark to see him.
-            GroundLife.Build(level, folder, -10f, Length + 10f, Floor, _ => true, town.id.GetHashCode());
+            GroundLife.Build(level, folder, -14f, Length + 10f, Floor, _ => true, town.id.GetHashCode());
             BackgroundLife.Create(folder);
-            HeroLight.IfDark(folder, hero);
+            HeroLight.Add(folder, hero);
 
             // Buildings: pivots are the bottom of the left wall (the sprites leave room for glow and smoke).
             var windowLight = town.id switch { "town2" => new Color(0.5f, 1f, 0.9f), "town4" => new Color(1f, 0.85f, 0.6f), _ => new Color(1f, 0.72f, 0.4f) };
             House(level, houses + "/house_large", 1f, windowLight);
             House(level, houses + "/house_small", 14f, windowLight);
             float yard = Back(38f);
-            ArtKit.Place(level, "Town/Objects/forge", new Vector2(38f, yard), -30, new Vector2(10, 91));
+            Depth.Push(ArtKit.Place(level, "Town/Objects/forge", new Vector2(38f, yard), -30, new Vector2(10, 91)), Depth.Building);
             // The forge breathes: its mouth glows and throws sparks, its stack smokes.
             Ambience.FireLight(level, new Vector2(39.2f, yard + 1.2f), new Color(1f, 0.5f, 0.2f), 3f, 0.7f);
             Ambience.SparksAt(level, new Vector2(39.2f, yard + 1.3f), new Color(1f, 0.6f, 0.2f), 1.5f);
             Ambience.Smoke(level, new Vector2(40.25f, yard + 5.75f), new Color(0.5f, 0.48f, 0.54f, 0.45f));
             // The altar of salvage stands alone by the road out (x 52.4).
-            if (folder != "Town") ArtKit.Place(level, folder + "/landmark", new Vector2(30.5f, Back(30.5f)), -32);
+            if (folder != "Town") Depth.Push(ArtKit.Place(level, folder + "/landmark", new Vector2(30.5f, Back(30.5f)), -32), Depth.Building);
             if (folder == "Towns/Cinderwatch")   // the watchfire on top of the tower (Tools/ArtGen/towns.py landmark)
             {
                 var fireTop = new Vector2(30.5f, Back(30.5f) + 104f / ArtKit.PPU);
@@ -195,14 +206,17 @@ namespace Uncrowned.Scenes
             // Road out.
             float road = Back(ExitX);
             Waygate.ForTown(level, town.id, new Vector2(ExitX, road));
+            if (behind != null) Waygate.ForTown(level, town.id, new Vector2(BackX, Back(BackX)));
+
+            var hud = new GameObject("HUD").AddComponent<Hud>();
+            hud.player = LevelHero.Player;
+            hud.combat = player.GetComponent<WarriorCombat>();
+            hud.placeName = town.title.ToUpperInvariant();
 
             var ui = UiKit.Canvas("Town UI");
             townUi = ui.GetComponent<Canvas>();
-            UiKit.Button(ui, "Crown Shop", new Vector2(1, 1), new Vector2(-130, -50), new Vector2(220, 56), ShopUi.Open, 22);
-            UiKit.Banner(ui, town.title.ToUpperInvariant(), new Vector2(0.5f, 1), new Vector2(0, -60), 560, 38);
+            UiKit.Button(ui, "Crown Shop", new Vector2(1, 1), new Vector2(-155, -370), new Vector2(220, 56), ShopUi.Open, 22);
             TextPlate.Add(UiKit.Text(ui, WorldMapData.Regions[town.region], 22, new Vector2(0.5f, 1), new Vector2(0, -118), new Vector2(800, 30), color: UiKit.Muted));
-            TextPlate.Add(UiKit.Text(ui, "A / D - walk    Space - jump    E - talk    I - inventory    K - passives    U - skills    Esc - pause", 18, new Vector2(0, 0), new Vector2(470, 36), new Vector2(900, 30),
-                TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.5f)));
         }
 
         /// <summary>A rope of lanterns between its two posts (8 units wide, left edge at x), each bulb with its own flickering light.</summary>
@@ -231,6 +245,7 @@ namespace Uncrowned.Scenes
             {
                 // Things stand on the far edge of the road; a puddle lies on the road itself.
                 var sr = ArtKit.Place(level, P + name, new Vector2(x, name == "puddle" ? Floor(x) + ArtKit.RoadDepth * 0.35f : Back(x)), order);
+                Depth.PushProp(sr, name, Depth.Prop);
                 if (name == "puddle") Ambience.Puddle(level, sr);   // splashes and rings
             }
             void Lamp(float x)
@@ -295,21 +310,25 @@ namespace Uncrowned.Scenes
         {
             townUi.enabled = !GameMenus.AnyOpen;   // its banner and Crown Shop button showed under the windows
             if (SceneTransition.Busy) return;
-            if (GameMenus.Handle()) return;
-            bool atExit = hero.position.x > ExitX - 2.5f;
+            if (GameMenus.Handle() || Time.frameCount == WorldMapBootstrap.LastClosedFrame) return;
+            bool atExit = hero.position.x > ExitX - 2.5f, atBack = behind != null && Mathf.Abs(hero.position.x - BackX) < 2.5f;
             elderMark.text = Story.Quests.Marker(Story.Talk.ElderOf(townId).name);
             (float x, Service? svc, string name, float top, SpriteRenderer sr)? near = null;
             foreach (var n in npcs)
                 if (Mathf.Abs(hero.position.x - n.x) < 1.6f) near = n;
             if (atExit) InteractPrompt.Show(new Vector3(ExitX, Back(ExitX) + 2.6f, 0), "Leave for the world map");
+            else if (atBack) InteractPrompt.Show(new Vector3(BackX, Back(BackX) + 2.6f, 0), "Back to " + Travel.Name(behind));
             else if (near.HasValue) InteractPrompt.Show(new Vector3(near.Value.x, near.Value.top, 0), Action(near.Value.svc));
 
             var kb = Keyboard.current;
             if (kb == null) return;
             if (kb.escapeKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame) { PauseMenu.Open(); return; }
+            if (kb.mKey.wasPressedThisFrame) { WorldMapBootstrap.OpenOverlay(); return; }
             if (near.HasValue && kb.eKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame) { TalkTo(near.Value.svc, near.Value.name, near.Value.sr); return; }
             if (atExit && kb.eKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame)
                 SceneTransition.Load(GameState.WorldMapScene);
+            else if (atBack && kb.eKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame)
+                Travel.GoBack(behind);
         }
     }
 }

@@ -32,6 +32,8 @@ namespace Uncrowned.Enemies
         public float BossArenaEnd => Layout.bossArenaEnd;
         /// <summary>Where the road ends: the boss arena, or the exit gate.</summary>
         public float RoadEnd => Layout == null ? 0f : HasBoss ? Layout.bossArenaStart : Layout.exitX;
+        /// <summary>The hero came in at the far end (Travel): portals and ambushes wait until he walks back to them.</summary>
+        public bool FromExit;
         public State Current { get; private set; } = State.Road;
         public Enemy Boss { get; private set; }
         public string LocationLabel { get; private set; }
@@ -62,6 +64,7 @@ namespace Uncrowned.Enemies
             var rng = new System.Random(Tier * 31 + 7);
             foreach (var g in Layout.spawns)
             {
+                if (FromExit && g.x1 > player.transform.position.x - 16f) continue;   // no fight on top of him as he steps out
                 int n = g.grunts + g.brutes;
                 float step = n > 1 ? Mathf.Min(1.4f, (g.x1 - g.x0) / (n - 1)) : 0;
                 float x = n > 1 ? (g.x0 + g.x1) / 2f - step * (n - 1) / 2f : (g.x0 + g.x1) / 2f;
@@ -101,10 +104,10 @@ namespace Uncrowned.Enemies
             {
                 case State.Road:
                     foreach (var p in Layout.portals)
-                        if (!p.done && px > p.triggerX) { p.done = true; StartCoroutine(PortalSpawn(p.spawnX, p.floor, p.count, null)); }
+                        if (!p.done && px > p.triggerX && (!FromExit || px < p.triggerX + 14f)) { p.done = true; StartCoroutine(PortalSpawn(p.spawnX, p.floor, p.count, null)); }
 
                     foreach (var a in Layout.ambushes)
-                        if (!a.done && px > a.trigger) { a.done = true; StartCoroutine(Ambush(a)); return; }
+                        if (!a.done && px > a.trigger && (!FromExit || px < a.x1 - 1f)) { a.done = true; StartCoroutine(Ambush(a)); return; }
 
                     if (HasBoss && px > BossArenaStart + 2f)
                     {

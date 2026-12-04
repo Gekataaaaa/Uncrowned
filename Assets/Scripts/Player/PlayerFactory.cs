@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Uncrowned.Player
 {
-    /// <summary>Builds the hero GameObject for stages (with combat) and for the town (without).</summary>
+    /// <summary>Builds the hero GameObject for locations and towns (with combat) or without it.</summary>
     public static class PlayerFactory
     {
         /// <summary>Half the collider height; the knight is ~29 px (~1.8 units) tall at 16 PPU.</summary>

@@ -29,6 +29,7 @@ namespace Uncrowned.EditorTools
             string file = System.IO.Path.GetFileNameWithoutExtension(assetPath);
             bool backdropLayer = file is "0_sky" or "1_far" or "1_back" or "2_mid";
             ti.isReadable = assetPath.Contains("/Mobs/") || backdropLayer;
+            if (backdropLayer) ti.maxTextureSize = 8192;   // Etheraion's rooms are several screens wide (halls_rooms.py)
 
             var settings = new TextureImporterSettings();
             ti.ReadTextureSettings(settings);

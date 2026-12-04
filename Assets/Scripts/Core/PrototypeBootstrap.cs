@@ -20,7 +20,8 @@ namespace Uncrowned.Core
         StageDirector stage;
         GameObject exitGate;
         float exitX;
-        float clearedAt = -1f;
+        MapLoc behind;   // where the gate at the start leads back to, if anywhere
+        const float BackX = 3.2f;
 
         void Awake()
         {
@@ -49,15 +50,28 @@ namespace Uncrowned.Core
             stage.stageId = GameState.CurrentStageId;
             stage.locationIndex = GameState.CurrentLocation;
             stage.theme = theme;
+            if (Levels.HallsScenery.Has(stage.stageId)) theme.folder = Levels.HallsScenery.Folder(stage.locationIndex);   // each location is its own room
             stage.Init();
 
             var layout = stage.Layout;
             float end = layout.length;
+            bool rift = Rift.IsHere(stage.stageId, stage.locationIndex);
+            if (Travel.Arrive(GameState.CurrentLocationId) && !rift && !layout.hasBoss)
+            {
+                // Back from the next place: at the far end (a boss's lair is entered from its start).
+                stage.FromExit = true;
+                float x = layout.exitX - 3f;
+                player.transform.position = new Vector3(x, layout.FloorAt(x) + 1.5f, 0);
+                Object.FindAnyObjectByType<CameraFollow>().SnapTo(player.transform.position);
+            }
+            if (!rift) behind = Travel.Behind(GameState.CurrentLocationId);
             var level = LevelKit.LevelRoot();
             ArtKit.Backdrop(theme.folder, Camera.main);
             LocationBuilder.BuildTerrain(level, layout, theme.folder, layout.hasBoss ? stage.BossArenaStart : end + 30f);
             LocationBuilder.Build(level, layout, theme.folder);
-            BuildRoadProps(level, theme, layout, stage.RoadEnd);
+            if (Levels.HallsScenery.Has(stage.stageId)) Levels.HallsScenery.Build(level, layout, stage.locationIndex, behind != null ? BackX + 3f : 0f, stage.RoadEnd);
+            else BuildRoadProps(level, theme, layout, stage.RoadEnd, behind != null ? BackX + 3f : 0f);
+            if (behind != null) Waygate.ForStage(level, stage.stageId, new Vector2(BackX, layout.FloorAt(BackX) + ArtKit.RoadDepth));
             if (layout.hasBoss)
             {
                 ArtKit.GroundStrip(level, theme.arena + "/ground_tile", stage.BossArenaStart, end + 30f);
@@ -76,7 +90,7 @@ namespace Uncrowned.Core
             GroundLife.Build(level, theme.folder, -5f, roadArt, layout.FloorAt, x => layout.FlatGround(x, 0.6f), stage.stageId.GetHashCode() + stage.locationIndex);
             if (layout.hasBoss) GroundLife.Build(level, theme.arena, stage.BossArenaStart, end + 10f, _ => 0f, _ => true, stage.stageId.GetHashCode() + 7);
             BackgroundLife.Create(theme.folder);
-            HeroLight.IfDark(theme.folder, player.transform);
+            HeroLight.Add(theme.folder, player.transform);
 
             var hud = new GameObject("HUD").AddComponent<Hud>();
             hud.player = playerHealth;
@@ -90,7 +104,7 @@ namespace Uncrowned.Core
         }
 
         /// <summary>Decorations only where the ground is open: not inside ledges, walls or narrow passages.</summary>
-        static void BuildRoadProps(Transform level, StageTheme theme, LocationLayout layout, float roadEnd)
+        static void BuildRoadProps(Transform level, StageTheme theme, LocationLayout layout, float roadEnd, float roadStart)
         {
             var rng = new System.Random(5);
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
@@ -98,9 +112,11 @@ namespace Uncrowned.Core
             bool Level(float x, float half) => Mathf.Approximately(layout.FloorAt(x - half), layout.FloorAt(x)) && Mathf.Approximately(layout.FloorAt(x + half), layout.FloorAt(x));
             for (float x = R(2f, 5f); x < roadEnd - 3f; x += R(2.5f, 7f))
             {
-                if (!layout.FlatGround(x) || !Level(x, 1f)) continue;
+                if (x < roadStart || !layout.FlatGround(x) || !Level(x, 1f)) continue;
                 var p = theme.groundProps[rng.Next(theme.groundProps.Length)];
-                Ambience.Animate(level, ArtKit.Place(level, p.path, new Vector2(x, layout.FloorAt(x) + ArtKit.RoadDepth * (p.path.EndsWith("/puddle") ? 0.35f : 1f)), -12, p.pivot), p.path);   // on the far edge of the road (a puddle on the road)   // fires burn, crystals glow
+                var prop = ArtKit.Place(level, p.path, new Vector2(x, layout.FloorAt(x) + ArtKit.RoadDepth * (p.path.EndsWith("/puddle") ? 0.35f : 1f)), -12, p.pivot);
+                Depth.PushProp(prop, p.path, Depth.Prop);
+                Ambience.Animate(level, prop, p.path);   // on the far edge of the road (a puddle on the road)   // fires burn, crystals glow
             }
             if (theme.ceilingProp.path != null)
                 for (float x = R(8f, 14f); x < roadEnd - 5f; x += R(18f, 30f))
@@ -109,7 +125,11 @@ namespace Uncrowned.Core
             if (theme.wallProp.path != null)
                 for (float x = R(6f, 12f); x < roadEnd - 5f; x += R(14f, 24f))
                     if (Level(x, 1.5f))   // on the local ground (dips and rises included), never across a step
-                        Ambience.Animate(level, ArtKit.Place(level, theme.wallProp.path, new Vector2(x, layout.FloorAt(x) + ArtKit.RoadDepth), -75, theme.wallProp.pivot), theme.wallProp.path);
+                    {
+                        var wall = ArtKit.Place(level, theme.wallProp.path, new Vector2(x, layout.FloorAt(x) + ArtKit.RoadDepth), -75, theme.wallProp.pivot);
+                        Depth.PushProp(wall, theme.wallProp.path, Depth.Wall);
+                        Ambience.Animate(level, wall, theme.wallProp.path);
+                    }
         }
 
         /// <summary>
@@ -138,7 +158,7 @@ namespace Uncrowned.Core
                 ArtKit.WorldLayer(level, theme.arena + "/1_back", x + ArtKit.LayerW / 2f, -70);   // lifted onto the road's far edge if it stands on the ground
             float throneX = end - (theme.throne.path == "Backgrounds/Props/bone_throne" ? 7f : 6f);   // the bone throne is wide: clear of the gate
             if (theme.throne.path != null)
-                ArtKit.Place(level, theme.throne.path, new Vector2(throneX, Arena.GroundY + ArtKit.RoadDepth), -60, theme.throne.pivot);
+                Depth.PushProp(ArtKit.Place(level, theme.throne.path, new Vector2(throneX, Arena.GroundY + ArtKit.RoadDepth), -60, theme.throne.pivot), theme.throne.path, Depth.Building);
             // The light pools are drawn around the throne at x = 230 px of the 320 px layer.
             ThroneLights(level, theme.arena, throneX);
 
@@ -153,11 +173,6 @@ namespace Uncrowned.Core
             if (cleared && !exitGate.activeSelf) exitGate.SetActive(true);
             if (SceneTransition.Busy) return;
 
-            // A closed rift holds the hero at the gate for a moment so its result can be read.
-            if (cleared && clearedAt < 0) clearedAt = Time.time;
-            bool riftHold = Rift.Result != null && Rift.Zone == stage.stageId && Rift.Location == stage.locationIndex && Time.time - clearedAt < 3.5f;
-            if (cleared && !riftHold && playerHealth.transform.position.x > exitX - 1.5f) { Leave(); return; }
-
             var kb = Keyboard.current;
             if (kb == null) return;
             // Inventory (I) and skill tree (K) pause the fight while open; Esc closes them first.
@@ -168,16 +183,36 @@ namespace Uncrowned.Core
             if (kb.escapeKey.wasPressedThisFrame) { PauseMenu.Open(); return; }
             if (kb.mKey.wasPressedThisFrame) { Uncrowned.Scenes.WorldMapBootstrap.OpenOverlay(); return; }
 
+            // The gates, both with E: out to the map (or the town after a boss), and back where the road came from.
+            if (!playerHealth.IsDead && !Uncrowned.Items.ItemDrop.TakesE)
+            {
+                float x = playerHealth.transform.position.x;
+                bool e = kb.eKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame;
+                if (cleared && x > exitX - 2.5f)
+                {
+                    var town = TownAhead;
+                    InteractPrompt.Show(exitGate.transform.position + new Vector3(0, 2.6f, 0), town != null ? "Travel to " + town.title : "Leave for the world map");
+                    if (e) { Leave(); return; }
+                }
+                else if (behind != null && x < BackX + 2f && (stage.Current is StageDirector.State.Road or StageDirector.State.Cleared))
+                {
+                    InteractPrompt.Show(new Vector3(BackX, stage.Layout.FloorAt(BackX) + ArtKit.RoadDepth + 2.6f, 0), "Back to " + Travel.Name(behind));
+                    if (e) { Travel.GoBack(behind); return; }
+                }
+            }
+
             if (!kb.enterKey.wasPressedThisFrame) return;
             if (cleared) Leave();   // a fallen hero chooses on the death screen (DeathScreen)
         }
+
+        MapNode TownAhead => stage.HasBoss ? WorldMapData.TownAfter(stage.stageId) : null;
 
         void Leave()
         {
             Rift.End();
             // The road branches, so after a location the hero picks the next one on the map;
             // after a boss he walks on to the town, if one waits there.
-            var town = stage.HasBoss ? WorldMapData.TownAfter(stage.stageId) : null;
+            var town = TownAhead;
             if (town == null) { SceneTransition.Load(GameState.WorldMapScene); return; }
             GameState.CurrentStageId = town.id;
             SceneTransition.Load(town);

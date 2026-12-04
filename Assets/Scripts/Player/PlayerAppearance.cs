@@ -65,6 +65,7 @@ namespace Uncrowned.Player
             }
             // The knight pack is one combined figure, so everything is in the Body layer for now.
             Equip(AppearanceSlot.Body, "knight");
+            Core.HeroRim.Add(layers[AppearanceSlot.Body]);
         }
 
         /// <summary>Puts on a visual set by sprite prefix (null or empty to take it off). Works any time.</summary>

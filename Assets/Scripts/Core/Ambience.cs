@@ -227,6 +227,7 @@ namespace Uncrowned.Core
             hook.position = new Vector3(x, top, 0);
             var s = ArtKit.Sprite(path);
             var sr = ArtKit.Place(hook, path, Vector2.zero, order);
+            Depth.PushProp(sr, path, Depth.Wall);
             if (s != null) sr.transform.localPosition = new Vector3(0, -(s.rect.height - s.pivot.y) / ArtKit.PPU, 0);   // hang below the hook by its top
             MoreChain(parent, sr);
             var sw = hook.gameObject.AddComponent<Sway>();
@@ -340,11 +341,11 @@ namespace Uncrowned.Core
                     break;
                 case "crystal_violet_small":
                 case "crystal_violet_large":
-                    Pulse(parent, (Vector2)b.center, new Color(0.7f, 0.45f, 1f), b.size.y + 1.2f, 0.45f);
+                    Pulse(parent, (Vector2)b.center, new Color(0.7f, 0.45f, 1f), b.size.y + 1.2f, 0.45f * Depth.PropLight);
                     break;
                 case "crystal_teal_small":
                 case "crystal_teal_large":
-                    Pulse(parent, (Vector2)b.center, new Color(0.35f, 0.95f, 0.9f), b.size.y + 1.2f, 0.45f);
+                    Pulse(parent, (Vector2)b.center, new Color(0.35f, 0.95f, 0.9f), b.size.y + 1.2f, 0.45f * Depth.PropLight);
                     break;
                 case "puddle":
                     Puddle(parent, sr);
@@ -381,6 +382,7 @@ namespace Uncrowned.Core
             up.transform.position = new Vector3(b.center.x, b.max.y, 0);
             up.sprite = Sprite.Create(prop.sprite.texture, new Rect(r.x, r.yMax - rows, r.width, rows), new Vector2(0.5f, 0f), prop.sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
             up.sortingOrder = prop.sortingOrder;
+            up.color = prop.color;
             up.drawMode = SpriteDrawMode.Tiled;
             up.size = new Vector2(r.width / ArtKit.PPU, 12f);
         }
@@ -392,6 +394,7 @@ namespace Uncrowned.Core
             hook.SetParent(parent, false);
             hook.position = new Vector3(x, top, 0);
             var sr = ArtKit.Place(hook, path, new Vector2(x, top), order, pivotPx);
+            Depth.PushProp(sr, path, Depth.Wall);
             MoreChain(parent, sr);
             var sw = hook.gameObject.AddComponent<Sway>();
             bool heavy = path.EndsWith("_cage") || path.EndsWith("_chandelier");   // long and heavy: its bottom swept a whole metre

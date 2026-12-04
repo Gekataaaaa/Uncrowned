@@ -228,6 +228,7 @@ namespace Uncrowned.Player
             controller.FacingLocked = (actionLock > 0 && !tempest) || ulting;
             if (!ulting) controller.SpeedMultiplier = busy > 0 && !tempest ? attackMoveSpeed : 1f;
             if (health.IsDead || ulting || actionLock > 0) return;
+            if (UI.GameMenus.AnyOpen || UI.SceneTransition.Busy) return;   // towns do not pause under their windows
 
             var kb = Keyboard.current;
             var mouse = Mouse.current;

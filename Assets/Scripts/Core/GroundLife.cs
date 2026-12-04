@@ -83,6 +83,7 @@ namespace Uncrowned.Core
                             bool front = rnd.NextDouble() < 0.3;   // some blades stand in front of the feet
                             var sr = ArtKit.Place(root, tufts[rnd.Next(tufts.Count)], new Vector2(tx, y - 0.02f), front ? 12 : -8);
                             sr.flipX = rnd.NextDouble() < 0.5;
+                            Depth.Push(sr, Depth.Near);
                             sr.gameObject.AddComponent<GrassTuft>();
                         }
                     }
@@ -90,6 +91,7 @@ namespace Uncrowned.Core
                     {
                         var sr = ArtKit.Place(root, edges[rnd.Next(edges.Count)], new Vector2(x, y - 1f / ArtKit.PPU), -8);
                         sr.flipX = rnd.NextDouble() < 0.5;
+                        Depth.Push(sr, Depth.Near);
                     }
                 }
 
@@ -102,7 +104,7 @@ namespace Uncrowned.Core
                     bool grass = tufts.Count > 0 && rnd.NextDouble() < 0.5;
                     var sr = ArtKit.Place(root, grass ? tufts[rnd.Next(tufts.Count)] : edges[rnd.Next(edges.Count)], new Vector2(x, y - 1f / ArtKit.PPU), -34);
                     sr.flipX = rnd.NextDouble() < 0.5;
-                    sr.color = new Color(0.82f, 0.82f, 0.86f);   // a step further from the light
+                    Depth.Push(sr, Depth.Rubble);   // a step further from the light
                     if (grass) sr.gameObject.AddComponent<GrassTuft>();
                 }
 
@@ -118,7 +120,7 @@ namespace Uncrowned.Core
 
             // Near the lens: dark shapes along the bottom of the screen, sliding past faster than the ground.
             if (fgs.Count > 0)
-                for (float x = x0 + R(2f, 6f); x < x1 + 10f; x += R(7f, 15f))
+                for (float x = x0 + R(2f, 6f); x < x1 + 10f; x += R(5f, 12f))
                 {
                     var sr = ArtKit.Place(root, fgs[rnd.Next(fgs.Count)], new Vector2(x, 0), 45);
                     sr.flipX = rnd.NextDouble() < 0.5;
@@ -316,12 +318,12 @@ namespace Uncrowned.Core
         }
     }
 
-    /// <summary>A faint light around the hero, only where the backdrop is so dark that he gets lost in it.</summary>
+    /// <summary>A faint light around the hero, stronger where the backdrop is so dark that he gets lost in it.</summary>
     public static class HeroLight
     {
         const float DarkBelow = 0.085f;
 
-        public static void IfDark(string folder, Transform hero)
+        public static void Add(string folder, Transform hero)
         {
             float sum = 0; int n = 0;
             foreach (var layer in new[] { "/0_sky", "/2_mid" })
@@ -331,14 +333,14 @@ namespace Uncrowned.Core
                 sum += ArtKit.Luminance(s);
                 n++;
             }
-            if (n == 0 || sum / n >= DarkBelow) return;
+            bool dark = n > 0 && sum / n < DarkBelow;
             var go = new GameObject("Hero Light");
             go.transform.SetParent(hero, false);
             go.transform.localPosition = new Vector3(0, 0.2f, 0);
             var l = go.AddComponent<Light2D>();
             l.lightType = Light2D.LightType.Point;
             l.color = new Color(0.8f, 0.82f, 1f);
-            l.intensity = 0.4f;
+            l.intensity = dark ? 0.45f : 0.22f;
             l.pointLightOuterRadius = 2.8f;
             l.pointLightInnerRadius = 0.3f;
             l.falloffIntensity = 0.7f;

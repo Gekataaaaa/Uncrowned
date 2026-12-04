@@ -179,7 +179,7 @@ namespace Uncrowned.Player
             if (pc != null) pc.PotionSpeed = MoveMult;
 
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb != null)
+            if (kb != null && !UI.GameMenus.AnyOpen)
             {
                 if (kb.digit1Key.wasPressedThisFrame) Drink(Potion.Heal);
                 if (kb.digit2Key.wasPressedThisFrame) Drink(Potion.Mana);

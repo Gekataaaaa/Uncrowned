@@ -13,7 +13,9 @@ namespace Uncrowned.UI
     {
         public Health player;
         public WarriorCombat combat;
+        /// <summary>The location's director; null in a town, which shows <see cref="placeName"/> instead.</summary>
         public StageDirector stage;
+        public string placeName;
 
         Font font;
         Image hpFill;
@@ -140,7 +142,7 @@ namespace Uncrowned.UI
             // Boss bar under the banner, only during the boss fight: low and narrow enough to clear the hero's
             // health / mana / experience bars on the left and the menu buttons on the right; its health on it.
             var bossBg = Bar(root, "Boss", new Vector2(0.5f, 1), new Vector2(0, -205), new Vector2(700, 30), new Color(0.62f, 0.2f, 0.72f), out bossBar);
-            bossName = UiKit.Text(bossBg.transform, stage.bossName, 22, new Vector2(0.5f, 1), new Vector2(0, 18), new Vector2(700, 30), color: new Color(0.95f, 0.85f, 1f));
+            bossName = UiKit.Text(bossBg.transform, stage != null ? stage.bossName : "", 22, new Vector2(0.5f, 1), new Vector2(0, 18), new Vector2(700, 30), color: new Color(0.95f, 0.85f, 1f));
             bossName.font = UiKit.TitleFont;
             bossHp = UiKit.Numeric(UiKit.Text(bossBg.transform, "", 17, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(700, 30), color: Color.white), 22);
             bossHp.raycastTarget = false;
@@ -330,7 +332,7 @@ namespace Uncrowned.UI
                 potionCds[i].fillAmount = belt != null ? belt.CooldownFraction(p) : 0f;
             }
 
-            bool bossFight = stage.Current == StageDirector.State.BossFight && stage.Boss != null;
+            bool bossFight = stage != null && stage.Current == StageDirector.State.BossFight && stage.Boss != null;
             bossBarRoot.SetActive(bossFight);
             if (bossFight)
             {
@@ -338,7 +340,8 @@ namespace Uncrowned.UI
                 bossHp.text = $"{UiKit.Num(Mathf.Ceil(stage.Boss.Health.Current))} / {UiKit.Num(stage.Boss.Health.max)}";
             }
 
-            waveText.text = Rift.Active && stage.Current != StageDirector.State.Cleared
+            if (stage == null) waveText.text = placeName;
+            else waveText.text = Rift.Active && stage.Current != StageDirector.State.Cleared
                 ? $"RIFT  |  {Rift.Clock(Rift.Elapsed)}  |  par {Rift.Clock(Rift.Par)}  |  {(Rift.Collapsed ? "COLLAPSED" : Rift.Rank(Rift.Elapsed))}"
                 : stage.Current switch
             {
@@ -348,7 +351,7 @@ namespace Uncrowned.UI
                 StageDirector.State.BossFight => $"{stage.LocationLabel}  |  BOSS",
                 _ => $"{stage.LocationLabel}  |  CLEARED"
             };
-            if (Rift.Active)
+            if (Rift.Active && stage != null)
             {
                 var sb = new System.Text.StringBuilder();
                 foreach (var m in Rift.Mods) sb.Append(sb.Length > 0 ? System.Environment.NewLine : "").Append(Rift.ModNames[(int)m]).Append(": ").Append(Rift.ModText[(int)m]);
@@ -373,7 +376,7 @@ namespace Uncrowned.UI
             float age = Time.time - toastTime;
             toastText.text = toast != null && age < 2.2f ? toast : "";
             toastText.color = new Color(0.85f, 0.75f, 1f, Mathf.Clamp01((2.2f - age) * 2f));
-            centerText.text = player.IsDead ? ""
+            centerText.text = player.IsDead || stage == null ? ""
                 : stage.Current == StageDirector.State.Cleared && Rift.Result != null && Rift.Zone == stage.stageId && Rift.Location == stage.locationIndex
                     ? Rift.Result + "\nEnter - return to the world map"
                 : stage.Current == StageDirector.State.Cleared && stage.HasBoss

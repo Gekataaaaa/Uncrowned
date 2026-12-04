@@ -209,21 +209,27 @@ def cave6():   # rolling scree: slopes of loose stone, a timbered adit, rails go
 def cave7():   # wall row: two floors of cells cut in the rock, a walkway, light in one cell
     f = Layer()
     rock(f, "#2c2834", "#25212c", 7, n=40)
-    for y, off in ((-40, 0), (54, 22)):
-        f.r(0, y + 62, LW, y + 68, "#463e50")                                  # the walkway in front of the cells
-        for i, x in enumerate(range(20 + off, LW - 40, 70)):
-            f.arch(x + 20, 34, y, y + 62, "#120e16")
-            for b in range(x + 8, x + 34, 6):
-                f.l([(b, y + 10), (b, y + 62)], "#3e3e4a", 1)
-            if (i + hr.VAR) % 5 == 2 and y > 0:
-                f.e(x + 12, y + 40, x + 28, y + 60, "#5a3620")                 # a candle inside
+    r = rnd(7)
+    for y in (-40, 54):
+        for g in range(r.randint(1, 2)):                                       # a few groups of cells, no endless row
+            x = r.randint(20, LW - 300) if g == 0 else x + r.randint(300, 420)
+            if x > LW - 120:
+                break
+            n = r.randint(2, 4)
+            f.r(x - 10, y + 62, x + n * 64 + 10, y + 68, "#463e50")            # the ledge in front of them
+            for i in range(n):
+                cx, w = x + i * 64, r.choice((30, 34, 40))
+                f.arch(cx + 20, w, y + r.randint(0, 8), y + 62, "#120e16")
+                if r.random() < 0.75:
+                    for b in range(cx + 20 - w // 2 + 4, cx + 20 + w // 2 - 2, 6):
+                        f.l([(b, y + 12), (b, y + 62)], "#3e3e4a", 1)
+                elif y > 0:
+                    f.e(cx + 12, y + 40, cx + 28, y + 60, "#5a3620")           # door gone, a candle inside
     teeth(f, "#1c1824", 7, n=18, long=30)
     m = Layer()
     floor_band(m, "#1c1824")
-    for x in hr.spots((60, 300, 560, 820), 30):                               # iron stanchions of the gallery
-        m.r(x - 4, -60, x + 4, 150, "#34343e")
-        m.r(x - 10, 140, x + 10, 150, "#3e3e48")
-    m.r(0, -66, LW, -58, "#34343e")
+    for x, w, h in hr.spots(((140, 60, 26), (610, 80, 34)), 60):
+        mound(m, x, w, h, "#2a2632")
     return ("#100c14", "#24202c"), f, m
 
 
@@ -292,9 +298,468 @@ def cave10():   # the lair approach: ribs of something huge in the wall, round g
     return ("#140a10", "#301a22"), f, m
 
 
+# ---------------------------------------------------------------------------------------------------- open caves
+# The old Pit backdrop's look (world.cave_layers): flat ridges with a lit rim, stalactites, chains, a shaft of light
+# in the sky; true pixels, 180 high. Each location has its own skyline. Only 4 and 7 are rooms (the ossuary, the cells).
+WW = W * 11                       # 3520 px: the near layer passes 0.45 of the hero's way, so no location sees it twice
+ROOMS = (7,)
+PIT = dict(far="#231b33", far_rim="#33294a", mid="#17121f", mid_rim="#3a2f55")
+
+
+class Open:
+    def __init__(s):
+        s.img = Image.new("RGBA", (WW, H), CLEAR)
+        s.d = ImageDraw.Draw(s.img)
+
+    def ridge(s, seed, base, amp, color, rim=None, step=4, rough=2, harm=(3, 7, 13, 29)):
+        """A skyline that wraps at the layer's width; everything under it filled."""
+        r = random.Random(seed)
+        ph = [r.random() * 6 for _ in harm]
+        ws = [0.4, 0.3, 0.2, 0.1]
+        hs = []
+        for x in range(0, WW, step):
+            u = 2 * math.pi * x / WW
+            v = base + amp * sum(w * math.sin(k * u + p) for w, k, p in zip(ws, harm, ph))
+            hs.extend([int(v + r.randint(-rough, rough))] * step)
+        hs = hs[:WW]
+        for x, h in enumerate(hs):
+            s.d.line([(x, h), (x, H)], fill=hexc(color))
+            if rim and hs[x - 1] >= h:
+                s.d.point((x, h), fill=hexc(rim))
+        return hs
+
+    def teeth(s, seed, color, n, length, width=6, rim=None, y0=0):
+        r = random.Random(seed)
+        for _ in range(n):
+            x, ln, w = r.randint(0, WW), r.randint(length // 2, length), r.randint(width // 2 + 1, width)
+            for xx in (x - WW, x, x + WW):
+                s.d.polygon([(xx - w, y0), (xx + w, y0), (xx, y0 + ln)], fill=hexc(color))
+                if rim:
+                    s.d.line([(xx - w, y0), (xx, y0 + ln)], fill=hexc(rim))
+
+    def ceiling(s, seed, color, base=8, amp=6):
+        r = random.Random(seed)
+        for x in range(WW):
+            h = base + int(amp * math.sin(2 * math.pi * x * 17 / WW + seed)) + r.randint(0, 1)
+            s.d.line([(x, 0), (x, h)], fill=hexc(color))
+
+    def chain(s, x, y0, y1, color):
+        for y in range(y0, y1, 4):
+            if (y // 4) % 2:
+                s.d.rectangle([x - 1, y, x + 1, y + 2], outline=hexc(color))
+            else:
+                s.d.line([(x, y), (x, y + 3)], fill=hexc(color))
+
+    def poly(s, pts, c):
+        s.d.polygon(pts, fill=hexc(c))
+
+    def line(s, pts, c, w=1):
+        s.d.line(pts, fill=hexc(c), width=w)
+
+    def rect(s, x0, y0, x1, y1, c):
+        s.d.rectangle([x0, y0, x1, y1], fill=hexc(c))
+
+    def ell(s, x0, y0, x1, y1, c):
+        s.d.ellipse([x0, y0, x1, y1], fill=hexc(c))
+
+
+def every(seed, n=2, start=80):
+    """A few places across the whole layer for a feature, far apart and unevenly: a sight seen once or twice per location."""
+    r = random.Random(seed)
+    span = (WW - 120 - start) / n
+    xs = [int(start + span * (i + 0.15 + r.random() * 0.7)) for i in range(n)]   # one in each stretch, anywhere in it
+    for x in xs:
+        yield x, r
+
+
+def sky_of(top, bot, shaft, seed, mote):
+    sky = Image.new("RGBA", (W, H), BLACK)
+    bands(sky, hexc(top), hexc(bot), 0, H, 7)
+    if shaft:
+        sh = Image.new("RGBA", (W, H))
+        ImageDraw.Draw(sh).polygon(shaft, fill=hexc("#cfc4ff", 22))
+        sky.alpha_composite(sh)
+    r = random.Random(seed)
+    d = ImageDraw.Draw(sky)
+    for _ in range(40):
+        d.point((r.randint(0, W - 1), r.randint(0, 140)), fill=hexc(mote))
+    return sky
+
+
+def scatter(layer, seed, n, pool, hs=None, start=60):
+    """n sights across the layer, each drawn by one of the pool's painters, never the same one twice running,
+    each with its own size and lean: as many things as before, no two alike side by side."""
+    r = random.Random(seed)
+    order = []
+    while len(order) < n:
+        bag = list(range(len(pool)))
+        r.shuffle(bag)
+        if order and bag[0] == order[-1] and len(bag) > 1:
+            bag[0], bag[1] = bag[1], bag[0]
+        order += bag
+    for (x, _), k in zip(every(seed + 1, n, start), order):
+        y = hs[min(max(x, 0), WW - 1)] if hs else 150
+        pool[k](layer, x, y, r)
+
+
+# far painters: (layer, x, ground y at x, rng)
+def f_rope(L, x, y, r):
+    L.line([(x, 0), (x + r.randint(-8, 8), r.randint(30, 100))], "#4e4434")
+    if r.random() < 0.5:
+        L.line([(x + 6, 0), (x + 4 + r.randint(-4, 4), r.randint(20, 60))], "#4e4434")
+
+
+def f_wreck(L, x, y, r):
+    a = r.randint(30, 60)
+    L.line([(x - a, y - 2), (x + a // 2, y - r.randint(8, 20))], "#3a2818", 3)
+    L.line([(x - a + 6, y - 2), (x - a + r.randint(0, 8), y + 12)], "#3a2818", 2)
+    if r.random() < 0.6:
+        L.line([(x + 10, y - 4), (x + 30, y - 2)], "#3a2818", 2)
+
+
+def f_cage(L, x, y, r):
+    top = r.randint(10, 40)
+    L.line([(x, 0), (x, top)], "#3a3a48")
+    w, h = r.randint(4, 7), r.randint(10, 16)
+    L.rect(x - w, top, x + w, top + h, "#2e2e3a")
+    L.rect(x - w + 2, top + 2, x + w - 2, top + h - 2, "#120e1a")
+
+
+def f_ladder(L, x, y, r):
+    h, lean = r.randint(24, 50), r.choice((-1, 1)) * r.randint(4, 12)
+    L.line([(x, y), (x + lean, y - h)], "#5a4a34")
+    L.line([(x + 6, y), (x + 6 + lean, y - h)], "#5a4a34")
+    for k in range(4, h, 5):
+        L.line([(x + lean * k // h, y - k), (x + 6 + lean * k // h, y - k)], "#5a4a34")
+
+
+def f_heap(L, x, y, r):
+    w = r.randint(20, 46)
+    L.poly([(x - w, y + 2), (x - w // 3, y - r.randint(8, 16)), (x + w // 4, y - r.randint(4, 12)), (x + w, y + 2)], "#2a2236")
+    L.line([(x - w // 2, y - 6), (x + 4, y - 14)], "#3a2818", 2)
+
+
+def f_stairs(L, x, y, r):
+    n, d = r.randint(4, 9), r.choice((-1, 1))
+    gap = r.randint(1, n - 2) if r.random() < 0.5 else -1
+    for i in range(n):
+        if i == gap:
+            continue
+        sx = x + d * i * 10
+        L.rect(min(sx, sx + d * 11), y - 8 - i * 7, max(sx, sx + d * 11), y + 2, PIT["far"])
+        L.line([(sx, y - 8 - i * 7), (sx + d * 10, y - 8 - i * 7)], PIT["far_rim"])
+
+
+def f_arch(L, x, y, r):
+    w, h = r.randint(18, 32), r.randint(26, 46)
+    L.rect(x, y - h, x + 4, y + 2, PIT["far"])
+    if r.random() < 0.6:
+        L.rect(x + w, y - h + r.randint(4, 20), x + w + 4, y + 2, PIT["far"])
+    L.d.arc([x, y - h - w // 2, x + w + 4, y - h + w // 2], 180, r.choice((270, 300, 360)), fill=hexc(PIT["far_rim"]), width=3)
+
+
+def f_stumps(L, x, y, r):
+    for i in range(r.randint(2, 4)):
+        h = r.randint(8, 30)
+        sx = x + i * r.randint(10, 18)
+        L.rect(sx, y - h, sx + 5, y + 2, PIT["far"])
+        L.line([(sx, y - h), (sx + 5, y - h - r.randint(-2, 3))], PIT["far_rim"])
+
+
+def f_ruinwall(L, x, y, r):
+    w, h = r.randint(30, 60), r.randint(18, 34)
+    L.poly([(x, y + 2), (x, y - h), (x + w // 3, y - h - 4), (x + w // 2, y - h + 8), (x + w, y - h // 2), (x + w, y + 2)], PIT["far"])
+    L.rect(x + w // 4, y - h + 8, x + w // 4 + 5, y - h + 16, "#0e0a14")
+    L.line([(x, y - h), (x + w // 3, y - h - 4)], PIT["far_rim"])
+
+
+def f_tunnel(L, x, y, r, lit=False):
+    w = r.randint(16, 26)
+    L.ell(x - w, y + 4, x + w, y + 4 + w * 2, "#0e0a14")
+    L.rect(x - w, y + 4 + w, x + w, H, "#0e0a14")
+    if lit:
+        L.poly([(x - 6, H - 22), (x, H - 32), (x + 6, H - 22)], "#8a4a22")
+    elif r.random() < 0.5:
+        L.line([(x - w - 3, H), (x - w - 3, y + 6), (x + w + 3, y + 6), (x + w + 3, H)], "#3a2818", 2)
+
+
+def f_tunnel_lit(L, x, y, r):
+    f_tunnel(L, x, y, r, True)
+
+
+def f_post(L, x, y, r):
+    h = r.randint(20, 36)
+    L.line([(x, y + 2), (x, y - h)], "#3a2818", 2)
+    L.line([(x, y - h + 4), (x + r.choice((-1, 1)) * r.randint(8, 14), y - h + 2)], "#3a2818", 2)
+
+
+def f_wagon(L, x, y, r):
+    w = r.randint(18, 26)
+    L.poly([(x - w, y - 4), (x + w, y - 8), (x + w - 2, y + 2), (x - w + 2, y + 4)], "#2a1c12")
+    L.ell(x + w - 12, y - 6, x + w + 2, y + 8, "#2a1c12")
+
+
+def f_scree(L, x, y, r):
+    w, top = r.randint(120, 260), r.randint(30, 70)
+    L.poly([(x - w // 2, H), (x + r.randint(-20, 20), top), (x + 14, top + 4), (x + w // 2, H)], "#2a2236")
+    L.line([(x, top), (x + w // 2, H)], PIT["far_rim"])
+    for _ in range(10):
+        L.d.point((x - w // 3 + r.randint(0, w * 2 // 3), r.randint(top + 20, 150)), fill=hexc("#3e3450"))
+
+
+def f_trestle(L, x, y, r):
+    w, h = r.randint(40, 80), r.randint(20, 40)
+    L.line([(x, y - h), (x + w, y - h)], "#3a2818", 2)
+    for k in range(0, w + 1, 14):
+        L.line([(x + k, y - h), (x + k + r.randint(-3, 3), y + 2)], "#2a1c12")
+    L.line([(x, y - h), (x + 14, y)], "#2a1c12")
+
+
+def f_adit(L, x, y, r):
+    w = r.randint(10, 16)
+    L.rect(x - w, y - 10, x + w, H, "#0e0a14")
+    L.rect(x - w - 3, y - 14, x + w + 3, y - 10, "#3a2818")
+    L.rect(x - w - 3, y - 14, x - w, H, "#3a2818")
+    L.rect(x + w, y - 14, x + w + 3, H, "#3a2818")
+
+
+def f_crane(L, x, y, r):
+    h = r.randint(30, 50)
+    L.line([(x - 10, y + 2), (x, y - h), (x + 10, y + 2)], "#2a1c12", 2)
+    L.line([(x, y - h), (x + r.randint(20, 34), y - h + 4)], "#2a1c12", 2)
+    L.line([(x + 26, y - h + 4), (x + 26, y - h + r.randint(14, 30))], "#4e4434")
+
+
+def f_ledges(L, x, y, r):
+    for _ in range(r.randint(2, 4)):
+        lx, ly, w = x + r.randint(-60, 60), r.randint(50, 140), r.randint(18, 40)
+        L.rect(lx, ly, lx + w, ly + 2, PIT["far_rim"])
+        if r.random() < 0.6:
+            f_ladder(L, lx + w // 3, ly + r.randint(20, 32), r)
+
+
+def f_ropebridge(L, x, y, r):
+    w, h = r.randint(60, 120), r.randint(60, 110)
+    L.rect(x, h, x + 14, h + 2, PIT["far_rim"])
+    L.rect(x + w, h + r.randint(-10, 10), x + w + 14, h + 12, PIT["far_rim"])
+    L.line([(x + 14, h), (x + w // 2, h + r.randint(6, 14)), (x + w, h)], "#5a4a34")
+
+
+def f_basket(L, x, y, r):
+    top = r.randint(20, 70)
+    L.line([(x, 0), (x, top)], "#4e4434")
+    L.poly([(x - 5, top), (x + 5, top), (x + 4, top + 8), (x - 4, top + 8)], "#3a2818")
+
+
+def f_terrace(L, x, y, r):
+    w = r.randint(200, 420)
+    for k, ty in enumerate(sorted(r.sample((84, 96, 108, 120, 132), r.randint(2, 3)))):
+        x0, x1 = x + k * r.randint(10, 40), x + w - k * r.randint(10, 50)
+        L.rect(x0, ty, x1, H, PIT["far"])
+        L.line([(x0, ty), (x1, ty)], PIT["far_rim"])
+        for px in range(x0 + r.randint(0, 20), x1, r.randint(8, 22)):
+            if r.random() < 0.5:
+                L.rect(px, ty - 3, px + 2 + r.randint(0, 2), ty - 1, "#8a5ab8")
+
+
+def f_grove(L, x, y, r):
+    for i in range(r.randint(2, 5)):
+        h, w = r.randint(10, 30), r.randint(5, 12)
+        sx = x + i * r.randint(10, 22)
+        L.rect(sx - 1, y - h, sx + 1, y + 2, "#3e3048")
+        L.ell(sx - w, y - h - w // 2, sx + w, y - h + w // 3, "#3a2a52")
+
+
+def f_stilthut(L, x, y, r):
+    w = r.randint(14, 22)
+    for k in (-w + 2, w - 2):
+        L.line([(x + k, y + 2), (x + k, y - 14)], "#2a1c12")
+    L.rect(x - w, y - 26, x + w, y - 14, "#2a2236")
+    L.poly([(x - w - 3, y - 26), (x, y - 36), (x + w + 3, y - 26)], "#2a1c12")
+    if r.random() < 0.5:
+        L.rect(x - 3, y - 22, x + 1, y - 18, "#8a5ab8")
+
+
+def f_ribs(L, x, y, r):
+    n, d = r.randint(4, 8), r.choice((-1, 1))
+    for i in range(n):
+        rx = x + d * i * r.randint(11, 16)
+        L.line([(rx, y + 4), (rx - 8, y - 24 - i % 3 * 4), (rx + 4, y - r.randint(44, 64))], "#5a4a44", 3)
+    if r.random() < 0.6:
+        L.line([(x - 6, y - 60), (x + d * n * 13, y - 64)], "#5a4a44", 4)
+
+
+def f_bigskull(L, x, y, r):
+    w = r.randint(16, 26)
+    L.ell(x - w, y - w, x + w, y + w // 2, "#4a3e3a")
+    L.ell(x - w // 2 - 4, y - w // 3, x - 2, y + 2, "#0a0608")
+    L.ell(x + 2, y - w // 3, x + w // 2 + 4, y + 2, "#0a0608")
+
+
+def f_hole(L, x, y, r):
+    rr = r.randint(6, 18)
+    L.ell(x - rr, y + 12 - rr, x + rr, y + 12 + rr, "#0a0608")
+
+
+def f_tusks(L, x, y, r):
+    for i in range(r.randint(1, 3)):
+        sx = x + i * 16
+        L.line([(sx, y + 2), (sx + r.randint(-4, 8), y - r.randint(14, 36))], "#6a5e52", 3)
+
+
+def f_niches(L, x, y, r):
+    for _ in range(r.randint(2, 6)):
+        nx, ny = x + r.randint(0, 120), r.randint(max(78, y + 8), 128)
+        L.ell(nx, ny, nx + 12, ny + 14, "#0e0a12")
+        L.rect(nx, ny + 7, nx + 12, ny + 14, "#0e0a12")
+        if r.random() < 0.7:
+            L.ell(nx + 3, ny + 6, nx + 9, ny + 12, "#6a6258")
+
+
+def f_tomb(L, x, y, r):
+    w = r.randint(14, 24)
+    L.ell(x - w, y + 6, x + w, y + 6 + w * 2, "#0e0a12")
+    L.rect(x - w, y + 6 + w, x + w, H, "#0e0a12")
+    L.rect(x - w + 4, H - 30, x + w - 4, H - 18, "#3a3430")
+
+
+def f_bonepile(L, x, y, r):
+    w = r.randint(14, 30)
+    L.poly([(x - w, y + 2), (x, y - r.randint(6, 14)), (x + w, y + 2)], "#4a4440")
+    for _ in range(4):
+        bx = x + r.randint(-w + 4, w - 4)
+        L.line([(bx, y), (bx + r.randint(-6, 6), y - r.randint(4, 10))], "#7a7068")
+
+
+# near painters: on the mid ridge
+def m_spire(L, x, y, r, c=None, rim=None):
+    top = r.randint(40, 110)
+    w = r.randint(8, 22)
+    lean = r.randint(-6, 6)
+    L.poly([(x - w, 150), (x - w // 3 + lean, top + 14), (x + lean, top), (x + w // 3 + lean, top + 18), (x + w, 150)], c or PIT["mid"])
+    L.line([(x + lean, top), (x + w // 3 + lean, top + 18)], rim or PIT["mid_rim"])
+
+
+def m_boulder(L, x, y, r):
+    w, h = r.randint(10, 26), r.randint(8, 20)
+    L.poly([(x - w, y + 4), (x - w + 4, y - h + 4), (x + r.randint(-4, 4), y - h), (x + w, y - h // 2), (x + w + 2, y + 4)], PIT["mid"])
+    L.line([(x - w + 4, y - h + 4), (x, y - h)], PIT["mid_rim"])
+
+
+def m_pillar(L, x, y, r):
+    top = r.randint(70, 120)
+    w = r.randint(4, 7)
+    L.rect(x - w, top, x + w, 150, PIT["mid"])
+    L.poly([(x - w, top), (x - w + 3, top - r.randint(3, 9)), (x + w, top + r.randint(-2, 4))], PIT["mid"])
+    L.line([(x - w, top), (x - w, 150)], PIT["mid_rim"])
+
+
+def m_chain(L, x, y, r):
+    L.chain(x, 10, r.randint(40, 120), PIT["mid_rim"])
+
+
+def m_leanto(L, x, y, r):
+    w = r.randint(14, 26)
+    L.poly([(x - w, 140), (x + r.randint(-4, 4), 140 - r.randint(22, 36)), (x + w // 2, 140)], "#2a2232")
+    L.line([(x, 110), (x - 3, 100)], "#3a2818", 2)
+
+
+def m_frame(L, x, y, r):
+    w, top = r.randint(10, 20), r.randint(70, 96)
+    L.rect(x - w, top, x - w + 4, 150, "#2a1c12")
+    if r.random() < 0.7:
+        L.rect(x + w - 4, top + r.randint(0, 20), x + w, 150, "#2a1c12")
+    L.poly([(x - w - 4, top - 4), (x + w + 4, top - 4 + r.randint(-3, 3)), (x + w + 4, top), (x - w - 4, top + 1)], "#3a2818")
+
+
+def m_cap(L, x, y, r):
+    h, w = r.randint(24, 64), r.randint(10, 28)
+    L.rect(x - 2, 150 - h, x + 2, 150, "#3e3048")
+    L.ell(x - w, 150 - h - w // 2, x + w, 150 - h + w // 3, "#2e2240")
+    L.line([(x - w + 2, 150 - h - 2), (x + w - 2, 150 - h - 2)], "#5a3a80")
+
+
+def lair_spire(L, x, y, r):
+    m_spire(L, x, y, r, "#1a1018", "#4a2a38")
+    L.line([(x, 20), (x, 20 + r.randint(10, 40))], "#6a5a50")
+
+
+def bone_spire(L, x, y, r):
+    m_spire(L, x, y, r, "#3a3430", "#6a6258")
+
+
+CAVES = {
+    # n: (sky top, sky bottom, shaft), far ridge (base, amp, colour, rim), far sights, how many; near ridge, near sights, how many
+    1: (("#0d0a14", "#2a1f3d", [(150, 0), (196, 0), (240, H), (130, H)]), (100, 20, PIT["far"], PIT["far_rim"]),
+        [f_rope, f_wreck, f_cage, f_ladder, f_heap], 16, (126, 14), [m_boulder, m_spire, m_chain], 14),
+    2: (("#0e0a14", "#2c1f38", None), (104, 16, PIT["far"], PIT["far_rim"]),
+        [f_stairs, f_arch, f_stumps, f_ruinwall], 11, (128, 12), [m_pillar, m_boulder, m_spire], 12),
+    3: (("#0a0812", "#201830", None), (126, 10, PIT["far"], PIT["far_rim"]),
+        [f_ropebridge, f_cage, f_rope, f_basket], 14, (132, 10), [m_spire, m_chain, m_boulder], 12),
+    4: (("#0e0a10", "#262026", None), (70, 18, "#262230", "#363044"),
+        [f_niches, f_tomb, f_bonepile], 12, (130, 10), [bone_spire, m_boulder], 12),
+    5: (("#0d0a14", "#2e1f34", [(60, 0), (90, 0), (120, H), (40, H)]), (92, 14, PIT["far"], PIT["far_rim"]),
+        [f_tunnel, f_tunnel_lit, f_post, f_wagon, f_heap], 10, (130, 10), [m_leanto, m_boulder, m_spire], 12),
+    6: (("#0c0a12", "#262036", None), (110, 10, PIT["far"], PIT["far_rim"]),
+        [f_scree, f_trestle, f_adit, f_crane], 10, (132, 8), [m_frame, m_boulder, m_spire], 12),
+    8: (("#08060e", "#1c1628", None), (40, 18, PIT["far"], PIT["far_rim"]),
+        [f_ledges, f_ropebridge, f_basket, f_rope], 18, (136, 8), [m_spire, m_boulder], 14),
+    9: (("#0e0a16", "#2a1a3a", None), (76, 16, PIT["far"], PIT["far_rim"]),
+        [f_terrace, f_grove, f_stilthut], 9, (134, 8), [m_cap, m_boulder, m_cap], 14),
+    10: (("#120810", "#321a24", None), (104, 14, "#2a1a26", "#3e2634"),
+         [f_ribs, f_bigskull, f_hole, f_tusks], 10, (130, 10), [lair_spire, m_boulder], 14),
+}
+
+
+def open_cave(n):
+    sky, (fb, fa, fc, frim), fpool, fn, (mb, ma), mpool, mn = CAVES[n]
+    f, m = Open(), Open()
+    hs = f.ridge(n * 100 + 1, fb, fa, fc, frim)
+    scatter(f, n * 100 + 2, fn, fpool, hs)
+    f.teeth(n * 100 + 3, fc, 110, 36, 6)
+    mc, mrim = ("#1a1018", "#4a2a38") if n == 10 else ("#1a1620", "#3a3444") if n == 4 else (PIT["mid"], PIT["mid_rim"])
+    mh = m.ridge(n * 100 + 4, mb, ma, mc, mrim)
+    m.teeth(n * 100 + 5, mc, 130, 30, 7, mrim)
+    m.ceiling(n * 100 + 6, mc)
+    scatter(m, n * 100 + 7, mn, mpool, mh)
+    return sky, f, m
+
+
+def copy_floor(out):
+    for f in sorted(glob.glob(os.path.join(BASE, "*.png"))):
+        name = os.path.basename(f)
+        if not (name[0] in "01234" and name[1] == "_"):
+            shutil.copyfile(f, os.path.join(out, name))
+
+
+def floor_shot(shot, out):
+    tile = Image.open(os.path.join(out, "ground_tile.png"))
+    for x in range(0, LW, tile.width):
+        shot.paste(tile, (x, 150))
+    return shot
+
+
 def main():
     shots = []
     for n in range(1, 11):
+        out = os.path.join(BASE, f"cave{n}")
+        os.makedirs(out, exist_ok=True)
+        if n not in ROOMS:
+            (top, bot, shaft), f_, m_ = open_cave(n)
+            sky = sky_of(top, bot, shaft, n, "#8f6fd0")
+            far = lighting.shade_flat(f_.img, wrap=True)
+            mid = lighting.shade_flat(m_.img, wrap=True)
+            sky.save(os.path.join(out, "0_sky.png"))
+            far.save(os.path.join(out, "1_far.png"))
+            mid.save(os.path.join(out, "2_mid.png"))
+            copy_floor(out)
+            shot = Image.new("RGBA", (LW, H))
+            for i in range(3):
+                shot.alpha_composite(sky, (i * W, 0))
+            shot.alpha_composite(far.crop((0, 0, LW, H)))
+            shot.alpha_composite(mid.crop((0, 0, LW, H)))
+            shots.append(floor_shot(shot, out))
+            continue
         hr.K = SCALES[n]
         n_of = -(-3400 // hr.X(LW))
         fars, mids = [], []
@@ -314,24 +779,16 @@ def main():
         mid = crisp(lighting.shade_flat(join(mids), wrap=True))
         sky = Image.new("RGBA", (W, H), BLACK)
         bands(sky, hexc(sky_c[0]), hexc(sky_c[1]), 0, H, 7)
-        out = os.path.join(BASE, f"cave{n}")
-        os.makedirs(out, exist_ok=True)
         sky.save(os.path.join(out, "0_sky.png"))
         far.save(os.path.join(out, "1_far.png"))
         mid.save(os.path.join(out, "2_mid.png"))
-        for f in sorted(glob.glob(os.path.join(BASE, "*.png"))):
-            name = os.path.basename(f)
-            if not (name[0] in "01234" and name[1] == "_"):
-                shutil.copyfile(f, os.path.join(out, name))
+        copy_floor(out)
         shot = Image.new("RGBA", (LW, H))
         for i in range(3):
             shot.alpha_composite(sky, (i * W, 0))
         shot.paste(far, (0, -hr.EX), far)
         shot.paste(mid, (0, -hr.EX), mid)
-        tile = Image.open(os.path.join(out, "ground_tile.png"))
-        for x in range(0, LW, tile.width):
-            shot.paste(tile, (x, 150))
-        shots.append(shot)
+        shots.append(floor_shot(shot, out))
     sheet = Image.new("RGB", (LW * 2 + 10, (H + 8) * 5))
     for i, s in enumerate(shots):
         sheet.paste(s.convert("RGB"), ((i % 2) * (LW + 10), i // 2 * (H + 8)))

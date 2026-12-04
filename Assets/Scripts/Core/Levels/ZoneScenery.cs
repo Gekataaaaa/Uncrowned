@@ -25,6 +25,7 @@ namespace Uncrowned.Core.Levels
             ["1-2"] = new Zone { rooms = "Backgrounds/1-2_WeepingHollows/cave", art = "Backgrounds/Scenes/Hollows/", pieces = HollowsPieces, small = HollowsSmall, wash = HollowsWash },
             ["1-3"] = new Zone { rooms = "Backgrounds/1-3_ChasmOfEchoes/cave", art = "Backgrounds/Scenes/Chasm/", pieces = ChasmPieces, small = ChasmSmall, wash = ChasmWash },
             ["1-4"] = new Zone { rooms = "Backgrounds/1-4_JailersDescent/cave", art = "Backgrounds/Scenes/Jail/", pieces = JailPieces, small = JailSmall, wash = JailWash },
+            ["2-1"] = new Zone { rooms = "Backgrounds/2-1_AshenWilds/cave", art = "Backgrounds/Scenes/Ashen/", pieces = AshenPieces, small = AshenSmall, wash = AshenWash },
             ["1-5"] = new Zone { rooms = "Backgrounds/1-5_HallOfEyes/cave", art = "Backgrounds/Scenes/Eyes/", pieces = EyesPieces, small = EyesSmall, wash = EyesWash },
         };
 
@@ -281,6 +282,44 @@ namespace Uncrowned.Core.Levels
             _ => new Color(0.96f, 0.9f, 0.94f),
         };
 
+        // The Ashen Wilds, the border forest the king had burnt: the lip of the Abyss, the woodcutters' clearing, the
+        // hunters' wood, the firebreak, the deserters' camp, the wayside shrine, the animals' wood, the wardens' post,
+        // where it still burns, the edge of the Burning Grove.
+        static Piece[] AshenPieces(int location) => location switch
+        {
+            1 => new[] { F("charred_signpost", 0.1f), F("torch_barrel", 0.36f), F("burnt_cart", 0.62f) },
+            2 => new[] { F("burnt_woodpile", 0.1f), F("axe_in_stump", 0.38f), F("sawhorse", 0.64f) },
+            3 => new[] { F("hide_rack", 0.1f), F("hunter_blind", 0.38f), F("iron_trap", 0.66f) },
+            4 => new[] { F("felled_trunk", 0.14f), F("pitch_cauldron", 0.42f), F("firebreak_stakes", 0.7f) },
+            5 => new[] { F("lean_to", 0.1f), F("cold_campfire", 0.38f), F("dropped_shield", 0.64f) },
+            6 => new[] { F("forest_shrine", 0.1f), F("offering_stones", 0.38f), F("scorched_bucket_well", 0.66f) },
+            7 => new[] { F("stag_bones", 0.1f), F("fox_den", 0.38f), F("hollow_hive", 0.66f) },
+            8 => new[] { F("burnt_watchtower", 0.14f), F("arrow_bundle", 0.44f), F("ash_buried_helm", 0.7f) },
+            9 => new[] { F("burning_stump", 0.1f), F("ember_log", 0.38f), F("collapsed_tree", 0.66f) },
+            _ => new[] { F("shed_antler", 0.12f), F("ring_of_cinders", 0.4f), F("cinder_heap", 0.68f) },
+        };
+
+        static string[] AshenSmall(int location) => location switch
+        {
+            1 => new[] { "ash_pile", "charred_twig", "ember_coals" },
+            2 => new[] { "charred_twig", "pinecone_burnt", "rusted_buckle" },
+            3 => new[] { "small_bones", "singed_feather", "broken_arrow" },
+            4 => new[] { "ember_coals", "pinecone_burnt", "ash_pile" },
+            5 => new[] { "burnt_rag", "cracked_flask", "rusted_buckle" },
+            6 => new[] { "soot_rock", "scorched_leaves", "ash_pile" },
+            7 => new[] { "small_bones", "singed_feather", "scorched_leaves" },
+            8 => new[] { "broken_arrow", "horseshoe", "soot_rock" },
+            9 => new[] { "ember_coals", "charred_twig", "soot_rock" },
+            _ => new[] { "ash_pile", "ember_coals", "small_bones" },
+        };
+
+        static Color AshenWash(int location) => location switch
+        {
+            9 => new Color(1f, 0.88f, 0.82f),
+            10 => new Color(1f, 0.86f, 0.8f),
+            _ => new Color(0.95f, 0.9f, 0.9f),
+        };
+
         public static void Build(Transform level, LocationLayout layout, string zone, int location, float roadStart, float roadEnd)
         {
             var z = Zones[zone];
@@ -484,6 +523,13 @@ namespace Uncrowned.Core.Levels
                 case "wax_stub": Ambience.FireLight(level, P(0.6f, 0.9f), candle, 1.8f, 0.4f); break;
                 case "eye_lantern":
                 case "eye_cage": Ambience.Pulse(level, P(0.5f, 0.6f), new Color(1f, 0.25f, 0.35f), 1.8f, 0.35f, 0.6f); break;
+                case "burning_stump": Ambience.FireLight(level, P(0.5f, 0.75f), fire, 3.2f, 0.8f); break;
+                case "ember_log":
+                case "cinder_heap":
+                case "collapsed_tree": Ambience.FireLight(level, P(0.45f, 0.5f), new Color(1f, 0.45f, 0.25f), 2.2f, 0.45f); break;
+                case "ring_of_cinders":
+                case "shed_antler": Ambience.Pulse(level, P(0.5f, 0.5f), new Color(1f, 0.5f, 0.25f), 2.4f, 0.4f, 0.8f); break;
+                case "ember_coals": Ambience.FireLight(level, P(0.5f, 0.5f), new Color(1f, 0.45f, 0.25f), 1.2f, 0.3f); break;
                 case "last_lamp": Ambience.FireLight(level, P(0.75f, 0.55f), fire, 2.6f, 0.6f); break;
                 case "echo_stone":
                 case "split_echo_stone":

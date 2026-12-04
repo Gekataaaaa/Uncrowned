@@ -6,7 +6,7 @@ namespace Uncrowned.Core.Levels
     /// <summary>
     /// Zones whose every location has its own backdrop (its own walls and floor art) and its own scenery: big pieces
     /// that stand once in the whole game, and small things that belong to one location and lie in it a few times.
-    /// Etheraion: Tools/ArtGen/halls_rooms.py, halls_scenes.py. The Pit of Exiles: pit_rooms.py, pit_scenes.py. The Weeping Hollows: hollows_rooms.py, hollows_scenes.py.
+    /// Etheraion: Tools/ArtGen/halls_rooms.py, halls_scenes.py. The Pit of Exiles: pit_rooms.py, pit_scenes.py. The Weeping Hollows: hollows_rooms.py, hollows_scenes.py. The Throne of the Eyeless: eyes_rooms.py, eyes_scenes.py.
     /// </summary>
     public static class ZoneScenery
     {
@@ -25,6 +25,7 @@ namespace Uncrowned.Core.Levels
             ["1-2"] = new Zone { rooms = "Backgrounds/1-2_WeepingHollows/cave", art = "Backgrounds/Scenes/Hollows/", pieces = HollowsPieces, small = HollowsSmall, wash = HollowsWash },
             ["1-3"] = new Zone { rooms = "Backgrounds/1-3_ChasmOfEchoes/cave", art = "Backgrounds/Scenes/Chasm/", pieces = ChasmPieces, small = ChasmSmall, wash = ChasmWash },
             ["1-4"] = new Zone { rooms = "Backgrounds/1-4_JailersDescent/cave", art = "Backgrounds/Scenes/Jail/", pieces = JailPieces, small = JailSmall, wash = JailWash },
+            ["1-5"] = new Zone { rooms = "Backgrounds/1-5_HallOfEyes/cave", art = "Backgrounds/Scenes/Eyes/", pieces = EyesPieces, small = EyesSmall, wash = EyesWash },
         };
 
         public static bool Has(string zone) => Zones.ContainsKey(zone);
@@ -243,6 +244,43 @@ namespace Uncrowned.Core.Levels
             _ => new Color(0.96f, 0.9f, 0.9f),
         };
 
+        // The Throne of the Eyeless, the hall grown out of the rock up to the Sovereign: the threshold, the gallery of
+        // watchers, the spine colonnade, the chandeliers, the courtiers' antechamber, the vats, the ossuary, the rib
+        // passage, the processional, the last hall before the throne.
+        static Piece[] EyesPieces(int location) => location switch
+        {
+            1 => new[] { F("flesh_boulder", 0.1f), F("blinded_statue", 0.36f), F("eye_basket", 0.62f) },
+            2 => new[] { F("jar_shelf", 0.1f), F("gouging_chair", 0.38f), F("specimen_table", 0.64f) },
+            3 => new[] { F("fallen_vertebrae", 0.1f), F("skull_candelabra", 0.38f), F("mask_rack", 0.66f) },
+            4 => new[] { F("chandelier_winch", 0.1f), H("eye_lantern", 0.4f), F("eye_cage", 0.66f) },
+            5 => new[] { F("tray_sideboard", 0.1f), F("kneeling_husk", 0.38f), F("mask_pedestal", 0.66f) },
+            6 => new[] { F("eye_vat", 0.12f), F("sorting_trough", 0.4f), F("brine_barrels", 0.68f) },
+            7 => new[] { F("skull_altar", 0.1f), F("wax_mound", 0.38f), F("skull_niches", 0.64f) },
+            8 => new[] { F("beast_ribcage", 0.2f), F("heart_shrine", 0.5f), F("vein_pillar", 0.76f) },
+            9 => new[] { F("eye_banner", 0.1f), F("eye_censer", 0.38f), F("offering_cloth", 0.66f) },
+            _ => new[] { F("gouged_crowns", 0.12f), F("sovereign_footstool", 0.4f), F("blindfold_heap", 0.68f) },
+        };
+
+        static string[] EyesSmall(int location) => location switch
+        {
+            1 => new[] { "loose_eye", "flesh_lump", "bone_shard" },
+            2 => new[] { "broken_jar", "brass_tongs", "loose_eye" },
+            3 => new[] { "skull_candle", "rib_bit", "wax_stub" },
+            4 => new[] { "eye_pair", "wax_drips", "bone_shard" },
+            5 => new[] { "dropped_tray", "mask_shard", "eye_pair" },
+            6 => new[] { "broken_jar", "flesh_lump", "loose_eye" },
+            7 => new[] { "skull_small", "wax_stub", "wax_drips" },
+            8 => new[] { "rib_bit", "finger_bones", "flesh_lump" },
+            9 => new[] { "teeth", "wax_stub", "eye_pair" },
+            _ => new[] { "blindfold", "skull_small", "finger_bones" },
+        };
+
+        static Color EyesWash(int location) => location switch
+        {
+            10 => new Color(1f, 0.86f, 0.9f),
+            _ => new Color(0.96f, 0.9f, 0.94f),
+        };
+
         public static void Build(Transform level, LocationLayout layout, string zone, int location, float roadStart, float roadEnd)
         {
             var z = Zones[zone];
@@ -438,6 +476,14 @@ namespace Uncrowned.Core.Levels
                 case "turnkey_desk":
                 case "guards_table":
                 case "candle_end": Ambience.FireLight(level, P(0.8f, 0.85f), candle, 1.8f, 0.4f); break;
+                case "skull_candelabra": Ambience.FireLight(level, P(0.5f, 0.85f), candle, 3f, 0.6f); break;
+                case "skull_altar": Ambience.FireLight(level, P(0.5f, 0.85f), candle, 2.6f, 0.55f); break;
+                case "wax_mound":
+                case "specimen_table":
+                case "skull_candle":
+                case "wax_stub": Ambience.FireLight(level, P(0.6f, 0.9f), candle, 1.8f, 0.4f); break;
+                case "eye_lantern":
+                case "eye_cage": Ambience.Pulse(level, P(0.5f, 0.6f), new Color(1f, 0.25f, 0.35f), 1.8f, 0.35f, 0.6f); break;
                 case "last_lamp": Ambience.FireLight(level, P(0.75f, 0.55f), fire, 2.6f, 0.6f); break;
                 case "echo_stone":
                 case "split_echo_stone":

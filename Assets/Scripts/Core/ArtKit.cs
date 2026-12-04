@@ -257,7 +257,7 @@ namespace Uncrowned.Core
             // when the camera rises after the hero, so its feet never slide off the road.
             // A cave ceiling (its top row all drawn) rises with the camera even so: its cut edge would show first.
             float top = order < 0 ? TopRow(sprite) : 0f;
-            bool stands = order > -100 && order < 0 && (path.Contains("/room") || top < 0.9f && Stands(sprite));   // a room's walls stand on its floor, doors and all
+            bool stands = order > -100 && order < 0 && (path.Contains("/room") || path.Contains("/cave") || top < 0.9f && Stands(sprite));   // a room's walls stand on its floor, doors and all
             layer.position = new Vector3(x, y + (stands ? StandingLift : 0f), 0);
             var p = layer.gameObject.AddComponent<ParallaxLayer>();
             p.factor = fx;

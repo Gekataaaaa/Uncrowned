@@ -50,7 +50,7 @@ namespace Uncrowned.Core
             stage.stageId = GameState.CurrentStageId;
             stage.locationIndex = GameState.CurrentLocation;
             stage.theme = theme;
-            if (Levels.HallsScenery.Has(stage.stageId)) theme.folder = Levels.HallsScenery.Folder(stage.locationIndex);   // each location is its own room
+            if (Levels.ZoneScenery.Has(stage.stageId)) theme.folder = Levels.ZoneScenery.Folder(stage.stageId, stage.locationIndex);   // each location is its own room
             stage.Init();
 
             var layout = stage.Layout;
@@ -69,7 +69,7 @@ namespace Uncrowned.Core
             ArtKit.Backdrop(theme.folder, Camera.main);
             LocationBuilder.BuildTerrain(level, layout, theme.folder, layout.hasBoss ? stage.BossArenaStart : end + 30f);
             LocationBuilder.Build(level, layout, theme.folder);
-            if (Levels.HallsScenery.Has(stage.stageId)) Levels.HallsScenery.Build(level, layout, stage.locationIndex, behind != null ? BackX + 3f : 0f, stage.RoadEnd);
+            if (Levels.ZoneScenery.Has(stage.stageId)) Levels.ZoneScenery.Build(level, layout, stage.stageId, stage.locationIndex, behind != null ? BackX + 3f : 0f, stage.RoadEnd);
             else BuildRoadProps(level, theme, layout, stage.RoadEnd, behind != null ? BackX + 3f : 0f);
             if (behind != null) Waygate.ForStage(level, stage.stageId, new Vector2(BackX, layout.FloorAt(BackX) + ArtKit.RoadDepth));
             if (layout.hasBoss)

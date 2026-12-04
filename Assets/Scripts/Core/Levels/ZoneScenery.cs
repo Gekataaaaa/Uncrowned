@@ -4,17 +4,31 @@ using UnityEngine;
 namespace Uncrowned.Core.Levels
 {
     /// <summary>
-    /// Etheraion's ten rooms: every location has its own walls and floor (Tools/ArtGen/halls_rooms.py) and its own
-    /// furniture (halls_scenes.py). The big pieces stand once in the whole game; the small ones belong to one room
-    /// and lie in it two or three times, far apart.
+    /// Zones whose every location has its own backdrop (its own walls and floor art) and its own scenery: big pieces
+    /// that stand once in the whole game, and small things that belong to one location and lie in it a few times.
+    /// Etheraion: Tools/ArtGen/halls_rooms.py, halls_scenes.py. The Pit of Exiles: pit_rooms.py, pit_scenes.py.
     /// </summary>
-    public static class HallsScenery
+    public static class ZoneScenery
     {
-        public static bool Has(string zone) => zone == "etheraion";
+        sealed class Zone
+        {
+            public string rooms, art;
+            public System.Func<int, Piece[]> pieces;
+            public System.Func<int, string[]> small;
+            public System.Func<int, Color> wash;
+        }
 
-        const string Rooms = "Backgrounds/3-3_RoyalHalls/room", Art = "Backgrounds/Scenes/Etheraion/";
+        static readonly Dictionary<string, Zone> Zones = new()
+        {
+            ["etheraion"] = new Zone { rooms = "Backgrounds/3-3_RoyalHalls/room", art = "Backgrounds/Scenes/Etheraion/", pieces = HallsPieces, small = HallsSmall, wash = HallsWash },
+            ["1-1"] = new Zone { rooms = "Backgrounds/1-1_PitOfExiles/cave", art = "Backgrounds/Scenes/Pit/", pieces = PitPieces, small = PitSmall, wash = PitWash },
+        };
 
-        public static string Folder(int location) => Rooms + Mathf.Clamp(location, 1, 10);
+        public static bool Has(string zone) => Zones.ContainsKey(zone);
+
+        public static string Folder(string zone, int location) => Zones[zone].rooms + Mathf.Clamp(location, 1, 10);
+
+        static string Art;   // the zone being built
 
         enum On { Floor, Wall, Hook }
 
@@ -29,7 +43,7 @@ namespace Uncrowned.Core.Levels
         static Piece W(string name, float at) => new(name, at, On.Wall);
         static Piece H(string name, float at) => new(name, at, On.Hook);
 
-        static Piece[] Pieces(int location) => location switch
+        static Piece[] HallsPieces(int location) => location switch
         {
             1 => new[] { F("guest_desk", 0.06f), F("luggage_pile", 0.16f), F("sedan_chair", 0.38f), F("tall_clock", 0.55f), F("cloak_stand", 0.74f), F("toppled_king", 0.88f) },
             2 => new[] { F("flour_sacks", 0.07f), F("great_oven", 0.2f), F("dumbwaiter", 0.3f), F("butcher_block", 0.42f), W("pot_rack", 0.55f), F("laundry_line", 0.83f) },
@@ -43,7 +57,7 @@ namespace Uncrowned.Core.Levels
             _ => new[] { F("petitions", 0.08f), F("black_standard", 0.24f), F("heirs_chairs", 0.45f), F("lion_bones", 0.68f), F("headsmans_block", 0.9f) },
         };
 
-        static string[] Small(int location) => location switch
+        static string[] HallsSmall(int location) => location switch
         {
             1 => new[] { "potted_palm", "hat_boxes", "umbrella_stand" },
             2 => new[] { "onion_crate", "pumpkins", "broom_bucket" },
@@ -58,7 +72,7 @@ namespace Uncrowned.Core.Levels
         };
 
         /// <summary>The room's light on its furniture: a faint wash of the colour its windows let in.</summary>
-        static Color Wash(int location) => location switch
+        static Color HallsWash(int location) => location switch
         {
             1 => new Color(1f, 0.88f, 0.84f),
             2 => new Color(1f, 0.9f, 0.78f),
@@ -72,37 +86,81 @@ namespace Uncrowned.Core.Levels
             _ => new Color(1f, 0.82f, 0.78f),
         };
 
-        public static void Build(Transform level, LocationLayout layout, int location, float roadStart, float roadEnd)
+
+        // The Pit of Exiles: the fall, the broken stair, cage bridges, bone hollows, twin roads, the scree, wall row, the climb, terraces, the lair.
+        static Piece[] PitPieces(int location) => location switch
         {
+            1 => new[] { F("broken_lift_cage", 0.08f), F("rubbish_heap", 0.22f), W("exile_edict", 0.36f), F("first_grave", 0.5f), F("dropped_cart", 0.7f), F("torn_rope_heap", 0.88f) },
+            2 => new[] { F("stone_sentry", 0.08f), F("lantern_post", 0.24f), F("stair_chunk", 0.4f), W("chain_ring", 0.55f), F("broken_balustrade", 0.72f), F("lantern_post", 0.9f) },
+            3 => new[] { F("winch", 0.07f), H("hanging_cage", 0.3f), F("rope_coil_crate", 0.42f), H("cage_with_bones", 0.6f), F("fallen_cage", 0.84f) },
+            4 => new[] { F("ossuary_shelf", 0.1f), F("gravedigger_spade", 0.26f), W("skull_rack", 0.42f), F("bone_cart", 0.6f), F("bone_pyramid", 0.85f) },
+            5 => new[] { F("signpost", 0.06f), F("roadside_shrine", 0.22f), F("exile_tent", 0.44f), F("cookfire", 0.56f), F("water_trough", 0.8f) },
+            6 => new[] { F("timber_prop", 0.08f), F("minecart", 0.24f), F("ore_pile", 0.4f), F("pick_rack", 0.6f), F("broken_wheelbarrow", 0.82f) },
+            7 => new[] { W("cell_door", 0.08f), F("stocks", 0.2f), F("straw_pallet", 0.34f), W("tally_marks", 0.5f), F("shackle_post", 0.66f), F("slop_bucket", 0.86f) },
+            8 => new[] { F("pulley_crane", 0.08f), F("climbing_packs", 0.24f), W("rope_ladder", 0.42f), F("fallen_climber", 0.6f), F("piton_crate", 0.84f) },
+            9 => new[] { F("mushroom_bed", 0.08f), F("scarecrow", 0.24f), F("drying_rack", 0.42f), F("rain_barrel", 0.6f), F("seed_sacks", 0.78f), F("mushroom_bed", 0.92f) },
+            _ => new[] { F("warning_stakes", 0.08f), F("broken_shields", 0.26f), F("gnawed_carcass", 0.46f), F("offering_altar", 0.66f), F("egg_clutch", 0.88f) },
+        };
+
+        static string[] PitSmall(int location) => location switch
+        {
+            1 => new[] { "lost_boot", "cracked_crate", "broken_chair" },
+            2 => new[] { "stair_rubble", "toppled_urn", "dented_helm" },
+            3 => new[] { "chain_coil", "cage_door", "iron_ball" },
+            4 => new[] { "loose_skulls", "rib_bundle", "grave_candles" },
+            5 => new[] { "bedroll", "cooking_pot", "firewood" },
+            6 => new[] { "ore_chunks", "broken_pick", "lamp_oil" },
+            7 => new[] { "tin_plates", "rat_bones", "straw_tufts" },
+            8 => new[] { "rope_coil", "pitons", "waterskin" },
+            9 => new[] { "mushroom_tufts", "clay_pots", "hoe" },
+            _ => new[] { "picked_bones", "torn_banner", "broken_spear" },
+        };
+
+        static Color PitWash(int location) => location switch
+        {
+            1 => new Color(0.92f, 0.9f, 1f),
+            3 => new Color(0.86f, 0.86f, 0.96f),
+            4 => new Color(0.95f, 0.93f, 0.9f),
+            5 => new Color(1f, 0.9f, 0.84f),
+            9 => new Color(0.94f, 0.88f, 1f),
+            10 => new Color(1f, 0.84f, 0.86f),
+            _ => new Color(0.9f, 0.88f, 0.96f),
+        };
+
+        public static void Build(Transform level, LocationLayout layout, string zone, int location, float roadStart, float roadEnd)
+        {
+            var z = Zones[zone];
+            Art = z.art;
             location = Mathf.Clamp(location, 1, 10);
+            var wash = z.wash(location);
             var taken = new List<(float a, float b)>();
             float x0 = Mathf.Max(roadStart, 5f), x1 = roadEnd - 4f;
             float At(float k) => Mathf.Lerp(x0, x1, k);
 
-            foreach (var p in Pieces(location))
+            foreach (var p in z.pieces(location))
             {
                 var s = ArtKit.Sprite(Art + p.name);
                 if (s == null) continue;
                 float half = s.rect.width / ArtKit.PPU / 2f, tall = s.rect.height / ArtKit.PPU;
                 if (p.on == On.Wall)
                 {
-                    if (Face(layout, At(p.at), half, tall) is Vector2 on) { Place(level, p.name, on, -11, location); continue; }
+                    if (Face(layout, At(p.at), half, tall) is Vector2 on) { Place(level, p.name, on, -11, wash); continue; }
                     // No wall here (only steps and terraces, which are walked on): it stands on the floor, on a post or an easel.
                     var st = ArtKit.Sprite(Art + p.name + "_stand", false);
                     if (st != null && Spot(layout, taken, At(p.at), st.rect.width / ArtKit.PPU / 2f, st.rect.height / ArtKit.PPU, x0, x1, 0.8f, true) is Vector2 floor)
-                        Place(level, p.name + "_stand", floor, -24, location);
+                        Place(level, p.name + "_stand", floor, -24, wash);
                     continue;
                 }
                 if (p.on == On.Hook)
                 {
-                    HangUnder(level, layout, p.name, At(p.at), half, tall, location);
+                    HangUnder(level, layout, p.name, At(p.at), half, tall, wash);
                     continue;
                 }
-                if (Spot(layout, taken, At(p.at), half, tall, x0, x1, 0.8f) is Vector2 pos) Place(level, p.name, pos, -24, location);
+                if (Spot(layout, taken, At(p.at), half, tall, x0, x1, 0.8f) is Vector2 pos) Place(level, p.name, pos, -24, wash);
             }
 
             // Small things: each three or four times, at uneven steps, one kind never twice running.
-            var small = Small(location);
+            var small = z.small(location);
             var rng = new System.Random(location * 101);
             int n = 0;
             for (float x = x0 + 6f + (float)rng.NextDouble() * 10f; x < x1 && n < 11; x += 13f + (float)rng.NextDouble() * 18f, n++)
@@ -110,7 +168,7 @@ namespace Uncrowned.Core.Levels
                 string name = small[(n * 2 + location) % 3];
                 var s = ArtKit.Sprite(Art + name);
                 if (s == null || Spot(layout, taken, x, s.rect.width / ArtKit.PPU / 2f, s.rect.height / ArtKit.PPU, x0, x1, 0.3f) is not Vector2 pos) continue;
-                Place(level, name, pos, -22, location).flipX = rng.Next(2) == 0;
+                Place(level, name, pos, -22, wash).flipX = rng.Next(2) == 0;
             }
         }
 
@@ -149,7 +207,7 @@ namespace Uncrowned.Core.Levels
         }
 
         /// <summary>Hangs a thing from the underside of the nearest slab high enough to walk under it; it swings a little.</summary>
-        static void HangUnder(Transform level, LocationLayout L, string name, float want, float half, float tall, int location)
+        static void HangUnder(Transform level, LocationLayout L, string name, float want, float half, float tall, Color wash)
         {
             Block? best = null;
             foreach (var b in L.blocks)
@@ -160,7 +218,7 @@ namespace Uncrowned.Core.Levels
             var hook = new GameObject("Hook " + name).transform;
             hook.SetParent(level, false);
             hook.position = top;
-            var sr = Place(hook, name, top - new Vector2(0, tall), -13, location);
+            var sr = Place(hook, name, top - new Vector2(0, tall), -13, wash);
             sr.transform.position = top - new Vector2(0, tall);
             var sw = hook.gameObject.AddComponent<Sway>();
             sw.degrees = 3f; sw.speed = 0.7f;
@@ -205,12 +263,12 @@ namespace Uncrowned.Core.Levels
             return y;
         }
 
-        static SpriteRenderer Place(Transform level, string name, Vector2 foot, int order, int location)
+        static SpriteRenderer Place(Transform level, string name, Vector2 foot, int order, Color wash)
         {
             var sr = ArtKit.Place(level, Art + name, foot, order);
             float k = order == -11 || name.EndsWith("_stand") ? 0.82f : name is "great_oven" or "great_hearth" ? 0.72f : Depth.Prop;
             Depth.Push(sr, k);
-            sr.color *= Wash(location);
+            sr.color *= wash;
             Live(level, sr, name);
             return sr;
         }
@@ -255,6 +313,20 @@ namespace Uncrowned.Core.Levels
                 case "crown_case": Ambience.Pulse(level, P(0.5f, 0.6f), new Color(1f, 0.88f, 0.5f), 2.2f, 0.4f, 0.7f); break;
                 case "wine_fountain": sr.gameObject.AddComponent<Drip>().Init(new Color(0.6f, 0.12f, 0.22f)); break;
                 case "burst_cask": sr.gameObject.AddComponent<Drip>().Init(new Color(0.5f, 0.1f, 0.2f)); break;
+                case "lantern_post": Ambience.FireLight(level, P(0.75f, 0.8f), fire, 3f, 0.7f); break;
+                case "cookfire":
+                    Ambience.FireLight(level, P(0.47f, 0.15f), fire, 4f, 1f);
+                    Ambience.SparksAt(level, P(0.47f, 0.15f), new Color(1f, 0.65f, 0.25f));
+                    Ambience.Smoke(level, P(0.5f, 0.6f), new Color(0.3f, 0.28f, 0.3f, 0.25f));
+                    break;
+                case "roadside_shrine":
+                case "offering_altar":
+                case "grave_candles": Ambience.FireLight(level, P(0.5f, 0.6f), candle, 2.2f, 0.5f); break;
+                case "timber_prop": Ambience.FireLight(level, P(0.5f, 0.82f), candle, 2.6f, 0.55f); break;
+                case "ore_pile":
+                case "minecart": Ambience.Pulse(level, P(0.5f, 0.7f), new Color(0.7f, 0.45f, 1f), 2.2f, 0.4f, 1.1f); break;
+                case "mushroom_bed":
+                case "drying_rack": Ambience.Pulse(level, P(0.5f, 0.6f), new Color(0.75f, 0.55f, 1f), 2.6f, 0.4f, 0.6f); break;
                 case "rocking_horse":
                     var sway = sr.gameObject.AddComponent<Sway>();   // pivot at its feet: it rocks
                     sway.degrees = 3.5f; sway.speed = 1.3f; sway.windFactor = 0f;

@@ -13,6 +13,7 @@ import math
 import os
 import random
 import shutil
+import numpy as np
 from PIL import Image, ImageDraw
 import lighting
 import halls_rooms as hr
@@ -311,15 +312,20 @@ class Open:
         s.img = Image.new("RGBA", (WW, H), CLEAR)
         s.d = ImageDraw.Draw(s.img)
 
-    def ridge(s, seed, base, amp, color, rim=None, step=4, rough=2, harm=(3, 7, 13, 29)):
-        """A skyline that wraps at the layer's width; everything under it filled."""
+    def ridge(s, seed, base, amp, color, rim=None, step=4, rough=2, harm=(3, 7, 13, 29), masses=0, lift=0):
+        """A skyline that wraps at the layer's width; everything under it filled. `masses` big rises of `lift` px
+        break it into open stretches and heavy ones."""
         r = random.Random(seed)
         ph = [r.random() * 6 for _ in harm]
+        mph = r.random() * 6
         ws = [0.4, 0.3, 0.2, 0.1]
         hs = []
         for x in range(0, WW, step):
             u = 2 * math.pi * x / WW
             v = base + amp * sum(w * math.sin(k * u + p) for w, k, p in zip(ws, harm, ph))
+            if masses:
+                e = math.sin(masses * u + mph) * 0.6 + math.sin((masses * 2 + 1) * u + mph * 2) * 0.4
+                v -= lift * max(0.0, e) ** 1.6
             hs.extend([int(v + r.randint(-rough, rough))] * step)
         hs = hs[:WW]
         for x, h in enumerate(hs):
@@ -336,6 +342,22 @@ class Open:
                 s.d.polygon([(xx - w, y0), (xx + w, y0), (xx, y0 + ln)], fill=hexc(color))
                 if rim:
                     s.d.line([(xx - w, y0), (xx, y0 + ln)], fill=hexc(rim))
+
+    def clusters(s, seed, color, rim, y0=0):
+        """Stalactites in hanging groups, long in the middle of a group, with bare vault between groups."""
+        r = random.Random(seed)
+        x = r.randint(0, 200)
+        while x < WW:
+            n, big = r.randint(2, 7), r.randint(26, 70)
+            for i in range(n):
+                k = 1 - abs(i - (n - 1) / 2) / max(1, n / 2)
+                ln, w = int(big * (0.35 + 0.65 * k) * r.uniform(0.8, 1.1)), r.randint(3, 4 + int(5 * k))
+                xx = x + i * r.randint(7, 14)
+                for dx in (-WW, 0, WW):
+                    s.d.polygon([(xx + dx - w, y0), (xx + dx + w, y0), (xx + dx + 1, y0 + ln), (xx + dx, y0 + ln)], fill=hexc(color))
+                    if rim:
+                        s.d.line([(xx + dx + w, y0), (xx + dx + 1, y0 + ln)], fill=hexc(rim))
+            x += n * 11 + r.randint(80, 320)
 
     def ceiling(s, seed, color, base=8, amp=6):
         r = random.Random(seed)
@@ -425,12 +447,23 @@ def f_cage(L, x, y, r):
     L.rect(x - w + 2, top + 2, x + w - 2, top + h - 2, "#120e1a")
 
 
-def f_ladder(L, x, y, r):
-    h, lean = r.randint(24, 50), r.choice((-1, 1)) * r.randint(4, 12)
-    L.line([(x, y), (x + lean, y - h)], "#5a4a34")
-    L.line([(x + 6, y), (x + 6 + lean, y - h)], "#5a4a34")
+def ladder(L, x0, y0, x1, y1):
+    """A ladder from its foot (x0, y0) to where it rests (x1, y1)."""
+    h = max(1, y0 - y1)
+    L.line([(x0, y0), (x1, y1)], "#5a4a34")
+    L.line([(x0 + 6, y0), (x1 + 6, y1)], "#5a4a34")
     for k in range(4, h, 5):
-        L.line([(x + lean * k // h, y - k), (x + 6 + lean * k // h, y - k)], "#5a4a34")
+        L.line([(x0 + (x1 - x0) * k // h, y0 - k), (x0 + 6 + (x1 - x0) * k // h, y0 - k)], "#5a4a34")
+
+
+def f_ladder(L, x, y, r):
+    """A ladder left against an outcrop: the rock first, then the ladder on its edge."""
+    h, d = r.randint(22, 44), r.choice((-1, 1))
+    w = r.randint(16, 30)
+    rx = x + d * 10
+    L.poly([(rx, y + 2), (rx + d * 2, y - h), (rx + d * w // 2, y - h - 4), (rx + d * w, y - h // 2), (rx + d * (w + 4), y + 2)], PIT["far"])
+    L.line([(rx + d * 2, y - h), (rx + d * w // 2, y - h - 4)], PIT["far_rim"])
+    ladder(L, x - d * 6 - (6 if d < 0 else 0), y + 1, rx - (6 if d > 0 else 0), y - h + 2)
 
 
 def f_heap(L, x, y, r):
@@ -534,15 +567,28 @@ def f_ledges(L, x, y, r):
     for _ in range(r.randint(2, 4)):
         lx, ly, w = x + r.randint(-60, 60), r.randint(50, 140), r.randint(18, 40)
         L.rect(lx, ly, lx + w, ly + 2, PIT["far_rim"])
-        if r.random() < 0.6:
-            f_ladder(L, lx + w // 3, ly + r.randint(20, 32), r)
+        if r.random() < 0.6 and ly < 120:                                 # down to a ledge below, not into the air
+            ly2, lx2 = ly + r.randint(18, 30), lx + r.randint(-10, 10)
+            L.rect(lx2 - 6, ly2, lx2 + w // 2 + 6, ly2 + 2, PIT["far_rim"])
+            ladder(L, lx2 + w // 4 - 3, ly2, lx + w // 3 - 3, ly)
 
 
 def f_ropebridge(L, x, y, r):
-    w, h = r.randint(60, 120), r.randint(60, 110)
-    L.rect(x, h, x + 14, h + 2, PIT["far_rim"])
-    L.rect(x + w, h + r.randint(-10, 10), x + w + 14, h + 12, PIT["far_rim"])
-    L.line([(x + 14, h), (x + w // 2, h + r.randint(6, 14)), (x + w, h)], "#5a4a34")
+    """A plank bridge slung between two outcrops: posts at both ends, a sagging deck of boards, a rope handrail."""
+    w, h = r.randint(50, 90), r.randint(70, 110)
+    h2 = h + r.randint(-8, 8)
+    for ox, oy, d in ((x, h, -1), (x + w, h2, 1)):                          # the outcrops it hangs between
+        L.poly([(ox, oy), (ox + d * 22, oy - 2), (ox + d * 26, oy + 10), (ox + d * 10, oy + 24), (ox, oy + 8)], PIT["far"])
+        L.line([(ox, oy), (ox + d * 22, oy - 2)], PIT["far_rim"])
+        L.line([(ox, oy), (ox, oy - 10)], "#3a2818", 2)
+    sag = r.randint(6, 12)
+    deck = [(x + k, int(h + (h2 - h) * k / w + sag * math.sin(math.pi * k / w))) for k in range(0, w + 1, 2)]
+    for px, py in deck[::2]:
+        L.line([(px, py), (px, py + 2)], "#5a4630")                         # the boards, end on
+    L.line(deck, "#6a5438")
+    L.line([(px, py - 8) for px, py in deck], "#4e4434")                     # the handrail
+    for px, py in deck[3::6]:
+        L.line([(px, py - 8), (px, py)], "#4e4434")
 
 
 def f_basket(L, x, y, r):
@@ -666,10 +712,10 @@ def m_leanto(L, x, y, r):
 
 def m_frame(L, x, y, r):
     w, top = r.randint(10, 20), r.randint(70, 96)
+    drop = 0 if r.random() < 0.65 else r.randint(8, 18)                 # one post snapped: the cap slid down onto it
     L.rect(x - w, top, x - w + 4, 150, "#2a1c12")
-    if r.random() < 0.7:
-        L.rect(x + w - 4, top + r.randint(0, 20), x + w, 150, "#2a1c12")
-    L.poly([(x - w - 4, top - 4), (x + w + 4, top - 4 + r.randint(-3, 3)), (x + w + 4, top), (x - w - 4, top + 1)], "#3a2818")
+    L.rect(x + w - 4, top + drop, x + w, 150, "#2a1c12")
+    L.poly([(x - w - 4, top - 4), (x + w + 4, top - 4 + drop), (x + w + 4, top + drop), (x - w - 4, top)], "#3a2818")
 
 
 def m_cap(L, x, y, r):
@@ -711,18 +757,69 @@ CAVES = {
 }
 
 
+def mix(a, b, t):
+    a, b = hexc(a), hexc(b)
+    return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def column(L, x, top_y, bottom_y, w, c, rim):
+    """A stalactite grown down onto a stalagmite: a pillar from the vault to the ground, pinched in the middle."""
+    mid = (top_y + bottom_y) // 2
+    L.poly([(x - w, top_y), (x + w, top_y), (x + w // 3, mid), (x + w, bottom_y), (x - w, bottom_y), (x - w // 3, mid)], c)
+    L.line([(x + w, top_y), (x + w // 3, mid), (x + w, bottom_y)], rim)
+
+
 def open_cave(n):
-    sky, (fb, fa, fc, frim), fpool, fn, (mb, ma), mpool, mn = CAVES[n]
+    """Composition, back to front: far peaks in the haze (open stretches show them), the vault and its hanging
+    groups of teeth, the main ridge with heavy masses here and open low stretches there, the sights on it, two
+    columns from vault to floor; then the near ridge rising into near masses, and its own groups of teeth."""
+    (top, bot, shaft), (fb, fa, fc, frim), fpool, fn, (mb, ma), mpool, mn = CAVES[n]
     f, m = Open(), Open()
-    hs = f.ridge(n * 100 + 1, fb, fa, fc, frim)
+    haze, haze_rim = mix(fc, bot, 0.5), mix(frim, bot, 0.45)
+    f.ridge(n * 100 + 8, fb - 14, fa * 0.8, haze, haze_rim, step=3, rough=3, harm=(4, 9, 23, 47), masses=5, lift=46)
+    hs = f.ridge(n * 100 + 1, fb + 6, fa, fc, frim, harm=(2, 6, 13, 31), masses=3, lift=50)
     scatter(f, n * 100 + 2, fn, fpool, hs)
-    f.teeth(n * 100 + 3, fc, 110, 36, 6)
+    vault = mix(fc, "#000000", 0.4)
+    f.ceiling(n * 100 + 10, vault, 10, 8)
+    f.clusters(n * 100 + 3, vault, frim, y0=10)
+    for x, rr in every(n * 100 + 11, 2, 300):
+        if n not in (3, 8, 9):                                                # the chasm, the cliff and the fields stay open
+            column(f, x, 12, hs[min(x, WW - 1)] + 8, rr.randint(8, 14), vault, frim)
     mc, mrim = ("#1a1018", "#4a2a38") if n == 10 else ("#1a1620", "#3a3444") if n == 4 else (PIT["mid"], PIT["mid_rim"])
-    mh = m.ridge(n * 100 + 4, mb, ma, mc, mrim)
-    m.teeth(n * 100 + 5, mc, 130, 30, 7, mrim)
-    m.ceiling(n * 100 + 6, mc)
+    mh = m.ridge(n * 100 + 4, mb + 2, ma, mc, mrim, harm=(3, 8, 17, 37), masses=4, lift=44)
+    m.ceiling(n * 100 + 6, mc, 5, 4)
+    m.clusters(n * 100 + 5, mc, mrim, y0=4)
     scatter(m, n * 100 + 7, mn, mpool, mh)
-    return sky, f, m
+    f.fills, m.fills = [fc, haze], [mc]
+    return (top, bot, shaft), f, m
+
+
+DEPTH_STEPS = ((12, .9), (26, .8), (42, .7), (60, .62))
+
+
+def depth_shade(img, fills, win=60):
+    """Volume, then depth in the big fills: the rock darkens downwards in broad dithered sweeps that follow the
+    ridge's smoothed top, and its slopes facing the light (left) are lighter for 30 px, the far sides darker."""
+    a = np.array(img)
+    h, w = a.shape[:2]
+    mask = np.zeros((h, w), bool)
+    for c in fills:
+        c = hexc(c)[:3]
+        mask |= (a[..., 0] == c[0]) & (a[..., 1] == c[1]) & (a[..., 2] == c[2]) & (a[..., 3] > 0)
+    top = np.where(mask.any(0), np.argmax(mask, 0), h).astype(float)
+    sm = np.convolve(np.concatenate([top[-win:], top, top[:win]]), np.ones(win) / win, 'same')[win:-win]
+    yy, xx = np.indices((h, w))
+    d = yy - sm[None, :]
+    body = (a[..., 3] > 0) & (d > -2)
+    out = np.array(lighting.shade_flat(img, wrap=True)).astype(float)
+    k = np.ones((h, w))
+    for dd, f in DEPTH_STEPS:
+        k = np.where((d >= dd) | (d >= dd - 3) & ((xx + yy) % 2 == 0), f, k)
+    slope = np.roll(sm, -12) - np.roll(sm, 12)
+    lit = np.where(slope > 3, 1.14, np.where(slope < -3, 0.86, 1.0))
+    k = k * np.where((d >= 0) & (d < 30), lit[None, :], 1.0)
+    out[..., :3] *= np.where(body, k, 1.0)[..., None]
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 
 def copy_floor(out):
@@ -747,8 +844,8 @@ def main():
         if n not in ROOMS:
             (top, bot, shaft), f_, m_ = open_cave(n)
             sky = sky_of(top, bot, shaft, n, "#8f6fd0")
-            far = lighting.shade_flat(f_.img, wrap=True)
-            mid = lighting.shade_flat(m_.img, wrap=True)
+            far = depth_shade(f_.img, f_.fills)
+            mid = depth_shade(m_.img, m_.fills)
             sky.save(os.path.join(out, "0_sky.png"))
             far.save(os.path.join(out, "1_far.png"))
             mid.save(os.path.join(out, "2_mid.png"))

@@ -26,6 +26,7 @@ namespace Uncrowned.Core.Levels
             ["1-3"] = new Zone { rooms = "Backgrounds/1-3_ChasmOfEchoes/cave", art = "Backgrounds/Scenes/Chasm/", pieces = ChasmPieces, small = ChasmSmall, wash = ChasmWash },
             ["1-4"] = new Zone { rooms = "Backgrounds/1-4_JailersDescent/cave", art = "Backgrounds/Scenes/Jail/", pieces = JailPieces, small = JailSmall, wash = JailWash },
             ["2-1"] = new Zone { rooms = "Backgrounds/2-1_AshenWilds/cave", art = "Backgrounds/Scenes/Ashen/", pieces = AshenPieces, small = AshenSmall, wash = AshenWash },
+            ["2-2"] = new Zone { rooms = "Backgrounds/2-2_ShatteredMarch/cave", art = "Backgrounds/Scenes/March/", pieces = MarchPieces, small = MarchSmall, wash = MarchWash },
             ["1-5"] = new Zone { rooms = "Backgrounds/1-5_HallOfEyes/cave", art = "Backgrounds/Scenes/Eyes/", pieces = EyesPieces, small = EyesSmall, wash = EyesWash },
         };
 
@@ -320,6 +321,42 @@ namespace Uncrowned.Core.Levels
             _ => new Color(0.95f, 0.9f, 0.9f),
         };
 
+        // The Shattered March, the dead border at dusk: the marker, the trenches, the palisade, the siege line, the
+        // dead garrison's camp, the wardens' graves, the crow fields, the fort's approach, the walls, the last fort.
+        static Piece[] MarchPieces(int location) => location switch
+        {
+            1 => new[] { F("border_marker", 0.1f), F("propped_sentry", 0.36f), F("horse_skeleton", 0.62f) },
+            2 => new[] { F("gabion_row", 0.1f), F("trench_ladder", 0.38f), F("spade_heap", 0.64f) },
+            3 => new[] { F("stake_bundle", 0.1f), F("spiked_barricade", 0.38f), F("broken_palisade_gate", 0.66f) },
+            4 => new[] { F("trebuchet_wreck", 0.14f), F("stone_shot_pile", 0.42f), F("siege_ladder", 0.7f) },
+            5 => new[] { F("ghost_campfire", 0.1f), F("torn_tent", 0.38f), F("shield_stack", 0.66f) },
+            6 => new[] { F("sword_graves", 0.1f), F("helm_cairn", 0.38f), F("fallen_bearer", 0.66f) },
+            7 => new[] { F("crow_stump", 0.1f), F("barded_horse", 0.38f), F("picked_armour", 0.66f) },
+            8 => new[] { F("fallen_portcullis", 0.12f), F("drawbridge_wreck", 0.4f), F("murder_stones", 0.68f) },
+            9 => new[] { F("rampart_chunk", 0.12f), F("wall_stair", 0.4f), F("ghost_brazier", 0.68f) },
+            _ => new[] { F("march_banner", 0.12f), F("war_drum", 0.4f), F("spear_line", 0.68f) },
+        };
+
+        static string[] MarchSmall(int location) => location switch
+        {
+            1 => new[] { "arrowheads", "crow_feathers", "old_boot" },
+            2 => new[] { "ration_tin", "broken_spear", "rat_bones" },
+            3 => new[] { "broken_spear", "arrowheads", "torn_pennant" },
+            4 => new[] { "sling_stones", "dented_helm", "arrowheads" },
+            5 => new[] { "ration_tin", "shield_boss", "torn_pennant" },
+            6 => new[] { "grave_flowers", "dented_helm", "lost_gauntlet" },
+            7 => new[] { "crow_feathers", "rat_bones", "mail_scrap" },
+            8 => new[] { "sling_stones", "shield_boss", "old_boot" },
+            9 => new[] { "mail_scrap", "lost_gauntlet", "arrowheads" },
+            _ => new[] { "torn_pennant", "broken_spear", "crow_feathers" },
+        };
+
+        static Color MarchWash(int location) => location switch
+        {
+            10 => new Color(1f, 0.92f, 0.9f),
+            _ => new Color(0.95f, 0.92f, 0.96f),
+        };
+
         public static void Build(Transform level, LocationLayout layout, string zone, int location, float roadStart, float roadEnd)
         {
             var z = Zones[zone];
@@ -530,6 +567,8 @@ namespace Uncrowned.Core.Levels
                 case "ring_of_cinders":
                 case "shed_antler": Ambience.Pulse(level, P(0.5f, 0.5f), new Color(1f, 0.5f, 0.25f), 2.4f, 0.4f, 0.8f); break;
                 case "ember_coals": Ambience.FireLight(level, P(0.5f, 0.5f), new Color(1f, 0.45f, 0.25f), 1.2f, 0.3f); break;
+                case "ghost_campfire":
+                case "ghost_brazier": Ambience.Pulse(level, P(0.5f, 0.7f), new Color(0.62f, 0.9f, 0.95f), 2.8f, 0.55f, 0.7f); break;
                 case "last_lamp": Ambience.FireLight(level, P(0.75f, 0.55f), fire, 2.6f, 0.6f); break;
                 case "echo_stone":
                 case "split_echo_stone":

@@ -28,6 +28,7 @@ namespace Uncrowned.Core.Levels
             ["2-1"] = new Zone { rooms = "Backgrounds/2-1_AshenWilds/cave", art = "Backgrounds/Scenes/Ashen/", pieces = AshenPieces, small = AshenSmall, wash = AshenWash },
             ["2-2"] = new Zone { rooms = "Backgrounds/2-2_ShatteredMarch/cave", art = "Backgrounds/Scenes/March/", pieces = MarchPieces, small = MarchSmall, wash = MarchWash },
             ["3-1"] = new Zone { rooms = "Backgrounds/3-1_GildedGate/cave", art = "Backgrounds/Scenes/Gate/", pieces = GatePieces, small = GateSmall, wash = GateWash },
+            ["3-2"] = new Zone { rooms = "Backgrounds/3-2_CathedralOfTheEye/cave", art = "Backgrounds/Scenes/Cathedral/", pieces = CathedralPieces, small = CathedralSmall, wash = CathedralWash },
             ["1-5"] = new Zone { rooms = "Backgrounds/1-5_HallOfEyes/cave", art = "Backgrounds/Scenes/Eyes/", pieces = EyesPieces, small = EyesSmall, wash = EyesWash },
         };
 
@@ -391,6 +392,38 @@ namespace Uncrowned.Core.Levels
 
         static Color GateWash(int location) => new Color(1f, 0.95f, 0.9f);
 
+        // The Cathedral of the Eye by day: the narthex, the nave, the chapel of the saints, the confessionals, the zealots'
+        // vestry, the choir, the baptistery, the hall of the law, the crypt stair, the high altar.
+        static Piece[] CathedralPieces(int location) => location switch
+        {
+            1 => new[] { F("holy_water_font", 0.1f), F("alms_box", 0.36f), F("eye_icon", 0.62f) },
+            2 => new[] { F("toppled_pews", 0.12f), F("kneeler_row", 0.4f), F("hymn_books", 0.66f) },
+            3 => new[] { F("blindfold_saint", 0.1f), F("reliquary", 0.38f), F("chapel_kneeler", 0.64f) },
+            4 => new[] { F("confessional", 0.12f), F("sin_ledger", 0.4f), F("penitent_candle", 0.66f) },
+            5 => new[] { F("censer_rack", 0.1f), F("incense_sacks", 0.38f), F("fallen_thurible", 0.66f) },
+            6 => new[] { F("choir_stalls", 0.12f), F("organ_console", 0.42f), F("music_stand", 0.7f) },
+            7 => new[] { F("font_of_seeing", 0.14f), F("infant_register", 0.42f), F("swaddling_cloths", 0.68f) },
+            8 => new[] { F("tablets_of_law", 0.1f), F("judgement_bench", 0.38f), F("sealed_scrolls", 0.66f) },
+            9 => new[] { F("tomb_effigy", 0.12f), F("funeral_bier", 0.4f), F("crypt_gate", 0.68f) },
+            _ => new[] { F("altar_candlestick", 0.1f), F("great_altar", 0.4f), F("offering_plate", 0.7f) },
+        };
+
+        static string[] CathedralSmall(int location) => location switch
+        {
+            1 => new[] { "offering_coin", "prayer_card", "lily_stems" },
+            2 => new[] { "hymn_page", "kneeler_cushion", "candle_stub" },
+            3 => new[] { "eye_beads", "candle_stub", "prayer_card" },
+            4 => new[] { "wax_seal", "hymn_page", "eye_beads" },
+            5 => new[] { "incense_cone", "spilled_ash", "gold_thread" },
+            6 => new[] { "hymn_page", "candle_stub", "gold_thread" },
+            7 => new[] { "lily_stems", "gold_thread", "offering_coin" },
+            8 => new[] { "wax_seal", "hymn_page", "glass_shards" },
+            9 => new[] { "candle_stub", "glass_shards", "spilled_ash" },
+            _ => new[] { "offering_coin", "lily_stems", "incense_cone" },
+        };
+
+        static Color CathedralWash(int location) => new Color(0.96f, 0.94f, 1f);
+
         public static void Build(Transform level, LocationLayout layout, string zone, int location, float roadStart, float roadEnd)
         {
             var z = Zones[zone];
@@ -607,6 +640,12 @@ namespace Uncrowned.Core.Levels
                 case "ghost_campfire":
                 case "ghost_brazier": Ambience.Pulse(level, P(0.5f, 0.7f), new Color(0.62f, 0.9f, 0.95f), 2.8f, 0.55f, 0.7f); break;
                 case "inspection_desk": Ambience.FireLight(level, P(0.9f, 0.75f), candle, 2f, 0.45f); break;
+                case "penitent_candle": Ambience.FireLight(level, P(0.5f, 0.95f), candle, 2f, 0.45f); break;
+                case "altar_candlestick": Ambience.FireLight(level, P(0.5f, 0.97f), candle, 2.6f, 0.55f); break;
+                case "great_altar":
+                case "funeral_bier": Ambience.FireLight(level, P(0.5f, 0.7f), candle, 3f, 0.55f); break;
+                case "reliquary":
+                case "font_of_seeing": Ambience.Pulse(level, P(0.5f, 0.6f), new Color(1f, 0.92f, 0.6f), 2.2f, 0.35f, 0.5f); break;
                 case "last_lamp": Ambience.FireLight(level, P(0.75f, 0.55f), fire, 2.6f, 0.6f); break;
                 case "echo_stone":
                 case "split_echo_stone":

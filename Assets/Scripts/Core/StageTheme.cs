@@ -12,8 +12,8 @@ namespace Uncrowned.Core
 
     /// <summary>
     /// How a stage looks and who lives there: backdrop folder in Resources/Art/Backgrounds, props and the
-    /// enemy sprites (Resources/Art/Mobs). Every stage ends in a boss arena: the Abyss one
-    /// (Backgrounds/1-5_BossArena, bone throne) or, in Act III, the throne room of Etheraion.
+    /// enemy sprites (Resources/Art/Mobs). Every stage ends in its boss's own arena (Tools/ArtGen/arenas.py):
+    /// a 1_back laid per screen and one big prop near the end (the throne field).
     /// </summary>
     public class StageTheme
     {
@@ -51,6 +51,8 @@ namespace Uncrowned.Core
                 brute = "abyssal_hulk",
                 boss = "mother_of_murmurs",
                 bossName = "The Mother of Murmurs",
+                arena = "Backgrounds/1-2_TearLake",   // her lake of tears (Tools/ArtGen/arenas.py)
+                throne = default,
             },
             // Act I, the rest of the Abyss. See Docs/Act1.md.
             "1-3" => new StageTheme
@@ -76,7 +78,7 @@ namespace Uncrowned.Core
                 boss = "the_jailer",
                 bossName = "The Jailer",
                 arena = "Backgrounds/1-4_WardensHall",
-                throne = default,
+                throne = new PropArt("Backgrounds/Props/cell_winch"),   // the winch that lifts every cell gate
             },
             "1-5" => new StageTheme
             {
@@ -100,7 +102,7 @@ namespace Uncrowned.Core
                 boss = "ashen_stag",
                 bossName = "The Ashen Stag",
                 arena = "Backgrounds/2-1_BurningGrove",
-                throne = new PropArt("Backgrounds/Props/burning_tree"),
+                throne = new PropArt("Backgrounds/Props/sacred_oak"),   // the dead oak hung with antlers
             },
             "2-2" => new StageTheme
             {
@@ -112,7 +114,7 @@ namespace Uncrowned.Core
                 boss = "iron_marshal",
                 bossName = "The Iron Marshal",
                 arena = "Backgrounds/2-2_FortCourtyard",
-                throne = new PropArt("Backgrounds/Props/broken_gate"),
+                throne = new PropArt("Backgrounds/Props/wall_tower"),   // the garrison comes up out of its door
             },
             // Act III - the Kingdom of Etheraion. See Docs/Kingdom.md.
             "3-1" => new StageTheme
@@ -124,8 +126,8 @@ namespace Uncrowned.Core
                 brute = "bastion_knight",
                 boss = "ser_halvard",
                 bossName = "Ser Halvard, Captain of the Kingsguard",
-                arena = KingdomArena,
-                throne = default,
+                arena = "Backgrounds/3-1_GuardYard",
+                throne = new PropArt("Backgrounds/Props/training_rack"),
             },
             "3-2" => new StageTheme
             {
@@ -136,8 +138,8 @@ namespace Uncrowned.Core
                 brute = "bastion_knight",
                 boss = "high_seer",
                 bossName = "The High Seer",
-                arena = KingdomArena,
-                throne = default,
+                arena = "Backgrounds/3-2_Apse",
+                throne = new PropArt("Backgrounds/Props/altar_screen"),
             },
             "etheraion" => new StageTheme
             {
@@ -160,6 +162,8 @@ namespace Uncrowned.Core
                 brute = "abyssal_hulk",
                 boss = "grave_gnawer",
                 bossName = "The Grave Gnawer",
+                arena = "Backgrounds/1-1_CageGraveyard",
+                throne = new PropArt("Backgrounds/Props/cage_heap"),   // where it feeds
             },
         };
     }

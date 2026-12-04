@@ -1,30 +1,43 @@
 """
-Weeping Hollows (1-2), what lies in its ten locations: wells, weirs, drowned roads, the Mother's lair. Every big
-object stands in ONE location and nowhere else; the small things belong to one location (ZoneScenery.cs).
-Same kit as Etheraion and the Pit (halls_scenes.py, pit_scenes.py).
+Weeping Hollows (1-2), what lies in its ten locations. The Hollows are caves under the Pit: nobody lives here. The
+walls weep, turquoise crystal grows out of the wet stone, and the Mother of Murmurs calls exiles down with borrowed
+voices; they come, and stay. So everything here is weeping rock, crystal, water, or what the lost brought with them.
+Every big object stands in ONE location and nowhere else; the small things belong to one location (ZoneScenery.cs).
+Palette: wet slate, teal crystal, wood gone black with damp, grey rags; warm only in a candle or a lamp.
 
 Writes Assets/Resources/Art/Backgrounds/Scenes/Hollows/<name>.png and Art/Previews/hollows_scenes.png.
 Run:  python Tools/ArtGen/hollows_scenes.py
 """
+import glob
 import math
 import os
 from pixel import hexc, sheet
-from world import ramp, save, trim, OUT, IRON, WOOD, BONE, RUST, CLOTH, ASH, TEAL, GOLD, CRIM
-from halls_scenes import P, STONE, PITCH, OAK, LEAF, FLAME, skull, on_stand
-from pit_scenes import ROCK, DIRT, RAG, MOSS, PALE, rope
+from world import ramp, save, trim, OUT
+from halls_scenes import P, on_stand
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-SLATE = ramp("#8a9ab0", "#5a6a82", "#3a4658")
-WET = ramp("#7aa0a8", "#4e7078", "#304850")
-WATER = hexc("#3a7088")
-FOAM = hexc("#9fe0e8")
-REED = ramp("#a8b46a", "#6e7a44", "#44502a")
-SILK = ramp("#f4f0f4", "#c8c0cc", "#8e8698")
+SLATE = ramp("#6e8890", "#4a646e", "#2e424a")       # wet cave stone
+DARK = ramp("#4a5e66", "#33464e", "#203038")        # stone in shadow
+CRYS = ramp("#a8f4f0", "#4fc4c8", "#22707c")        # the Hollows' crystal
+DWOOD = ramp("#5e5646", "#3e3a2e", "#26231c")       # wood black with damp
+RAGS = ramp("#7a8684", "#55605e", "#363e3e")        # grey, wet cloth
+BONE = ramp("#bcc0b4", "#8c9088", "#5c605a")        # old bone, cave-grey
+IRON = ramp("#7e8a90", "#56626a", "#363e46")        # rusted dark
+RUST = ramp("#8a6a50", "#5e4636", "#3a2c24")
+SILK = ramp("#c4d2d4", "#8e9ea4", "#5c6c74")        # spider silk, grey-teal, never white
+MOSS = ramp("#7a9a6a", "#4e6a4a", "#30442e")
+SHROOM = ramp("#d0eae8", "#8cc0c0", "#4e7e84")      # the pale "tear" caps
+COIN = ramp("#c8b878", "#968654", "#5e5434")
+WATER = ramp("#5aa8b8", "#2e6e80", "#1a4050")
+FOAM = hexc("#8fd8e0")
+THREAD = hexc("#8e9ea4")
+FLAME = hexc("#ffb050")
+HOT = hexc("#ffe8a0")
 
 ITEMS = {}
 SCALE = 0.58
-SIZES = dict(weeping_statue=0.68, waterwheel=0.62, wellhead=0.6, drowned_wardrobe=0.6, sunken_cart=0.6, fallen_tree=0.62,
-             vanity_mirror=0.6, silk_cocoon=0.6, ferry_punt=0.6)
+SIZES = dict(weeping_boulder=0.62, petrified_exile=0.6, sinkhole_rim=0.6, crystal_pillar=0.6, standing_cocoon=0.6,
+             broken_mourner=0.62, mother_mirror=0.6, stone_weir=0.6, lost_belongings=0.6)
 
 
 def item(w, h):
@@ -39,551 +52,613 @@ def item(w, h):
 
 
 def tears(s, x, y0, y1):
-    s.d.line([(x * s.k, y0 * s.k), (x * s.k, y1 * s.k)], fill=FOAM)
+    s.d.line([(x, y0), (x, y1)], fill=FOAM)
+
+
+def crystal(s, x, y, h, w=4, lean=0):
+    """One prism standing at (x, y): flat foot, pointed top, a lit edge down one side."""
+    s.p([(x - w, y), (x - w + lean, y - h + w), (x + lean, y - h), (x + w + lean, y - h + w), (x + w, y)], CRYS)
+    s.d.line([(x + lean, y - h + 1), (x, y - 1)], fill=hexc("#d8fffc"))
+
+
+def candle(s, x, y, h=6):
+    s.r(x, y - h, x + 1, y, BONE)
+    s.d.point([(x, y - h - 2), (x + 1, y - h - 2)], fill=FLAME)
+    s.d.point([(x, y - h - 3), (x + 1, y - h - 1)], fill=HOT)
+
+
+def puddle(s, x0, x1, y):
+    s.e(x0, y - 3, x1, y + 3, WATER)
+    s.d.line([(x0 + 4, y - 1), (x1 - 6, y - 1)], fill=FOAM)
 
 
 # ------------------------------------------------------------------ 1: the shallow hollows
-@item(50, 96)
-def weeping_statue(s):
-    """A mourner in stone, hood over her face, hands to her eyes; the damp runs down her cheeks for ever."""
-    s.r(8, 84, 42, 95, SLATE).r(12, 80, 38, 84, WET)
-    s.p([(10, 80), (12, 44), (14, 32), (36, 32), (38, 44), (40, 80)], SLATE)
-    s.e(16, 8, 34, 32, WET).p([(14, 30), (16, 16), (25, 6), (34, 16), (36, 30)], WET)
-    s.e(18, 14, 32, 30, SLATE)
-    s.p([(16, 30), (24, 24), (34, 30), (32, 40), (18, 40)], WET)
-    tears(s, 22, 30, 78)
-    tears(s, 29, 30, 70)
-    s.d.line([(16 * s.k, 50 * s.k), (34 * s.k, 50 * s.k)], fill=hexc("#3a4658"))
+@item(64, 60)
+def weeping_boulder(s):
+    """A boulder that has a face: brow, shut eyes, a mouth half open; the wet runs from the eyes to the ground."""
+    s.p([(2, 59), (4, 30), (14, 8), (32, 2), (50, 8), (60, 28), (62, 59)], SLATE)
+    s.p([(14, 24), (22, 20), (31, 24), (40, 20), (48, 24), (46, 28), (16, 28)], SLATE)   # the brow, raised from the face
+    s.p([(18, 30), (28, 29), (27, 33), (19, 33)], hexc("#0e1a20"))                # shut eyes, pressed shut
+    s.p([(35, 29), (45, 30), (44, 33), (36, 33)], hexc("#0e1a20"))
+    s.p([(30, 30), (34, 30), (36, 40), (28, 40)], SLATE)                          # the nose
+    s.p([(25, 46), (39, 46), (36, 51), (28, 51)], hexc("#0e1a20"))                # the mouth, open on a sob
+    tears(s, 23, 34, 58)
+    tears(s, 41, 34, 58)
+    puddle(s, 14, 50, 58)
 
 
-@item(70, 36)
-def washing_stones(s):
-    s.p([(0, 35), (4, 26), (24, 22), (30, 35)], WET).p([(26, 35), (30, 24), (52, 22), (58, 35)], ROCK)
-    s.p([(6, 26), (22, 22), (26, 30), (8, 32)], RAG).p([(34, 24), (50, 22), (52, 30), (36, 30)], CLOTH)
-    s.e(54, 14, 70, 32, WOOD).e(57, 17, 67, 24, WATER)
+@item(46, 40)
+def crystal_druse(s):
+    s.p([(0, 39), (6, 30), (40, 28), (46, 39)], SLATE)
+    for x, h, w, lean in ((10, 20, 4, -3), (18, 34, 5, -1), (26, 26, 4, 2), (33, 16, 3, 4), (14, 12, 3, -4)):
+        crystal(s, x, 33, h, w, lean)
 
 
-@item(24, 22)
-def lost_doll(s):
-    s.e(6, 0, 16, 9, PALE).p([(4, 8), (18, 8), (22, 21), (0, 21)], CRIM)
-    s.d.point([(round(9 * s.k), round(4 * s.k)), (round(13 * s.k), round(4 * s.k))], fill=OUT)
-    s.l([(4, 2), (0, 12)], hexc("#6a3a1c"), 1)
+@item(70, 14)
+def tear_pool(s):
+    """A pool the walls have wept: still water, rings where the drops land."""
+    s.e(0, 2, 70, 13, SLATE).e(4, 4, 66, 11, WATER)
+    for cx in (20, 44):
+        s.d.ellipse([(cx - 6, 6), (cx + 6, 9)], outline=FOAM)
+    s.d.line([(10, 5), (40, 5)], fill=FOAM)
 
 
-@item(42, 60)
-def prayer_ribbons(s):
-    s.r(2, 2, 40, 6, WOOD)
-    for i, c in enumerate((CRIM, TEAL, RAG, GOLD, CLOTH)):
-        x = 6 + i * 7
-        s.p([(x, 6), (x + 4, 6), (x + 5, 30 + (i * 13) % 26), (x + 2, 34 + (i * 13) % 26), (x - 1, 30 + (i * 13) % 26)], c)
+@item(34, 26)
+def exile_bundle(s):
+    """What an exile carried down: a sack tied shut, a stick through the knot, left where they stopped."""
+    s.l([(0, 6), (32, 18)], DWOOD, 2)
+    s.p([(6, 25), (4, 14), (12, 6), (22, 8), (28, 16), (26, 25)], RAGS)
+    s.p([(12, 6), (16, 0), (20, 6)], RAGS)
+    s.d.line([(12, 7), (21, 7)], fill=OUT)
 
 
-@item(26, 30)
-def cracked_jug(s):
-    s.e(2, 8, 24, 29, DIRT).r(8, 2, 18, 9, DIRT).e(18, 4, 26, 14, DIRT)
-    s.d.line([(10 * s.k, 12 * s.k), (14 * s.k, 20 * s.k), (11 * s.k, 27 * s.k)], fill=OUT)
-    tears(s, 12, 28, 30)
+@item(20, 52)
+def drip_bowl(s):
+    """A stalagmite with a bowl set at its foot to catch the drip: someone drank from it."""
+    s.p([(2, 46), (8, 14), (10, 0), (12, 14), (18, 46)], SLATE)
+    s.e(0, 44, 20, 51, IRON).e(3, 45, 17, 48, WATER)
+    s.d.point([(10, y) for y in range(18, 43, 6)], fill=FOAM)                    # drops falling from the tip
 
 
 # ------------------------------------------------------------------ 2: trenches roofed with planks
-@item(56, 66)
-def sluice_gate(s):
-    s.r(2, 4, 10, 65, WOOD).r(46, 4, 54, 65, WOOD).r(0, 0, 56, 6, OAK)
-    s.r(10, 24, 46, 58, OAK)
-    for y in (30, 38, 46):
-        s.d.line([(10 * s.k, y * s.k), (46 * s.k, y * s.k)], fill=hexc("#432818"))
-    s.l([(28, 6), (28, 24)], IRON, 2).e(22, 0, 34, 10, IRON)
-    s.r(10, 58, 46, 65, WATER)
+@item(90, 26)
+def wet_boardwalk(s):
+    """Planks the exiles carried down from the Pit, laid on stones over the wet; one has sunk."""
+    for x in (4, 40, 76):
+        s.p([(x, 25), (x + 2, 16), (x + 10, 15), (x + 12, 25)], DARK)
+    for x0, y, x1, y1 in ((0, 12, 34, 16), (30, 14, 62, 18), (58, 12, 90, 16)):
+        s.r(x0, y, x1, y1, DWOOD)
+    s.p([(34, 20), (60, 22), (60, 25), (34, 25)], WATER)
 
 
-@item(30, 80)
-def bucket_chain(s):
-    s.e(9, 0, 21, 12, IRON)
-    for y in range(10, 60, 6):
-        s.e(12 + (y // 6) % 2, y, 18 + (y // 6) % 2, y + 7, RUST)
-    s.p([(4, 62), (26, 62), (23, 79), (7, 79)], WOOD).r(4, 66, 26, 68, IRON)
-    tears(s, 15, 79, 80)
+@item(80, 20)
+def stone_channel(s):
+    """A gutter cut along the rock, water running in it toward the dark."""
+    s.r(0, 6, 80, 19, SLATE).r(2, 8, 78, 13, WATER)
+    for x in (10, 34, 60):
+        s.d.line([(x, 10), (x + 8, 10)], fill=FOAM)
+    s.d.line([(0, 6), (80, 6)], fill=hexc("#8aa4ac"))
 
 
-@item(66, 28)
-def plank_stack(s):
-    for i, y in enumerate((20, 14, 8, 2)):
-        s.r(2 + i * 3, y, 60 + i * 2, y + 5, (WOOD, OAK)[i % 2])
-    s.l([(0, 27), (66, 27)], WET, 1)
+@item(44, 50)
+def rope_windlass(s):
+    """A crank and drum on two black posts, rope wound on it: how they pull each other over the trench."""
+    s.r(4, 14, 9, 49, DWOOD).r(35, 14, 40, 49, DWOOD)
+    s.e(9, 16, 35, 30, DWOOD).r(9, 18, 35, 28, RAGS)
+    for x in range(12, 34, 4):
+        s.d.line([(x, 18), (x, 28)], fill=hexc("#363e3e"))
+    s.l([(40, 22), (44, 22), (44, 32)], IRON, 2)
+    s.l([(22, 28), (24, 49)], RAGS, 1)
+    s.r(0, 46, 44, 49, DARK)
 
 
-@item(46, 30)
-def eel_trap(s):
-    s.p([(2, 15), (14, 2), (40, 4), (46, 15), (40, 26), (14, 28)], REED)
-    for x in range(10, 42, 6):
-        s.d.line([(x * s.k, 4 * s.k), (x * s.k, 27 * s.k)], fill=hexc("#44502a"))
-    s.e(0, 8, 10, 22, PITCH)
-
-
-@item(30, 44)
-def waders(s):
-    s.p([(4, 0), (12, 0), (12, 34), (18, 38), (18, 43), (2, 43)], DIRT).p([(16, 4), (26, 4), (24, 34), (30, 38), (30, 43), (16, 43)], DIRT)
-    s.r(2, 0, 28, 4, CLOTH)
+@item(56, 18)
+def silt_bones(s):
+    """Someone who did not get across: ribs and a skull showing through the silt."""
+    s.p([(0, 17), (8, 8), (48, 6), (56, 17)], DARK)
+    for x in range(16, 40, 5):
+        s.l([(x, 14), (x + 2, 6)], BONE, 1)
+    s.e(40, 4, 50, 12, BONE)
+    s.d.point([(43, 8), (47, 8)], fill=OUT)
+    s.e(4, 13, 52, 17, WATER)
 
 
 # ------------------------------------------------------------------ 3: the mourners' hill
-@item(70, 34)
-def mourners_bench(s):
-    s.r(2, 14, 68, 19, WOOD).l([(8, 33), (10, 19)], WOOD, 3).l([(62, 33), (60, 19)], WOOD, 3)
-    s.p([(14, 14), (18, 4), (26, 2), (30, 14)], CLOTH).p([(40, 14), (44, 6), (52, 6), (56, 14)], RAG)
+@item(32, 46)
+def name_cairn(s):
+    """Stones piled one on another, a name scratched in each: the voices the Mother took, remembered."""
+    for x0, y0, x1, y1 in ((2, 34, 30, 45), (5, 24, 27, 35), (8, 14, 24, 25), (11, 5, 21, 15), (13, 0, 19, 6)):
+        s.e(x0, y0, x1, y1, SLATE)
+    for x, y in ((8, 39), (17, 30), (12, 19), (15, 9)):
+        s.d.line([(x, y), (x + 5, y)], fill=OUT)
 
 
-@item(54, 34)
-def candle_shelf(s):
-    s.r(0, 26, 54, 31, WOOD).l([(6, 31), (12, 34)], WOOD, 2).l([(48, 31), (42, 34)], WOOD, 2)
-    for x, h in ((6, 8), (12, 14), (19, 6), (26, 18), (34, 10), (41, 12), (48, 7)):
-        s.candle(x, 26, h)
+@item(44, 40)
+def candle_rock(s):
+    """A rock with a hollow worn in it, candles left in the hollow."""
+    s.p([(0, 39), (2, 14), (14, 2), (32, 2), (42, 14), (44, 39)], SLATE)
+    s.e(8, 14, 36, 34, DARK).r(8, 24, 36, 34, DARK)
+    for x, h in ((13, 6), (19, 9), (25, 5), (30, 7)):
+        candle(s, x, 33, h)
 
 
-@item(86, 44)
-def funeral_bier(s):
-    s.r(6, 24, 80, 30, WOOD).l([(12, 43), (14, 30)], WOOD, 3).l([(74, 43), (72, 30)], WOOD, 3)
-    s.p([(10, 24), (16, 12), (30, 8), (70, 10), (78, 24)], SILK)
-    s.e(14, 8, 26, 18, SILK)
-    for x in (30, 44, 58):
-        s.d.line([(x * s.k, 11 * s.k), ((x + 4) * s.k, 23 * s.k)], fill=hexc("#8e8698"))
-    s.e(40, 4, 52, 12, REED)
+@item(30, 40)
+def stone_ear(s):
+    """An ear in the wall, the size of a door: the Hollows listen. Wet in the whorl."""
+    s.e(0, 0, 30, 40, SLATE).e(6, 6, 26, 34, DARK).e(10, 10, 22, 28, SLATE).e(13, 16, 20, 25, DARK)
 
 
-@item(30, 24)
-def reed_wreath(s):
-    s.e(2, 2, 28, 23, REED).e(8, 7, 22, 18, (0, 0, 0, 0))
-    for x, y in ((4, 8), (14, 1), (23, 9)):
-        s.e(x, y, x + 4, y + 4, PALE)
+@item(40, 54)
+def petrified_exile(s):
+    """An exile who sat down to wait and never stood up: knees hugged, head down, crystal grown through the back."""
+    s.r(2, 48, 38, 53, DARK)
+    s.p([(6, 48), (8, 28), (14, 18), (26, 18), (32, 28), (34, 48)], SLATE)
+    s.e(12, 6, 28, 22, SLATE)                                                      # the head, bowed onto the knees
+    s.p([(8, 32), (20, 26), (32, 32), (30, 40), (10, 40)], DARK)                     # arms round the knees
+    crystal(s, 28, 26, 22, 3, 4)
+    crystal(s, 32, 32, 14, 3, 6)
 
 
 # ------------------------------------------------------------------ 4: the well
-@item(76, 96)
-def wellhead(s):
-    s.e(4, 70, 72, 95, SLATE).r(4, 66, 72, 82, SLATE).e(4, 60, 72, 74, WET).e(12, 63, 64, 71, PITCH)
-    s.l([(10, 66), (12, 6)], WOOD, 4).l([(66, 66), (64, 6)], WOOD, 4).p([(4, 10), (38, 0), (72, 10), (66, 14), (10, 14)], OAK)
-    s.r(14, 22, 62, 28, WOOD).l([(62, 25), (72, 25), (72, 36)], IRON, 2)
-    rope(s, [(38, 28), (38, 54)])
-    s.p([(32, 52), (44, 52), (42, 62), (34, 62)], WOOD)
+@item(76, 40)
+def sinkhole_rim(s):
+    """The well is a hole in the floor: its lip ringed with set stones, a rope tied to a stake going down into it."""
+    s.p([(0, 39), (4, 24), (72, 24), (76, 39)], SLATE)
+    s.e(10, 20, 66, 34, hexc("#0a1418"))
+    for x in range(4, 72, 10):
+        s.e(x, 18, x + 10, 26, SLATE)
+    s.r(62, 2, 66, 24, DWOOD)
+    s.l([(64, 6), (50, 28)], RAGS, 1)
 
 
 @item(26, 50)
 def rope_bucket(s):
-    rope(s, [(13, 0), (13, 30)])
+    s.l([(13, 0), (13, 30)], RAGS, 1)
     s.l([(5, 32), (13, 26), (21, 32)], IRON, 1)
-    s.p([(3, 32), (23, 32), (20, 49), (6, 49)], WOOD).r(3, 36, 23, 38, IRON)
+    s.p([(3, 32), (23, 32), (20, 49), (6, 49)], DWOOD).r(3, 36, 23, 38, IRON)
     tears(s, 13, 49, 50)
 
 
-@item(40, 14)
-def wishing_coins(s):
-    s.p([(0, 13), (6, 6), (30, 4), (40, 13)], WET)
-    for x, y in ((8, 5), (14, 3), (20, 6), (26, 4), (31, 7), (12, 8)):
-        s.e(x, y, x + 5, y + 3, GOLD)
+@item(44, 12)
+def coin_puddle(s):
+    """Coins thrown into a puddle for a wish: the light catches them under the water."""
+    s.e(0, 2, 44, 11, WATER)
+    for x, y in ((8, 5), (15, 4), (22, 7), (28, 5), (34, 6)):
+        s.e(x, y, x + 4, y + 2, COIN)
 
 
-@item(44, 40)
-def cracked_bell(s):
-    s.p([(10, 34), (12, 14), (22, 4), (32, 14), (34, 34), (40, 39), (4, 39)], RUST)
-    s.e(18, 0, 26, 6, RUST)
-    s.d.line([(26 * s.k, 10 * s.k), (22 * s.k, 22 * s.k), (28 * s.k, 34 * s.k)], fill=OUT)
-    s.e(18, 34, 26, 40, IRON)
+@item(30, 86)
+def crystal_pillar(s):
+    """A pillar of crystal grown floor to head-height, split down the middle, the halves leaning apart."""
+    s.p([(0, 85), (4, 76), (26, 76), (30, 85)], SLATE)
+    s.p([(4, 78), (6, 20), (12, 4), (15, 78)], CRYS)
+    s.p([(16, 78), (19, 14), (24, 22), (26, 78)], CRYS)
+    s.d.line([(12, 6), (8, 76)], fill=hexc("#d8fffc"))
+    s.d.line([(15, 10), (16, 78)], fill=OUT)
 
 
-@item(52, 34)
+@item(52, 30)
 def moss_stone(s):
-    s.p([(0, 33), (6, 14), (24, 4), (42, 8), (52, 33)], SLATE).p([(6, 16), (24, 6), (40, 10), (36, 18), (14, 22)], MOSS)
-    tears(s, 30, 18, 32)
+    s.p([(0, 29), (6, 12), (24, 4), (42, 8), (52, 29)], SLATE).p([(6, 14), (24, 6), (40, 10), (36, 16), (14, 20)], MOSS)
 
 
-# ------------------------------------------------------------------ 5: three floors of wet planks, the fishers' camp
-@item(70, 70)
-def net_rack(s):
-    s.l([(6, 69), (8, 4)], WOOD, 3).l([(64, 69), (62, 4)], WOOD, 3).l([(4, 6), (66, 6)], WOOD, 2)
-    for x in range(10, 62, 5):
-        s.l([(x, 7), (x + 2, 48 + (x * 7) % 10)], RAG, 1)
-    for y in range(14, 54, 6):
-        s.d.line([(9 * s.k, y * s.k), (61 * s.k, (y + 2) * s.k)], fill=hexc("#7a6c54"))
-    for x in (18, 40):
-        s.e(x, 50, x + 6, 56, GOLD)
+# ------------------------------------------------------------------ 5: the camp of the lost, on wet planks
+@item(60, 18)
+def rag_bed(s):
+    """A bed of rags on a pallet of planks, the shape of the sleeper still in it."""
+    s.r(0, 12, 60, 17, DWOOD)
+    s.p([(2, 12), (6, 4), (30, 2), (54, 4), (58, 12)], RAGS)
+    s.e(4, 3, 16, 10, RAGS)
+    s.d.line([(18, 6), (50, 7)], fill=hexc("#363e3e"))
 
 
-@item(90, 34)
-def upturned_boat(s):
-    s.p([(0, 33), (8, 14), (30, 4), (60, 4), (82, 14), (90, 33)], WOOD)
-    for x in (20, 36, 52, 68):
-        s.d.line([(x * s.k, 6 * s.k), ((x - 4) * s.k, 32 * s.k)], fill=hexc("#432818"))
-    s.r(4, 30, 86, 33, OAK)
-    s.d.polygon([(40 * s.k, 14 * s.k), (48 * s.k, 12 * s.k), (46 * s.k, 22 * s.k)], fill=PITCH)
-
-
-@item(32, 22)
-def net_heap(s):
-    s.p([(0, 21), (4, 10), (14, 4), (26, 6), (32, 21)], RAG)
-    for x in range(4, 30, 4):
-        s.d.line([(x * s.k, 8 * s.k), ((x + 3) * s.k, 20 * s.k)], fill=hexc("#4e4434"))
-    s.e(20, 2, 26, 8, GOLD)
-
-
-@item(24, 90)
+@item(16, 70)
 def lantern_pole(s):
-    s.r(10, 8, 13, 89, WOOD).r(6, 84, 18, 89, WET).l([(12, 8), (20, 8)], WOOD, 2)
-    s.r(15, 9, 23, 22, TEAL).p([(14, 9), (19, 5), (24, 9)], IRON)
-    s.d.rectangle([17 * s.k, 12 * s.k, 21 * s.k, 19 * s.k], fill=hexc("#c8f4ff"))
+    s.r(6, 6, 9, 69, DWOOD).r(2, 66, 14, 69, DWOOD)
+    s.l([(9, 8), (14, 8)], IRON, 1)
+    s.r(10, 10, 15, 18, IRON).r(11, 11, 14, 17, hexc("#ffc060"))
+
+
+@item(40, 32)
+def pot_on_stones(s):
+    """A pot on three stones over a fire long out; the ash is wet."""
+    s.e(0, 26, 40, 31, DARK)
+    for x in (2, 16, 30):
+        s.e(x, 18, x + 9, 28, SLATE)
+    s.e(6, 4, 34, 22, IRON).r(4, 3, 36, 6, IRON)
+    s.l([(8, 4), (20, 0), (32, 4)], IRON, 1)
+
+
+@item(40, 38)
+def tally_board(s):
+    """A plank leant on a stone, the days scratched in it five by five: someone counted, then stopped."""
+    s.e(18, 22, 40, 37, SLATE)
+    s.p([(0, 37), (4, 0), (32, 2), (28, 37)], DWOOD)
+    for i, x in enumerate(range(4, 28, 3)):
+        s.d.line([(x, 4), (x, 12)], fill=hexc("#8a8a7a"))
+        if i % 5 == 4:
+            s.d.line([(x - 13, 10), (x + 1, 6)], fill=hexc("#8a8a7a"))
+    for x in range(4, 14, 3):
+        s.d.line([(x, 18), (x, 26)], fill=hexc("#8a8a7a"))
 
 
 # ------------------------------------------------------------------ 6: the bank and the drop
-@item(110, 46)
-def fallen_tree(s):
-    """A dead tree come down from the bank, roots and all."""
-    s.l([(20, 30), (100, 38)], WOOD, 8).l([(70, 36), (86, 20), (96, 14)], WOOD, 3).l([(54, 34), (60, 22)], WOOD, 2)
-    for a in range(-3, 4):
-        s.l([(16, 30), (16 - 14 * math.cos(a / 3), 30 + 14 * math.sin(a / 3))], WOOD, 2)
-    s.e(4, 18, 26, 44, DIRT)
-    s.p([(84, 14), (100, 6), (108, 16), (96, 20)], MOSS)
+@item(70, 30)
+def fallen_stalactite(s):
+    """A stalactite fallen from the vault, broken in three on the bank."""
+    s.p([(0, 29), (2, 20), (24, 16), (26, 29)], SLATE)
+    s.p([(26, 29), (28, 18), (48, 20), (50, 29)], SLATE)
+    s.p([(50, 29), (52, 22), (70, 28), (70, 29)], SLATE)
+    s.d.line([(2, 20), (24, 16)], fill=hexc("#8aa4ac"))
+    for x in (8, 36, 58):
+        s.d.line([(x, 22), (x + 6, 26)], fill=OUT)
 
 
-@item(70, 66)
-def fisher_skeleton(s):
-    s.r(2, 50, 34, 65, ROCK)
-    s.l([(18, 50), (20, 34)], BONE, 2).l([(20, 34), (30, 44)], BONE, 2).l([(18, 50), (30, 56), (34, 64)], BONE, 2)
-    skull(s, 16, 26)
-    s.p([(14, 24), (19, 18), (25, 24)], RAG)
-    s.l([(28, 42), (68, 2)], WOOD, 1)
-    s.d.line([(68 * s.k, 2 * s.k), (68 * s.k, 60 * s.k)], fill=hexc("#c8c0cc"))
+@item(60, 24)
+def reaching_skeleton(s):
+    """Face-down at the edge of a pool, one arm reaching into the water: it heard someone it knew."""
+    puddle(s, 36, 60, 20)
+    s.r(0, 20, 34, 23, DARK)
+    s.e(4, 12, 14, 20, BONE)
+    for x in range(16, 34, 4):
+        s.l([(x, 21), (x + 1, 14)], BONE, 1)
+    s.l([(14, 16), (34, 16)], BONE, 1)
+    s.l([(30, 16), (44, 18), (48, 20)], BONE, 1)
 
 
-@item(40, 50)
-def reed_clump(s):
-    for x, h, lean in ((4, 40, -3), (10, 48, 2), (16, 36, -1), (22, 46, 4), (28, 38, 1), (34, 30, 3)):
-        s.l([(x, 49), (x + lean, 49 - h)], REED, 2)
-        if h > 40:
-            s.e(x + lean - 2, 49 - h, x + lean + 2, 49 - h + 8, DIRT)
+@item(40, 30)
+def tear_mushrooms(s):
+    """Pale caps that grow where the tears fall, each with a drop hanging from its rim."""
+    for x, h, w in ((4, 14, 6), (14, 24, 8), (26, 18, 7), (34, 10, 5)):
+        s.r(x - 1, 29 - h, x + 1, 29, SHROOM)
+        s.e(x - w, 29 - h - w // 2 - 2, x + w, 29 - h + w // 3, SHROOM)
+        s.d.point([(x + w - 1, 29 - h + w // 3 + 2)], fill=FOAM)
 
 
-@item(30, 52)
-def stone_marker(s):
-    s.p([(4, 51), (6, 8), (15, 0), (24, 8), (26, 51)], SLATE)
-    s.e(10, 14, 20, 24, WET)
-    s.d.line([(12 * s.k, 30 * s.k), (18 * s.k, 30 * s.k)], fill=OUT)
-    s.d.line([(11 * s.k, 36 * s.k), (19 * s.k, 36 * s.k)], fill=OUT)
-    s.p([(4, 44), (10, 36), (18, 40), (26, 51), (4, 51)], MOSS)
+@item(16, 50)
+def water_mark_stone(s):
+    """A standing stone with the waterline cut in it, again and again, each higher than the last."""
+    s.p([(0, 49), (2, 4), (8, 0), (14, 4), (16, 49)], SLATE)
+    for y in (40, 32, 26, 18):
+        s.d.line([(3, y), (13, y)], fill=OUT)
 
 
 # ------------------------------------------------------------------ 7: walls and weirs
-@item(84, 84)
-def waterwheel(s):
-    s.r(0, 74, 84, 83, SLATE)
-    s.e(10, 2, 74, 66, WOOD).e(16, 8, 68, 60, (0, 0, 0, 0))
-    for a in range(10):
-        t = a * math.pi / 5
-        cx, cy = 42 + 30 * math.cos(t), 34 + 30 * math.sin(t)
-        s.l([(42, 34), (cx, cy)], OAK, 2)
-        s.l([(cx - 5 * math.sin(t), cy + 5 * math.cos(t)), (cx + 5 * math.sin(t), cy - 5 * math.cos(t))], WOOD, 3)
-    s.e(36, 28, 48, 40, IRON).l([(42, 66), (42, 74)], WOOD, 4)
-    s.d.line([(14 * s.k, 50 * s.k), (24 * s.k, 74 * s.k)], fill=FOAM)
+@item(80, 34)
+def stone_weir(s):
+    """Stones laid across the stream in steps; the water sheets over each one."""
+    for x0, y0 in ((0, 22), (20, 14), (40, 8), (60, 14)):
+        s.r(x0, y0, x0 + 20, 33, SLATE)
+        s.d.line([(x0, y0), (x0 + 20, y0)], fill=FOAM)
+        s.d.line([(x0 + 1, y0 + 1), (x0 + 1, 32)], fill=hexc("#5aa8b8"))
 
 
-@item(62, 30)
-def mill_stones(s):
-    s.e(0, 6, 34, 29, STONE).e(12, 13, 22, 22, PITCH)
-    s.p([(30, 29), (36, 4), (44, 0), (52, 4), (58, 29)], STONE).r(42, 6, 46, 26, PITCH)
+@item(60, 30)
+def crystal_vein(s):
+    """A seam of turquoise in the wall, crystals pushing out of the crack."""
+    s.p([(0, 18), (14, 12), (30, 16), (46, 8), (60, 12), (58, 18), (44, 16), (30, 22), (14, 20), (0, 24)], DARK)
+    for x, h, lean in ((8, 10, -2), (20, 14, 1), (32, 12, 2), (44, 16, -1), (54, 8, 2)):
+        crystal(s, x, 18 + (x % 7) // 2, h, 3, lean)
 
 
-@item(46, 46)
-def valve_wheel(s):
-    s.r(18, 30, 28, 46, IRON).e(4, 0, 42, 38, IRON).e(9, 5, 37, 33, (0, 0, 0, 0)).e(18, 14, 28, 24, RUST)
-    for a in range(4):
-        t = a * math.pi / 2 + 0.4
-        s.l([(23, 19), (23 + 16 * math.cos(t), 19 + 16 * math.sin(t))], IRON, 2)
+@item(40, 14)
+def drain_grate(s):
+    """An iron grate over a drain in the floor, rusted, water going down between the bars."""
+    s.r(0, 4, 40, 13, DARK).r(4, 6, 36, 11, hexc("#0a1418"))
+    for x in range(6, 36, 5):
+        s.r(x, 5, x + 1, 12, RUST)
+    s.r(2, 4, 38, 5, RUST)
 
 
-@item(54, 30)
-def wet_grain_sacks(s):
-    s.p([(0, 29), (2, 10), (10, 4), (20, 6), (24, 29)], RAG).p([(20, 29), (24, 12), (34, 8), (44, 10), (50, 29)], RAG)
-    s.d.point([(round(48 * s.k), round(27 * s.k)), (round(50 * s.k), round(28 * s.k)), (round(46 * s.k), round(28 * s.k))], fill=hexc("#e0c878"))
-    tears(s, 30, 22, 30)
+@item(50, 70)
+def broken_mourner(s):
+    """A statue of a weeping woman, broken at the waist: the top lies at her feet, still weeping."""
+    s.r(4, 62, 30, 69, SLATE)
+    s.p([(8, 62), (10, 30), (16, 26), (24, 28), (28, 62)], SLATE)
+    s.d.line([(10, 30), (16, 34), (22, 28), (28, 32)], fill=OUT)
+    s.p([(26, 69), (30, 56), (46, 54), (50, 69)], SLATE)                     # the fallen upper half
+    s.e(32, 48, 46, 60, DARK).e(35, 51, 43, 59, SLATE)
+    tears(s, 37, 56, 68)
+    tears(s, 41, 56, 68)
 
 
 # ------------------------------------------------------------------ 8: islands over the flooded road
-@item(90, 54)
-def sunken_cart(s):
-    s.p([(0, 53), (6, 30), (60, 24), (70, 53)], WOOD).p([(6, 32), (58, 26), (62, 40), (8, 46)], OAK)
-    s.e(54, 18, 88, 52, WOOD).e(60, 24, 82, 46, PITCH).e(68, 32, 74, 38, WOOD)
-    for a in range(6):
-        t = a * math.pi / 3
-        s.l([(71, 35), (71 + 12 * math.cos(t), 35 + 12 * math.sin(t))], WOOD, 1)
-    s.r(0, 44, 90, 53, WATER)
-    s.d.line([(0, 44 * s.k), (90 * s.k, 44 * s.k)], fill=FOAM)
+@item(60, 44)
+def crystal_islet(s):
+    """A hump of rock out of the water, crowned with crystal."""
+    s.e(0, 36, 60, 43, WATER)
+    s.p([(6, 40), (12, 28), (30, 24), (48, 28), (54, 40)], SLATE)
+    for x, h, lean in ((20, 18, -2), (28, 22, 0), (36, 14, 3)):
+        crystal(s, x, 30, h, 3, lean)
 
 
-@item(30, 54)
-def milestone(s):
-    s.p([(4, 53), (4, 12), (15, 2), (26, 12), (26, 53)], STONE)
-    for y, w in ((18, 10), (24, 6), (34, 8)):
-        s.d.line([((15 - w / 2) * s.k, y * s.k), ((15 + w / 2) * s.k, y * s.k)], fill=OUT)
-    s.r(0, 46, 30, 53, WATER)
+@item(40, 28)
+def sunken_chest(s):
+    """An exile's chest, half in the water, the lid sprung."""
+    s.r(4, 12, 36, 27, DWOOD).r(4, 16, 36, 18, IRON)
+    s.p([(4, 12), (8, 2), (38, 4), (36, 12)], DWOOD)
+    s.e(0, 20, 40, 27, WATER)
 
 
-@item(36, 80)
-def ferry_bell(s):
-    s.r(16, 10, 20, 79, WOOD).l([(18, 10), (30, 10)], WOOD, 2)
-    s.p([(24, 12), (36, 12), (34, 26), (26, 26)], RUST).e(28, 26, 32, 30, IRON)
-    rope(s, [(30, 30), (30, 50), (24, 58)])
+@item(80, 14)
+def stepping_stones(s):
+    s.e(0, 6, 80, 13, WATER)
+    for x, w in ((4, 12), (22, 10), (38, 14), (58, 12)):
+        s.e(x, 3, x + w, 10, SLATE)
+        s.d.line([(x + 2, 4), (x + w - 3, 4)], fill=hexc("#8aa4ac"))
 
 
-@item(100, 34)
-def ferry_punt(s):
-    s.p([(0, 18), (100, 18), (92, 33), (8, 33)], WOOD).r(8, 18, 92, 22, OAK)
-    s.l([(70, 18), (88, 0)], WOOD, 2).r(30, 12, 50, 18, RAG)
-    s.d.line([(4 * s.k, 33 * s.k), (96 * s.k, 33 * s.k)], fill=FOAM)
+@item(30, 46)
+def weeping_stalactite(s):
+    """Hung under a slab: a stalactite that drips without stopping."""
+    s.p([(0, 0), (30, 0), (18, 30), (15, 40), (12, 30)], SLATE)
+    s.d.line([(15, 40), (15, 45)], fill=FOAM)
 
 
 # ------------------------------------------------------------------ 9: everything the Mother has drowned
-@item(52, 86)
-def drowned_wardrobe(s):
-    s.p([(4, 85), (2, 6), (48, 0), (50, 85)], WOOD).r(8, 10, 24, 80, OAK).p([(28, 8), (46, 4), (50, 70), (32, 78)], OAK)
-    s.e(20, 40, 24, 44, GOLD).e(30, 40, 34, 44, GOLD)
-    s.p([(8, 70), (24, 64), (24, 80), (8, 80)], MOSS)
-    s.p([(26, 30), (34, 26), (36, 60), (28, 64)], CLOTH)
+@item(64, 40)
+def lost_belongings(s):
+    """What the lost left when she called them: boots, a cloak, a flask, a hat, all tied in grey thread."""
+    s.p([(0, 39), (6, 24), (24, 14), (44, 16), (60, 26), (64, 39)], RAGS)
+    s.r(10, 26, 16, 38, RUST).p([(10, 34), (20, 34), (20, 38), (10, 38)], RUST)    # a boot
+    s.e(36, 18, 50, 30, IRON)                                                     # a flask
+    s.p([(22, 14), (28, 6), (38, 8), (40, 16)], DWOOD)                            # a hat
+    for a in range(0, 50, 9):
+        s.d.line([(a + 4, 38), (a + 18, 16)], fill=THREAD)
 
 
-@item(54, 60)
-def fallen_church_bell(s):
-    s.p([(4, 58), (8, 30), (16, 14), (28, 6), (40, 14), (48, 30), (52, 58)], RUST)
-    s.p([(10, 54), (44, 54), (42, 58), (12, 58)], RUST)
-    s.e(22, 0, 34, 10, RUST)
-    s.p([(12, 40), (24, 30), (40, 40), (24, 50)], MOSS)
+@item(30, 70)
+def standing_cocoon(s):
+    """A cocoon the height of a man, wound to the feet, a face pressed out under the silk."""
+    s.p([(4, 69), (2, 30), (8, 6), (16, 0), (24, 6), (28, 30), (26, 69)], SILK)
+    for y in range(24, 66, 6):
+        s.d.line([(4, y + 2), (26, y)], fill=hexc("#5c6c74"))
+    s.e(10, 8, 21, 20, SILK)
+    s.d.point([(13, 13), (18, 13)], fill=OUT)
+    s.d.line([(14, 17), (17, 17)], fill=OUT)
 
 
-@item(70, 40)
-def tangled_nets(s):
-    s.p([(0, 39), (8, 18), (30, 8), (54, 12), (70, 39)], RAG)
-    for i in range(10):
-        s.d.line([((4 + i * 7) * s.k, 14 * s.k), ((i * 7) * s.k, 38 * s.k)], fill=hexc("#4e4434"))
-    s.l([(20, 30), (36, 20), (50, 26)], BONE, 2)
-    skull(s, 44, 16)
-    s.e(10, 6, 18, 14, GOLD)
+@item(60, 14)
+def mirror_pool(s):
+    """A pool so still it shows a face that is not yours."""
+    s.e(0, 2, 60, 13, SLATE).e(4, 4, 56, 11, hexc("#6ab8c4"))
+    s.e(24, 5, 34, 10, hexc("#a8dce0"))
+    s.d.point([(27, 7), (31, 7)], fill=OUT)
 
 
-@item(66, 60)
-def broken_gate(s):
-    s.r(2, 4, 10, 59, STONE).r(56, 4, 64, 59, STONE)
-    s.p([(10, 12), (34, 8), (36, 58), (10, 58)], (0, 0, 0, 0))
-    for x in range(12, 34, 5):
-        s.l([(x, 58), (x, 12 - (x - 12) // 6)], IRON, 1)
-    s.l([(10, 14), (34, 10)], IRON, 2).l([(10, 40), (34, 40)], IRON, 2)
-    s.l([(38, 56), (54, 30)], IRON, 2).l([(42, 58), (56, 36)], IRON, 1)
-    s.r(0, 52, 66, 59, WATER)
+@item(22, 24)
+def broken_lantern(s):
+    s.p([(2, 23), (4, 8), (18, 6), (20, 23)], IRON)
+    s.r(6, 10, 16, 20, hexc("#1a3038"))
+    s.d.line([(6, 10), (14, 18)], fill=FOAM)
+    s.l([(6, 6), (11, 0), (16, 6)], IRON, 1)
 
 
 # ------------------------------------------------------------------ 10: the drowned stair, the Mother's lair
-@item(44, 72)
-def silk_cocoon(s):
-    s.l([(22, 0), (22, 12)], SILK, 1)
-    s.p([(22, 10), (34, 18), (38, 40), (30, 66), (22, 71), (14, 66), (6, 40), (10, 18)], SILK)
-    for y in range(20, 66, 7):
-        s.d.line([(9 * s.k, y * s.k), (35 * s.k, (y + 4) * s.k)], fill=hexc("#8e8698"))
-    s.d.polygon([(20 * s.k, 24 * s.k), (26 * s.k, 24 * s.k), (24 * s.k, 32 * s.k)], fill=hexc("#5a4a58"))
+@item(50, 60)
+def cocoon_cluster(s):
+    """Hung under a slab: three cocoons on threads."""
+    for x, top, h in ((8, 12, 28), (24, 4, 40), (40, 16, 22)):
+        s.l([(x, 0), (x, top)], SILK, 1)
+        s.e(x - 6, top, x + 6, top + h, SILK)
+        for y in range(top + 6, top + h - 2, 5):
+            s.d.line([(x - 5, y), (x + 5, y + 1)], fill=hexc("#5c6c74"))
 
 
-@item(60, 60)
+@item(56, 56)
 def web_corner(s):
-    for a in range(5):
-        t = a * math.pi / 8
-        s.l([(0, 0), (58 * math.cos(t), 58 * math.sin(t))], SILK, 1)
-    for r in (14, 26, 38, 50):
-        pts = [(r * math.cos(a * math.pi / 8), r * math.sin(a * math.pi / 8)) for a in range(5)]
-        s.l(pts, SILK, 1)
+    for a in range(0, 91, 15):
+        r = math.radians(a)
+        s.d.line([(0, 0), (55 * math.cos(r), 55 * math.sin(r))], fill=THREAD)
+    for rr in (14, 26, 38, 50):
+        s.d.line([(rr * math.cos(math.radians(a)), rr * math.sin(math.radians(a))) for a in range(0, 91, 15)], fill=THREAD)
 
 
-@item(76, 30)
+@item(72, 28)
 def wrapped_victim(s):
-    s.p([(0, 29), (6, 14), (22, 8), (60, 10), (74, 20), (76, 29)], SILK)
-    for x in range(12, 70, 8):
-        s.d.line([(x * s.k, 10 * s.k), ((x + 4) * s.k, 28 * s.k)], fill=hexc("#8e8698"))
-    s.l([(64, 14), (76, 4)], BONE, 2)
+    """A body bound in silk on the floor, lying on its back: the head, the swell of the chest, the feet,
+    one hand out of the wrapping; bands of thread across it."""
+    s.p([(14, 27), (14, 14), (24, 8), (40, 9), (52, 12), (66, 16), (70, 22), (70, 27)], SILK)   # body, head to the left
+    s.e(0, 8, 18, 26, SILK)                                                       # the head
+    s.d.line([(5, 14), (8, 15)], fill=OUT)                                        # eyes shut under the silk
+    s.d.line([(10, 15), (13, 14)], fill=OUT)
+    s.e(8, 18, 10, 22, DARK)                                                      # the mouth, open
+    for x in (22, 30, 38, 46, 54, 62):
+        s.d.line([(x, 10 + (x > 50) * 2), (x - 2, 26)], fill=hexc("#5c6c74"))
+    s.e(28, 24, 36, 28, BONE)                                                     # the hand, fallen out at the side
+    s.d.line([(36, 26), (40, 27)], fill=hexc("#bcc0b4"))
 
 
-@item(50, 40)
-def egg_sac(s):
-    s.p([(0, 39), (6, 26), (24, 20), (44, 24), (50, 39)], SILK)
-    for x, y in ((8, 14), (18, 8), (28, 12), (36, 18), (14, 22), (26, 22)):
-        s.e(x, y, x + 10, y + 10, PALE)
-    s.l([(24, 8), (24, 0)], SILK, 1)
+@item(40, 30)
+def egg_clutch(s):
+    s.p([(0, 29), (4, 18), (20, 12), (36, 18), (40, 29)], SILK)
+    for x, y in ((8, 14), (16, 10), (24, 12), (12, 20), (22, 20), (30, 18)):
+        s.e(x, y, x + 8, y + 9, SILK)
+        s.d.point([(x + 3, y + 3)], fill=hexc("#4e7e84"))
 
 
-@item(52, 90)
-def vanity_mirror(s):
-    """The Mother's mirror: she was a woman once. The glass is wept through."""
-    s.r(4, 60, 48, 66, WOOD).l([(8, 89), (10, 66)], WOOD, 3).l([(44, 89), (42, 66)], WOOD, 3)
-    s.e(8, 0, 44, 56, GOLD).e(12, 4, 40, 52, SLATE)
-    s.d.line([(26 * s.k, 8 * s.k), (22 * s.k, 26 * s.k), (30 * s.k, 44 * s.k)], fill=hexc("#c8f4ff"))
-    s.e(14, 56, 26, 62, PALE).r(32, 54, 40, 60, CRIM)
-    s.p([(6, 66), (20, 66), (24, 84), (12, 80)], SILK)
+@item(36, 70)
+def mother_mirror(s):
+    """The Mother's mirror: she was a woman once. Clouded, wept through, threads across the glass."""
+    s.r(4, 52, 32, 56, DWOOD).r(6, 56, 9, 69, DWOOD).r(27, 56, 30, 69, DWOOD)
+    s.e(6, 2, 30, 50, DWOOD).e(9, 5, 27, 47, hexc("#4a7480"))
+    s.d.line([(12, 10), (22, 40)], fill=THREAD)
+    s.d.line([(24, 8), (14, 38)], fill=THREAD)
 
 
 # ------------------------------------------------------------------ small things
-@item(30, 10)
+@item(20, 10)
+def crystal_shards(s):
+    for x, h, lean in ((3, 7, -1), (9, 9, 1), (15, 5, 2)):
+        crystal(s, x, 9, h, 2, lean)
+
+
+@item(18, 6)
 def wet_pebbles(s):
-    for x, w in ((0, 9), (8, 7), (16, 10), (24, 6)):
-        s.e(x, 9 - w // 2 - 1, x + w, 9, WET)
+    for x in (0, 6, 12):
+        s.e(x, 1, x + 5, 5, SLATE)
 
 
-@item(26, 10)
+@item(18, 8)
 def snail_shells(s):
-    for x in (0, 9, 18):
-        s.e(x, 2, x + 8, 9, PALE)
-        s.d.arc([(x + 2) * s.k, 4 * s.k, (x + 6) * s.k, 8 * s.k], 0, 300, fill=hexc("#8a7086"))
+    for x in (0, 9):
+        s.e(x, 1, x + 7, 7, BONE)
+        s.d.point([(x + 3, 4)], fill=OUT)
 
 
-@item(24, 22)
-def short_reeds(s):
-    for x, h in ((2, 16), (7, 21), (12, 14), (17, 19), (21, 12)):
-        s.l([(x, 21), (x + 1, 21 - h)], REED, 1)
-
-
-@item(26, 14)
-def rusty_hooks(s):
-    for x in (2, 10, 18):
-        s.d.arc([x * s.k, 4 * s.k, (x + 6) * s.k, 12 * s.k], 0, 220, fill=hexc("#8a4524"))
-    s.l([(0, 2), (26, 2)], RAG, 1)
-
-
-@item(22, 12)
+@item(24, 8)
 def rope_knot(s):
-    s.e(0, 2, 12, 11, RAG).e(8, 4, 20, 11, RAG).l([(18, 6), (22, 2)], RAG, 1)
+    s.e(0, 1, 10, 7, RAGS).l([(9, 5), (24, 6)], RAGS, 1)
 
 
-@item(28, 10)
+@item(26, 8)
+def plank_bits(s):
+    s.r(0, 4, 14, 7, DWOOD).r(10, 1, 26, 4, DWOOD)
+
+
+@item(22, 8)
 def fish_bones(s):
-    s.l([(2, 6), (22, 6)], BONE, 1).p([(20, 2), (28, 6), (20, 10)], BONE)
-    for x in (6, 10, 14, 18):
-        s.d.line([(x * s.k, 2 * s.k), (x * s.k, 10 * s.k)], fill=hexc("#e3d6b8"))
-
-
-@item(22, 12)
-def tallow_stubs(s):
-    s.candle(3, 11, 4).candle(10, 11, 7).candle(17, 11, 3)
-
-
-@item(30, 8)
-def petals(s):
-    for x, y in ((0, 4), (6, 2), (12, 5), (19, 3), (25, 5)):
-        s.e(x, y, x + 5, y + 3, CRIM)
-
-
-@item(26, 10)
-def prayer_beads(s):
-    for i in range(8):
-        x = 2 + i * 3
-        s.e(x, 4 + int(3 * math.sin(i)), x + 3, 7 + int(3 * math.sin(i)), (OAK, BONE)[i % 2])
-
-
-@item(20, 8)
-def coin_scatter(s):
-    for x, y in ((0, 4), (6, 2), (11, 5), (15, 3)):
-        s.e(x, y, x + 5, y + 3, GOLD)
-
-
-@item(28, 8)
-def chain_bit(s):
-    for x in range(0, 24, 5):
-        s.e(x, 1 + (x // 5) % 2 * 2, x + 6, 6 + (x // 5) % 2 * 2, RUST)
-
-
-@item(28, 12)
-def moss_tuft(s):
-    s.p([(0, 11), (4, 4), (12, 2), (20, 4), (28, 11)], MOSS)
-
-
-@item(24, 12)
-def cork_floats(s):
-    for x in (0, 8, 16):
-        s.e(x, 3, x + 7, 11, (GOLD, CRIM, GOLD)[x // 8])
-
-
-@item(30, 12)
-def tar_pot(s):
-    s.e(4, 2, 22, 11, IRON).r(6, 2, 20, 5, PITCH).l([(20, 4), (30, 0)], WOOD, 1)
-
-
-@item(40, 12)
-def driftwood(s):
-    s.l([(0, 8), (20, 6), (38, 9)], WOOD, 3).l([(20, 6), (26, 0)], WOOD, 1)
+    s.l([(0, 4), (18, 4)], BONE, 1).p([(18, 1), (22, 4), (18, 7)], BONE)
+    for x in range(3, 16, 3):
+        s.d.line([(x, 2), (x + 1, 6)], fill=hexc("#8c9088"))
 
 
 @item(16, 10)
-def bird_skull(s):
-    s.e(0, 2, 9, 9, BONE).p([(8, 4), (16, 6), (8, 8)], BONE)
-    s.d.point([(round(4 * s.k), round(5 * s.k))], fill=OUT)
+def tallow_stubs(s):
+    for x, h in ((1, 4), (6, 6), (11, 3)):
+        candle(s, x, 9, h)
 
 
-@item(30, 14)
-def cogs(s):
-    for x, r in ((0, 6), (12, 4), (20, 5)):
-        s.e(x, 12 - 2 * r, x + 2 * r, 12, IRON)
-        s.e(x + r - 1, 12 - r - 1, x + r + 1, 12 - r + 1, PITCH)
+@item(18, 8)
+def scratched_pebbles(s):
+    for x in (0, 9):
+        s.e(x, 0, x + 8, 7, SLATE)
+        s.d.line([(x + 2, 3), (x + 6, 3)], fill=OUT)
 
 
-@item(36, 10)
-def short_planks(s):
-    s.r(0, 5, 20, 9, WOOD).r(12, 1, 34, 5, OAK)
+@item(22, 6)
+def prayer_beads(s):
+    for x in range(0, 20, 3):
+        s.e(x, 1 + (x // 3) % 2, x + 3, 4 + (x // 3) % 2, BONE)
 
 
-@item(18, 16)
-def lantern_glass(s):
-    s.r(3, 4, 15, 15, TEAL).r(2, 2, 16, 4, IRON).r(2, 14, 16, 16, IRON)
-    s.d.line([(5 * s.k, 6 * s.k), (12 * s.k, 13 * s.k)], fill=OUT)
+@item(18, 6)
+def coin_scatter(s):
+    for x in (0, 6, 12):
+        s.e(x, 1, x + 4, 4, COIN)
 
 
-@item(42, 10)
-def broken_oar(s):
-    s.l([(0, 6), (26, 6)], WOOD, 2).p([(26, 2), (42, 4), (42, 9), (26, 10)], OAK)
+@item(16, 8)
+def moss_tuft(s):
+    s.p([(0, 7), (4, 1), (12, 0), (16, 7)], MOSS)
 
 
-@item(26, 16)
-def mud_boots(s):
-    s.r(2, 0, 8, 12, DIRT).p([(2, 10), (12, 10), (13, 15), (2, 15)], DIRT).r(14, 4, 20, 12, DIRT).p([(14, 10), (24, 10), (25, 15), (14, 15)], DIRT)
+@item(22, 6)
+def chain_bit(s):
+    for x in range(0, 17, 5):
+        s.d.ellipse([(x, 1), (x + 5, 5)], outline=hexc("#56626a"))
 
 
-@item(32, 12)
-def shutters(s):
-    s.p([(0, 11), (2, 2), (16, 0), (14, 11)], OAK).p([(16, 11), (18, 4), (32, 6), (30, 11)], WOOD)
+@item(24, 8)
+def rag_scraps(s):
+    s.p([(0, 7), (4, 2), (12, 3), (10, 7)], RAGS).p([(12, 7), (16, 3), (24, 5), (22, 7)], RAGS)
 
 
-@item(30, 8)
-def roof_tiles(s):
-    for x in (0, 8, 16, 22):
-        s.p([(x, 7), (x + 2, 1), (x + 8, 2), (x + 7, 7)], RUST)
+@item(10, 8)
+def tin_cup(s):
+    s.r(1, 1, 8, 7, IRON).l([(8, 2), (10, 4), (8, 6)], IRON, 1)
+
+
+@item(24, 8)
+def wet_firewood(s):
+    s.r(0, 4, 22, 7, DWOOD).r(4, 1, 24, 4, DWOOD)
+
+
+@item(16, 8)
+def tear_caps(s):
+    for x in (3, 10):
+        s.r(x, 3, x + 1, 7, SHROOM).e(x - 3, 1, x + 4, 4, SHROOM)
+
+
+@item(14, 8)
+def rat_skull(s):
+    s.p([(0, 4), (8, 1), (13, 4), (8, 7)], BONE)
+    s.d.point([(8, 3)], fill=OUT)
+
+
+@item(20, 4)
+def drip_puddle(s):
+    s.e(0, 0, 20, 4, WATER)
+
+
+@item(14, 8)
+def stone_hand(s):
+    s.r(0, 4, 8, 7, SLATE)
+    for x in (8, 10, 12):
+        s.r(x, 4 + (x % 4) // 2, x + 1, 7, SLATE)
+
+
+@item(14, 6)
+def rusty_bolts(s):
+    for x in (0, 6, 10):
+        s.r(x, 2, x + 3, 5, RUST)
+
+
+@item(18, 6)
+def blue_pebbles(s):
+    for x in (0, 7, 12):
+        s.e(x, 1, x + 5, 5, CRYS)
+
+
+@item(16, 10)
+def waterskin(s):
+    s.e(0, 2, 14, 10, RUST).r(12, 0, 15, 3, DWOOD)
+
+
+@item(20, 8)
+def worn_shoe(s):
+    s.p([(0, 7), (2, 1), (8, 1), (10, 4), (20, 5), (20, 7)], RUST)
 
 
 @item(18, 10)
-def sodden_book(s):
-    s.p([(0, 4), (8, 2), (18, 4), (18, 9), (8, 8), (0, 9)], CRIM).d.line([(8 * s.k, 2 * s.k), (8 * s.k, 8 * s.k)], fill=OUT)
+def threaded_hat(s):
+    s.e(0, 6, 18, 9, DWOOD).e(4, 1, 14, 7, DWOOD)
+    s.d.line([(0, 8), (16, 2)], fill=THREAD)
+
+
+@item(12, 10)
+def flask(s):
+    s.e(0, 3, 12, 10, IRON).r(4, 0, 8, 3, IRON)
 
 
 @item(30, 14)
 def silk_strands(s):
     for x in (0, 10, 20):
-        s.l([(x, 13), (x + 6, 2), (x + 10, 13)], SILK, 1)
+        s.d.line([(x, 13), (x + 6, 2), (x + 10, 13)], fill=THREAD)
 
 
 @item(26, 14)
 def husk(s):
-    s.p([(0, 13), (4, 4), (14, 0), (24, 6), (26, 13)], SILK).d.line([(6 * s.k, 7 * s.k), (20 * s.k, 9 * s.k)], fill=hexc("#8e8698"))
+    s.p([(0, 13), (4, 4), (14, 0), (24, 6), (26, 13)], SILK)
+    s.d.line([(6, 7), (20, 9)], fill=hexc("#5c6c74"))
 
 
 @item(22, 10)
 def tiny_eggs(s):
     for x, y in ((0, 4), (6, 2), (12, 4), (16, 1)):
-        s.e(x, y, x + 6, y + 7, PALE)
+        s.e(x, y, x + 6, y + 7, SILK)
 
 
-STANDS = {"prayer_ribbons": "post", "candle_shelf": "post", "bucket_chain": "post"}
+STANDS = {}
 
 
 def main():
+    for old in glob.glob(os.path.join(ROOT, "Assets", "Resources", "Art", "Backgrounds", "Scenes", "Hollows", "*.png")):
+        name = os.path.basename(old)[:-4]
+        if name.removesuffix("_stand") not in ITEMS:                # an object that left the set: drop its sprite
+            os.remove(old)
+            if os.path.exists(old + ".meta"):
+                os.remove(old + ".meta")
     out = []
     for name, fn in ITEMS.items():
         img = trim(fn())

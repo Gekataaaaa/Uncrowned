@@ -6,7 +6,7 @@ namespace Uncrowned.Core.Levels
     /// <summary>
     /// Zones whose every location has its own backdrop (its own walls and floor art) and its own scenery: big pieces
     /// that stand once in the whole game, and small things that belong to one location and lie in it a few times.
-    /// Etheraion: Tools/ArtGen/halls_rooms.py, halls_scenes.py. The Pit of Exiles: pit_rooms.py, pit_scenes.py.
+    /// Etheraion: Tools/ArtGen/halls_rooms.py, halls_scenes.py. The Pit of Exiles: pit_rooms.py, pit_scenes.py. The Weeping Hollows: hollows_rooms.py, hollows_scenes.py.
     /// </summary>
     public static class ZoneScenery
     {
@@ -22,6 +22,7 @@ namespace Uncrowned.Core.Levels
         {
             ["etheraion"] = new Zone { rooms = "Backgrounds/3-3_RoyalHalls/room", art = "Backgrounds/Scenes/Etheraion/", pieces = HallsPieces, small = HallsSmall, wash = HallsWash },
             ["1-1"] = new Zone { rooms = "Backgrounds/1-1_PitOfExiles/cave", art = "Backgrounds/Scenes/Pit/", pieces = PitPieces, small = PitSmall, wash = PitWash },
+            ["1-2"] = new Zone { rooms = "Backgrounds/1-2_WeepingHollows/cave", art = "Backgrounds/Scenes/Hollows/", pieces = HollowsPieces, small = HollowsSmall, wash = HollowsWash },
         };
 
         public static bool Has(string zone) => Zones.ContainsKey(zone);
@@ -125,6 +126,45 @@ namespace Uncrowned.Core.Levels
             9 => new Color(0.94f, 0.88f, 1f),
             10 => new Color(1f, 0.84f, 0.86f),
             _ => new Color(0.9f, 0.88f, 0.96f),
+        };
+
+        // The Weeping Hollows, caves under the Pit: weeping rock, crystal, water and what the lost brought down.
+        // Shallow hollows, plank trenches, the mourners' hill, the well, the camp of the lost, the bank, weirs, the flooded
+        // floor, everything the Mother has drowned, her lair.
+        static Piece[] HollowsPieces(int location) => location switch
+        {
+            1 => new[] { F("weeping_boulder", 0.1f), F("crystal_druse", 0.28f), F("tear_pool", 0.46f), F("exile_bundle", 0.66f), F("drip_bowl", 0.86f) },
+            2 => new[] { F("wet_boardwalk", 0.08f), F("stone_channel", 0.3f), F("rope_windlass", 0.54f), F("silt_bones", 0.8f) },
+            3 => new[] { F("name_cairn", 0.1f), F("candle_rock", 0.3f), W("stone_ear", 0.52f), F("petrified_exile", 0.76f) },
+            4 => new[] { F("sinkhole_rim", 0.1f), H("rope_bucket", 0.3f), F("coin_puddle", 0.48f), F("crystal_pillar", 0.66f), F("moss_stone", 0.86f) },
+            5 => new[] { F("rag_bed", 0.08f), F("lantern_pole", 0.3f), F("pot_on_stones", 0.52f), F("tally_board", 0.76f) },
+            6 => new[] { F("fallen_stalactite", 0.1f), F("reaching_skeleton", 0.34f), F("tear_mushrooms", 0.58f), F("water_mark_stone", 0.82f) },
+            7 => new[] { F("stone_weir", 0.08f), W("crystal_vein", 0.3f), F("drain_grate", 0.52f), F("broken_mourner", 0.78f) },
+            8 => new[] { F("crystal_islet", 0.1f), F("sunken_chest", 0.32f), F("stepping_stones", 0.56f), H("weeping_stalactite", 0.8f) },
+            9 => new[] { F("lost_belongings", 0.08f), F("standing_cocoon", 0.3f), F("mirror_pool", 0.54f), F("broken_lantern", 0.78f) },
+            _ => new[] { H("cocoon_cluster", 0.12f), W("web_corner", 0.3f), F("wrapped_victim", 0.48f), F("egg_clutch", 0.66f), F("mother_mirror", 0.86f) },
+        };
+
+        static string[] HollowsSmall(int location) => location switch
+        {
+            1 => new[] { "crystal_shards", "wet_pebbles", "snail_shells" },
+            2 => new[] { "rope_knot", "plank_bits", "fish_bones" },
+            3 => new[] { "tallow_stubs", "scratched_pebbles", "prayer_beads" },
+            4 => new[] { "coin_scatter", "moss_tuft", "chain_bit" },
+            5 => new[] { "rag_scraps", "tin_cup", "wet_firewood" },
+            6 => new[] { "tear_caps", "rat_skull", "drip_puddle" },
+            7 => new[] { "stone_hand", "rusty_bolts", "crystal_shards" },
+            8 => new[] { "blue_pebbles", "waterskin", "worn_shoe" },
+            9 => new[] { "threaded_hat", "flask", "rag_scraps" },
+            _ => new[] { "silk_strands", "husk", "tiny_eggs" },
+        };
+
+        static Color HollowsWash(int location) => location switch
+        {
+            3 => new Color(0.92f, 0.92f, 0.96f),
+            5 => new Color(0.96f, 0.92f, 0.86f),
+            10 => new Color(0.88f, 0.92f, 0.96f),
+            _ => new Color(0.86f, 0.94f, 0.96f),
         };
 
         public static void Build(Transform level, LocationLayout layout, string zone, int location, float roadStart, float roadEnd)
@@ -314,6 +354,9 @@ namespace Uncrowned.Core.Levels
                 case "wine_fountain": sr.gameObject.AddComponent<Drip>().Init(new Color(0.6f, 0.12f, 0.22f)); break;
                 case "burst_cask": sr.gameObject.AddComponent<Drip>().Init(new Color(0.5f, 0.1f, 0.2f)); break;
                 case "lantern_post": Ambience.FireLight(level, P(0.75f, 0.8f), fire, 3f, 0.7f); break;
+                case "lantern_pole": Ambience.FireLight(level, P(0.7f, 0.85f), fire, 2.8f, 0.6f); break;
+                case "candle_rock":
+                case "tallow_stubs": Ambience.FireLight(level, P(0.5f, 0.7f), candle, 2f, 0.45f); break;
                 case "cookfire":
                     Ambience.FireLight(level, P(0.47f, 0.15f), fire, 4f, 1f);
                     Ambience.SparksAt(level, P(0.47f, 0.15f), new Color(1f, 0.65f, 0.25f));

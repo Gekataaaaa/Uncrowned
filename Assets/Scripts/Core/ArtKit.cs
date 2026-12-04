@@ -145,10 +145,11 @@ namespace Uncrowned.Core
         {
             var sr = Place(parent, path, new Vector2(x, Arena.GroundY - GroundBelow), order);
             sr.transform.localScale = new Vector3(ViewScale, ViewScale, 1);
-            if (path.EndsWith("/1_back"))
+            if (path.EndsWith("/1_back") || path.EndsWith("/1_back_in"))
             {
-                sr.color = BackdropTint(sr.sprite, 0.12f);
-                if (Stands(sr.sprite)) sr.transform.position += Vector3.up * StandingLift;
+                var whole = path.EndsWith("_in") ? Sprite(path.Substring(0, path.Length - 3)) : sr.sprite;   // the fade-in copy sits and tints like the layer it fades into
+                sr.color = BackdropTint(whole, 0.12f);
+                if (Stands(whole)) sr.transform.position += Vector3.up * StandingLift;
             }
             return sr;
         }

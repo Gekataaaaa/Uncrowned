@@ -27,7 +27,7 @@ namespace Uncrowned.EditorTools
             // Empowered monsters are repainted at runtime (EliteAffixes.Recolor), which reads the pixels.
             // Backdrop layers too: ArtKit measures how bright they are and dims the bright ones (BackdropTint).
             string file = System.IO.Path.GetFileNameWithoutExtension(assetPath);
-            bool backdropLayer = file is "0_sky" or "1_far" or "1_back" or "2_mid";
+            bool backdropLayer = file is "0_sky" or "1_far" or "1_back" or "1_back_in" or "2_mid";
             ti.isReadable = assetPath.Contains("/Mobs/") || backdropLayer;
             if (backdropLayer) ti.maxTextureSize = 8192;   // Etheraion's rooms are several screens wide (halls_rooms.py)
 

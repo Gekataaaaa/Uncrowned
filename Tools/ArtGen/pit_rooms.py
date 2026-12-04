@@ -308,8 +308,8 @@ PIT = dict(far="#231b33", far_rim="#33294a", mid="#17121f", mid_rim="#3a2f55")
 
 
 class Open:
-    def __init__(s):
-        s.img = Image.new("RGBA", (WW, H), CLEAR)
+    def __init__(s, w=WW):
+        s.img = Image.new("RGBA", (w, H), CLEAR)
         s.d = ImageDraw.Draw(s.img)
 
     def ridge(s, seed, base, amp, color, rim=None, step=4, rough=2, harm=(3, 7, 13, 29), masses=0, lift=0):
@@ -419,9 +419,16 @@ def scatter(layer, seed, n, pool, hs=None, start=60):
         if order and bag[0] == order[-1] and len(bag) > 1:
             bag[0], bag[1] = bag[1], bag[0]
         order += bag
-    for (x, _), k in zip(every(seed + 1, n, start), order):
+    pad = 400                                     # a sight near either end of the layer runs over it: drawn on a wider
+    wide = Open(WW + 2 * pad)                     # sheet, its overhang folded round to the other end, so the layer
+    for (x, _), k in zip(every(seed + 1, n, start), order):   # still tiles without a cut through a bridge or a tower
         y = hs[min(max(x, 0), WW - 1)] if hs else 150
-        pool[k](layer, x, y, r)
+        pool[k](wide, x + pad, y, r)
+    img = wide.img
+    body = img.crop((pad, 0, pad + WW, H))
+    body.alpha_composite(img.crop((0, 0, pad, H)), (WW - pad, 0))
+    body.alpha_composite(img.crop((pad + WW, 0, WW + 2 * pad, H)), (0, 0))
+    layer.img.alpha_composite(body)
 
 
 # far painters: (layer, x, ground y at x, rng)

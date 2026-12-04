@@ -156,6 +156,10 @@ namespace Uncrowned.Core
         {
             for (float x = start; x < end + 10f; x += ArtKit.LayerW)
                 ArtKit.WorldLayer(level, theme.arena + "/1_back", x + ArtKit.LayerW / 2f, -70);   // lifted onto the road's far edge if it stands on the ground
+            // One more copy before the first, fading in from its left edge: the zone's backdrop dissolves into the
+            // arena's instead of meeting it at a hard vertical edge.
+            if (ArtKit.Sprite(theme.arena + "/1_back_in", warnIfMissing: false) != null)
+                ArtKit.WorldLayer(level, theme.arena + "/1_back_in", start - ArtKit.LayerW / 2f, -70);
             float throneX = end - (theme.throne.path == "Backgrounds/Props/bone_throne" ? 7f : 6f);   // the bone throne is wide: clear of the gate
             if (theme.throne.path != null)
                 Depth.PushProp(ArtKit.Place(level, theme.throne.path, new Vector2(throneX, Arena.GroundY + ArtKit.RoadDepth), -60, theme.throne.pivot), theme.throne.path, Depth.Building);

@@ -24,6 +24,7 @@ namespace Uncrowned.Core.Levels
             ["1-1"] = new Zone { rooms = "Backgrounds/1-1_PitOfExiles/cave", art = "Backgrounds/Scenes/Pit/", pieces = PitPieces, small = PitSmall, wash = PitWash },
             ["1-2"] = new Zone { rooms = "Backgrounds/1-2_WeepingHollows/cave", art = "Backgrounds/Scenes/Hollows/", pieces = HollowsPieces, small = HollowsSmall, wash = HollowsWash },
             ["1-3"] = new Zone { rooms = "Backgrounds/1-3_ChasmOfEchoes/cave", art = "Backgrounds/Scenes/Chasm/", pieces = ChasmPieces, small = ChasmSmall, wash = ChasmWash },
+            ["1-4"] = new Zone { rooms = "Backgrounds/1-4_JailersDescent/cave", art = "Backgrounds/Scenes/Jail/", pieces = JailPieces, small = JailSmall, wash = JailWash },
         };
 
         public static bool Has(string zone) => Zones.ContainsKey(zone);
@@ -203,6 +204,43 @@ namespace Uncrowned.Core.Levels
             5 => new Color(0.86f, 0.86f, 0.94f),
             10 => new Color(0.9f, 0.94f, 1f),
             _ => new Color(0.9f, 0.92f, 1f),
+        };
+
+        // The Jailer's Descent, a prison cut into the Abyss wall: block A, the gallery, the stair well, the gaol break, the
+        // pits, the tower of cells, the long hall, two rows of cells, the whole prison, the last row before the Warden.
+        static Piece[] JailPieces(int location) => location switch
+        {
+            1 => new[] { F("standing_brazier", 0.08f), F("turnkey_desk", 0.28f), W("key_board", 0.5f), F("floor_grate", 0.74f) },
+            2 => new[] { F("soup_cauldron", 0.1f), F("fallen_walkway", 0.34f), F("ration_cart", 0.6f) },
+            3 => new[] { F("landing_post", 0.1f), F("broken_banister", 0.36f), F("spear_rack", 0.62f) },
+            4 => new[] { F("battered_door", 0.08f), F("escape_hole", 0.3f), H("knotted_sheets", 0.52f), F("overturned_table", 0.76f) },
+            5 => new[] { F("lowering_hook", 0.1f), F("bone_bucket", 0.36f), W("whip_hook", 0.62f) },
+            6 => new[] { F("gibbet", 0.1f), F("chain_winch", 0.38f), F("branding_irons", 0.66f) },
+            7 => new[] { F("guards_table", 0.1f), F("jailers_chair", 0.38f), F("weapon_rack", 0.66f) },
+            8 => new[] { F("plank_bunks", 0.1f), F("chained_skeleton", 0.38f), F("rat_nest", 0.66f) },
+            9 => new[] { W("great_keyring", 0.08f), F("great_lock", 0.3f), F("warden_lectern", 0.54f), F("chain_pile", 0.78f) },
+            _ => new[] { H("chain_curtain", 0.12f), F("great_brazier", 0.36f), F("shackle_ring", 0.6f), F("keyed_bones", 0.84f) },
+        };
+
+        static string[] JailSmall(int location) => location switch
+        {
+            1 => new[] { "iron_bowl", "dropped_key", "coal_lumps" },
+            2 => new[] { "bread_crust", "tin_spoon", "iron_bowl" },
+            3 => new[] { "candle_end", "dropped_key", "rubble_bits" },
+            4 => new[] { "broken_cuff", "rubble_bits", "rag_strip" },
+            5 => new[] { "rat_bones_small", "leather_strap", "chain_links" },
+            6 => new[] { "coal_lumps", "ash_heap", "chain_links" },
+            7 => new[] { "tankard", "dice", "candle_end" },
+            8 => new[] { "straw_wisps", "chamber_pot", "rat_bones_small" },
+            9 => new[] { "ink_pot", "ledger_pages", "broken_cuff" },
+            _ => new[] { "ash_heap", "chain_links", "dropped_key" },
+        };
+
+        static Color JailWash(int location) => location switch
+        {
+            6 => new Color(1f, 0.88f, 0.84f),
+            10 => new Color(1f, 0.86f, 0.82f),
+            _ => new Color(0.96f, 0.9f, 0.9f),
         };
 
         public static void Build(Transform level, LocationLayout layout, string zone, int location, float roadStart, float roadEnd)
@@ -393,6 +431,13 @@ namespace Uncrowned.Core.Levels
                 case "burst_cask": sr.gameObject.AddComponent<Drip>().Init(new Color(0.5f, 0.1f, 0.2f)); break;
                 case "lantern_post": Ambience.FireLight(level, P(0.75f, 0.8f), fire, 3f, 0.7f); break;
                 case "lantern_pole": Ambience.FireLight(level, P(0.7f, 0.85f), fire, 2.8f, 0.6f); break;
+                case "standing_brazier":
+                case "branding_irons": Ambience.FireLight(level, P(0.5f, 0.75f), fire, 2.8f, 0.7f); break;
+                case "great_brazier": Ambience.FireLight(level, P(0.5f, 0.7f), fire, 3.6f, 0.8f); break;
+                case "landing_post": Ambience.FireLight(level, P(0.82f, 0.8f), fire, 2.4f, 0.55f); break;
+                case "turnkey_desk":
+                case "guards_table":
+                case "candle_end": Ambience.FireLight(level, P(0.8f, 0.85f), candle, 1.8f, 0.4f); break;
                 case "last_lamp": Ambience.FireLight(level, P(0.75f, 0.55f), fire, 2.6f, 0.6f); break;
                 case "echo_stone":
                 case "split_echo_stone":

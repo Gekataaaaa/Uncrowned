@@ -61,13 +61,39 @@ namespace Uncrowned.Player
             slowTotal = slowLeft;
         }
 
+        float rootLeft, blindLeft;
+        SpriteRenderer blind;
+
+        /// <summary>Held in place (a boss's web, a stunning shriek): no walking, no jumping.</summary>
+        public void Root(float seconds) => rootLeft = Mathf.Max(rootLeft, seconds);
+
+        /// <summary>The screen goes dark for a while.</summary>
+        public void Blind(float seconds) => blindLeft = Mathf.Max(blindLeft, seconds);
+
+        /// <summary>A flat tint over the whole view, under the HUD; the caller destroys it.</summary>
+        public static SpriteRenderer Veil(Color color)
+        {
+            var cam = Camera.main;
+            var go = new GameObject("Veil");
+            go.transform.SetParent(cam.transform, false);
+            go.transform.localPosition = new Vector3(0, 0, 1f);
+            go.transform.localScale = new Vector3(400f, 400f, 1);
+            return SpriteFactory.AddRenderer(go, SpriteFactory.Square, color, 500);
+        }
+
         void Update()
         {
-            if (hp.IsDead) { burnLeft = poisonLeft = slowLeft = 0; }
+            if (hp.IsDead) { burnLeft = poisonLeft = slowLeft = rootLeft = blindLeft = 0; }
             float dt = Time.deltaTime;
-            burnLeft -= dt; poisonLeft -= dt; slowLeft -= dt;
+            burnLeft -= dt; poisonLeft -= dt; slowLeft -= dt; rootLeft -= dt; blindLeft -= dt;
             if (slowLeft <= 0) slowMult = 1f;
-            if (pc != null) pc.StatusSlow = slowMult;
+            if (pc != null) pc.StatusSlow = rootLeft > 0 ? 0f : slowMult;
+            if (blindLeft > 0 && blind == null) blind = Veil(Color.black);
+            if (blind != null)
+            {
+                if (blindLeft <= 0) Destroy(blind.gameObject);
+                else blind.color = new Color(0, 0, 0, 0.82f * Mathf.Clamp01(blindLeft / 0.4f));
+            }
             if (S.healthRegen > 0 && !hp.IsDead && hp.Current < hp.max) hp.Heal(S.healthRegen * dt, silent: true);
 
             if ((tick -= dt) <= 0)

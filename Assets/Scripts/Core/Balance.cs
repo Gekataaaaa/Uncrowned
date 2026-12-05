@@ -51,6 +51,16 @@ namespace Uncrowned.Core
         /// <summary>Telegraphs are this much shorter than before, still long enough to step out.</summary>
         public const float BossTelegraph = 0.85f;
         public const float KingPause = 0.5f, KingPauseRage = 0.25f, KingGuardEvery = 6f;
+        /// <summary>Distance switch (Docs/BossAttacks.md): melee moves up to BossNear, ranged from BossFar, either in between;
+        /// a hero who stays far for BossKiteTime gets a ranged move at once. Each move waits BossMoveCooldown before it repeats.</summary>
+        public const float BossNear = 4f, BossFar = 7f, BossKiteTime = 3f, BossMoveCooldown = 6f;
+        /// <summary>A move's hit as a share of the boss's swing: light, mid, heavy.</summary>
+        public const float BossHitLight = 1.2f, BossHitMid = 1.3f, BossHitHeavy = 1.5f;
+        /// <summary>What the moves do to the hero: seconds of root, stun, slow (and how slow), blind; pull speed; burning floor.</summary>
+        public const float BossRootTime = 1f, BossStunTime = 0.6f, BossSlowTime = 1.5f, BossSlow = 0.5f, BossBlindTime = 2f;
+        public const float BossPullSpeed = 3.5f, BossFireTime = 3f, BossFireDps = 0.3f;
+        /// <summary>Mother of Murmurs heals this share of her health per Embrace; Halvard's guard lasts BossGuardTime and lets BossGuardBlock through.</summary>
+        public const float BossEmbraceHeal = 0.04f, BossGuardTime = 1.5f, BossGuardBlock = 0.1f, BossEchoDelay = 1f;
 
         // ---- drop chances (LootTable, Gems, Crafting, SkillBooks); each difficulty step adds DropPerDifficulty to the gear ones
         public const float DropMonster = 0.015f, DropBrute = 0.06f, DropElite = 0.4f, DropChest = 0.35f;

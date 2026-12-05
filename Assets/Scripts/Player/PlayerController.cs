@@ -34,6 +34,8 @@ namespace Uncrowned.Player
         public float PotionSpeed { get; set; } = 1f;
         /// <summary>When set, overrides input movement (used by dash).</summary>
         public Vector2? ForcedVelocity { get; set; }
+        /// <summary>Added to the walk speed (a boss pulling the hero in), 0 = none.</summary>
+        public float Push { get; set; }
 
         Rigidbody2D rb;
         Health health;
@@ -67,7 +69,7 @@ namespace Uncrowned.Player
             {
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveX -= 1;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveX += 1;
-                if ((kb.spaceKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame) && Grounded && SpeedMultiplier > 0) jumpQueued = true;
+                if ((kb.spaceKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame) && Grounded && SpeedMultiplier > 0 && StatusSlow > 0) jumpQueued = true;
                 if ((kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) && Grounded) dropQueued = true;
             }
 
@@ -134,7 +136,7 @@ namespace Uncrowned.Player
             {
                 float vy = rb.linearVelocity.y;
                 if (jumpQueued) { vy = jumpSpeed * Arena.LaunchScale; jumpQueued = false; jumped = true; sinceJump = 0f; Grounded = false; }   // same height under the heavier gravity
-                float vx = moveX * speed * SpeedMultiplier * StatusSlow * PotionSpeed;
+                float vx = moveX * speed * SpeedMultiplier * StatusSlow * PotionSpeed + Push;
                 // On a ramp: walk along it and stand still on it (no gravity pulling him down the slope, no hop off
                 // its top when walking down).
                 var n = hit.normal;

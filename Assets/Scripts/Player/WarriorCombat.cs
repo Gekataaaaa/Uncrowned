@@ -262,12 +262,13 @@ namespace Uncrowned.Player
             float hitDamage = comboDamage[comboIndex] * (finisher ? Stats.finisherMult : 1f);
             // Rending Blows: the heavy third hit makes them bleed.
             System.Action<Enemy, float> bleed = finisher && Stage(Ability.Combo, 0) ? (e, dealt) => e.Bleed(dealt * 0.4f, 3f) : null;
-            int hits = Strike(controller.Aim, range, arc, hitDamage, finisher ? 6f : 3f, finisher && Stats.finisherCrit, bleed);
+            // Light push and no stun: a grunt walks 3 u/s, so the blows only slow it, they never drive it back.
+            int hits = Strike(controller.Aim, range, arc, hitDamage, finisher ? 2f : 1f, finisher && Stats.finisherCrit, bleed, stun: 0f);
             if (finisher && Stage(Ability.Combo, 1)) BladeWave(hitDamage * 0.8f);
             if (hits > 0) Mana.Restore(manaPerHit);
             // Echo of the First Crown: the hit may land a second time.
             if (hits > 0 && Stats.echoStrike > 0 && Random.value < Stats.echoStrike)
-                Strike(controller.Aim, range, arc, comboDamage[comboIndex] * (finisher ? Stats.finisherMult : 1f), 1f);
+                Strike(controller.Aim, range, arc, comboDamage[comboIndex] * (finisher ? Stats.finisherMult : 1f), 0.5f, stun: 0f);
 
             var color = finisher ? new Color(1f, 0.85f, 0.5f, 0.9f) : new Color(1f, 1f, 1f, 0.75f);
             SpawnArcFx(controller.Aim, range, color);
@@ -522,7 +523,7 @@ namespace Uncrowned.Player
             return dealt;
         }
 
-        int Strike(Vector2 dir, float range, float arc, float damage, float knock, bool forceCrit = false, System.Action<Enemy, float> onHit = null)
+        int Strike(Vector2 dir, float range, float arc, float damage, float knock, bool forceCrit = false, System.Action<Enemy, float> onHit = null, float stun = 0.15f)
         {
             var targets = CombatUtil.EnemiesInArc(transform.position, dir, range, arc);
             Core.Chest.HitInArc(transform.position, dir, range, arc);   // chests break under the blows
@@ -532,7 +533,7 @@ namespace Uncrowned.Player
                 float dealt = Deal(e, damage * DamageMult, forceCrit: forceCrit);
                 if (onHit != null && dealt > 0) onHit(e, dealt);
                 float side = Mathf.Sign(e.transform.position.x - transform.position.x);
-                e.Knockback(new Vector2(side * knock, 0f));
+                e.Knockback(new Vector2(side * knock, 0f), stun);
             }
             return count;
         }

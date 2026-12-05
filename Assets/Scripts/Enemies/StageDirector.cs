@@ -40,8 +40,6 @@ namespace Uncrowned.Enemies
 
         public float Progress => player == null || RoadEnd <= 0 ? 0 : Mathf.Clamp01(player.transform.position.x / RoadEnd);
 
-        readonly List<GameObject> barriers = new();
-
         /// <summary>Plans the layout. Call before building the level so its length is known.</summary>
         public void Init()
         {
@@ -161,10 +159,11 @@ namespace Uncrowned.Enemies
         IEnumerator Ambush(AmbushPlan a)
         {
             Current = State.Ambush;
-            Arena.MinX = a.x0;
-            Arena.MaxX = a.x1;
-            Barrier(a.x0);
-            Barrier(a.x1);
+            // No walls of light: the camera stops on the fight and the screen edges are the bounds
+            // (the ambush stretch is narrower than the screen, so the bounds widen to the view around its middle).
+            float mid = (a.x0 + a.x1) / 2f, half = Mathf.Max((a.x1 - a.x0) / 2f, ScreenWidth / 2f);
+            Arena.MinX = Mathf.Max(0f, mid - half);
+            Arena.MaxX = Mathf.Min(Layout.length, mid + half);
             Hud.Toast("Ambush!");
             GameFeel.Shake(0.2f, 0.3f);
 
@@ -174,41 +173,44 @@ namespace Uncrowned.Enemies
                 int left = a.perWave / 2, right = a.perWave - left;
                 StartCoroutine(PortalSpawn(a.x0 + 3f, Layout.FloorAt(a.x0 + 3f), left, alive));
                 yield return PortalSpawn(a.x1 - 3f, Layout.FloorAt(a.x1 - 3f), right, alive);
-                float waveTime = 0f;
+                float sinceKill = 0f;
+                int lastCount = alive.Count;
                 while (true)
                 {
-                    alive.RemoveAll(e => e == null);
+                    // Dead counts as gone even if its object was not destroyed (a throw in the death handler left it).
+                    alive.RemoveAll(e => e == null || e.Health == null || e.Health.IsDead);
                     if (alive.Count == 0 || player.IsDead) break;
-                    // Never a soft-lock: a straggler stuck somewhere is brought back to the fight.
-                    waveTime += Time.deltaTime;
-                    if (waveTime > 40f)
+                    if (alive.Count != lastCount) { lastCount = alive.Count; sinceKill = 0f; }
+                    sinceKill += Time.deltaTime;
+                    // Never a soft-lock. A mob that left the arena (fell through the ground, knocked past a barrier)
+                    // comes back at once; any other straggler after 12 s without a kill.
+                    foreach (var e in alive)
                     {
-                        waveTime = 30f;
-                        foreach (var e in alive)
-                            e.transform.position = new Vector3(Mathf.Clamp(player.transform.position.x + 3f, a.x0 + 1f, a.x1 - 1f), player.transform.position.y + 1f, 0);
+                        var p = e.transform.position;
+                        bool lost = p.x < Arena.MinX - 0.5f || p.x > Arena.MaxX + 0.5f || p.y < Layout.FloorAt(Arena.ClampX(p.x)) - 2f || p.y > 30f;
+                        if (lost || sinceKill > 12f) Rescue(e, a);
                     }
+                    if (sinceKill > 12f) sinceKill = 6f;   // and again every 6 s
                     yield return null;
                 }
                 if (player.IsDead) yield break;
                 yield return new WaitForSeconds(0.6f);
             }
 
-            foreach (var b in barriers) Destroy(b);
-            barriers.Clear();
             Arena.MinX = 0f;
             Arena.MaxX = Layout.length;
             Current = State.Road;
             Hud.Toast("The way is open");
         }
 
-        /// <summary>Violet wall of light at the edge of a locked fight.</summary>
-        void Barrier(float x)
+        /// <summary>Puts a straggler back on the ground beside the hero, inside the locked fight.</summary>
+        void Rescue(Enemy e, AmbushPlan a)
         {
-            var go = new GameObject("Barrier");
-            go.transform.position = new Vector3(x, ArtKit.CameraY, 0);
-            go.transform.localScale = new Vector3(0.35f, ArtKit.ScreenH + 4f, 1);
-            SpriteFactory.AddRenderer(go, SpriteFactory.Square, new Color(0.7f, 0.4f, 1f, 0.45f), 30);
-            barriers.Add(go);
+            float x = Mathf.Clamp(player.transform.position.x + 3f, a.x0 + 1f, a.x1 - 1f);
+            var pos = new Vector2(x, Layout.FloorAt(x) + 1.5f);
+            e.transform.position = pos;
+            if (e.TryGetComponent<Rigidbody2D>(out var rb)) { rb.position = pos; rb.linearVelocity = Vector2.zero; }
+            e.aggroRange = 999f;
         }
     }
 }

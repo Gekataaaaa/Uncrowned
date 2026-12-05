@@ -224,7 +224,8 @@ namespace Uncrowned.Enemies
             knockX += force.x * poise;
             if (force.y != 0) rb.linearVelocity = new Vector2(rb.linearVelocity.x, force.y * Mathf.Max(poise, 0.3f) * Arena.LaunchScale);
             stunTimer = Mathf.Max(stunTimer, stun * poise);
-            if (poise >= 0.5f) CancelWindup();
+            // A push with no stun (the hero's auto-attack) does not break the swing it is winding up.
+            if (stun > 0 && poise >= 0.5f) CancelWindup();
         }
 
         /// <summary>Stunned in place (skill stages); bosses shake it off three times faster.</summary>
@@ -408,12 +409,16 @@ namespace Uncrowned.Enemies
             }
             float vy = rb.linearVelocity.y;
             // No gravity pulls a flyer back after a launch, so steer it back to its hover height.
-            // Once it has seen the hero it comes down to his head height (it hung at its spawn height out of
-            // reach before); otherwise back to where it hovered.
+            // Only when it is close to the hero does it come down to his head height (from 5 units away, fully
+            // by 2.5); further off it keeps its own hover height, so a flock does not bob with every jump of his.
             if (flying)
             {
                 float want = hoverY;
-                if (aggro && target != null && !target.IsDead) want = target.transform.position.y + 0.7f;
+                if (aggro && target != null && !target.IsDead)
+                {
+                    float near = Mathf.InverseLerp(5f, 2.5f, Mathf.Abs(target.transform.position.x - rb.position.x));
+                    want = Mathf.Lerp(hoverY, target.transform.position.y + 0.7f, near);
+                }
                 vy = Mathf.Lerp(vy, (want - rb.position.y) * 4f, 6f * Time.fixedDeltaTime);
             }
             rb.linearVelocity = new Vector2(move + knockX, vy);
@@ -559,6 +564,8 @@ namespace Uncrowned.Enemies
 
         void OnDied()
         {
+            // First: Destroy waits for the end of the frame anyway, and a throw below must not leave a corpse that an ambush counts.
+            Destroy(gameObject);
             FadeAndDie.Spawn(SpriteFactory.Circle, new Color(1f, 0.5f, 0.3f, 0.8f), transform.position, 0, 1f, 0.3f, Kind == EnemyKind.Boss ? 5f : 2.2f);
             if (Kind == EnemyKind.Boss) { GameFeel.Shake(0.4f, 0.5f); GameFeel.HitStop(0.2f); }
             // Coins: more of them than before, and each worth 1 + tier / 6 (rewards keep up with the prices of level-150 gear).
@@ -577,7 +584,6 @@ namespace Uncrowned.Enemies
             Items.Crafting.MaybeDrop(Kind, Elite, transform.position);
             Player.PotionBelt.MaybeDrop(Kind, Elite, transform.position);
             Story.Quests.OnKill(GameState.CurrentStageId, Elite);
-            Destroy(gameObject);
         }
     }
 }

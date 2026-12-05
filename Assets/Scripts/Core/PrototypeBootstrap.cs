@@ -67,14 +67,17 @@ namespace Uncrowned.Core
             if (!rift) behind = Travel.Behind(GameState.CurrentLocationId);
             var level = LevelKit.LevelRoot();
             ArtKit.Backdrop(theme.folder, Camera.main);
-            LocationBuilder.BuildTerrain(level, layout, theme.folder, layout.hasBoss ? stage.BossArenaStart : end + 30f);
+            LocationBuilder.BuildTerrain(level, layout, theme.folder, layout.hasBoss ? stage.BossArenaStart : end + 30f, LocationBuilder.Joined(stage.stageId, stage.locationIndex));
             LocationBuilder.Build(level, layout, theme.folder);
             if (Levels.ZoneScenery.Has(stage.stageId)) Levels.ZoneScenery.Build(level, layout, stage.stageId, stage.locationIndex, behind != null ? BackX + 3f : 0f, stage.RoadEnd);
             else BuildRoadProps(level, theme, layout, stage.RoadEnd, behind != null ? BackX + 3f : 0f);
             if (behind != null) Waygate.ForStage(level, stage.stageId, new Vector2(BackX, layout.FloorAt(BackX) + ArtKit.RoadDepth));
             if (layout.hasBoss)
             {
-                ArtKit.GroundStrip(level, theme.arena + "/ground_tile", stage.BossArenaStart, end + 30f);
+                // The arena's floor is the same joined stone as the road before it, in the arena's own colours.
+                var floor = TerrainMass.Make(layout, theme.arena, stage.BossArenaStart, end + 30f);
+                if (floor != null) floor.Build(level, theme.arena);
+                else ArtKit.GroundStrip(level, theme.arena + "/ground_tile", stage.BossArenaStart, end + 30f);
                 BuildBossArena(level, theme, stage.BossArenaStart, end);
             }
             else
@@ -145,6 +148,10 @@ namespace Uncrowned.Core
                 "2-1_BurningGrove" => (new Color(1f, 0.5f, 0.2f), new Color(1f, 0.88f, 0.55f)),
                 "2-2_FortCourtyard" => (new Color(0.62f, 0.88f, 0.9f), new Color(1f, 0.7f, 0.5f)),
                 "3-3_ThroneRoom" => (new Color(1f, 0.85f, 0.5f), new Color(0.5f, 0.85f, 0.95f)),
+                "1-1_CageGraveyard" => (new Color(0.7f, 0.42f, 1f), new Color(0.55f, 0.4f, 0.9f)),
+                "1-2_TearLake" => (new Color(0.45f, 0.9f, 0.85f), new Color(0.6f, 0.95f, 0.9f)),
+                "3-1_GuardYard" => (new Color(1f, 0.85f, 0.6f), new Color(0.5f, 0.7f, 1f)),
+                "3-2_Apse" => (new Color(1f, 0.95f, 0.75f), new Color(0.5f, 0.7f, 1f)),
                 _ => (new Color(0.7f, 0.42f, 1f), new Color(1f, 0.2f, 0.3f)),   // 1-5: the Sovereign's violet and red
             };
             float y = Arena.GroundY + ArtKit.RoadDepth;
@@ -154,13 +161,18 @@ namespace Uncrowned.Core
 
         void BuildBossArena(Transform level, StageTheme theme, float start, float end)
         {
-            for (float x = start; x < end + 10f; x += ArtKit.LayerW)
+            float throneX = end - (theme.throne.path == "Backgrounds/Props/bone_throne" ? 7f : 6f);   // the bone throne is wide: clear of the gate
+            // The copies are lined up so the throne always stands at x = 230 px of the layer (the arenas keep that
+            // spot clear for it, Tools/ArtGen/arenas.py), whatever the screen's width: the first copy starts up to
+            // one layer after the arena does, and the fading copy fills the gap before it.
+            float atThrone = 230f / 320f * ArtKit.LayerW;
+            float first = start + Mathf.Repeat(throneX - atThrone - start, ArtKit.LayerW);
+            for (float x = first; x < end + 10f; x += ArtKit.LayerW)
                 ArtKit.WorldLayer(level, theme.arena + "/1_back", x + ArtKit.LayerW / 2f, -70);   // lifted onto the road's far edge if it stands on the ground
             // One more copy before the first, fading in from its left edge: the zone's backdrop dissolves into the
             // arena's instead of meeting it at a hard vertical edge.
             if (ArtKit.Sprite(theme.arena + "/1_back_in", warnIfMissing: false) != null)
-                ArtKit.WorldLayer(level, theme.arena + "/1_back_in", start - ArtKit.LayerW / 2f, -70);
-            float throneX = end - (theme.throne.path == "Backgrounds/Props/bone_throne" ? 7f : 6f);   // the bone throne is wide: clear of the gate
+                ArtKit.WorldLayer(level, theme.arena + "/1_back_in", first - ArtKit.LayerW / 2f, -70);
             if (theme.throne.path != null)
                 Depth.PushProp(ArtKit.Place(level, theme.throne.path, new Vector2(throneX, Arena.GroundY + ArtKit.RoadDepth), -60, theme.throne.pivot), theme.throne.path, Depth.Building);
             // The light pools are drawn around the throne at x = 230 px of the 320 px layer.

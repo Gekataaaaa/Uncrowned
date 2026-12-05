@@ -68,6 +68,7 @@ namespace Uncrowned.Core
             {
                 var c = All[i];
                 if (c.opened) continue;
+                if (c.secret && FalseWall.Hides(c.transform.position)) continue;   // find the room first
                 Vector2 to = (Vector2)c.transform.position + Vector2.up * 0.5f - origin;
                 if (to.sqrMagnitude > (range + 0.6f) * (range + 0.6f)) continue;
                 if (arc < 360f && to.sqrMagnitude > 0.36f && Vector2.Angle(dir, to) > arc * 0.5f) continue;
@@ -170,6 +171,18 @@ namespace Uncrowned.Core
         SpriteRenderer[] parts;
         bool revealed, heroLetThrough;
         float alpha = 1f;
+
+        static readonly System.Collections.Generic.List<FalseWall> All = new();
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        /// <summary>True if `p` is inside a fake wall the hero has not walked into yet (its chest can't be hit from outside).</summary>
+        public static bool Hides(Vector2 p)
+        {
+            foreach (var w in All)
+                if (!w.revealed && p.x >= w.area.xMin && p.x <= w.area.xMax && p.y < w.area.yMax) return true;
+            return false;
+        }
 
         void Start() => parts = GetComponentsInChildren<SpriteRenderer>();
 

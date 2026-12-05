@@ -158,11 +158,28 @@ namespace Uncrowned.Items
             return result;
         }
 
-        /// <summary>The relic at the hero's level (bought at level 5, it would be useless at 40: see Reattune).</summary>
+        /// <summary>
+        /// The relic at the hero's level (bought at level 5, it would be useless at 40: see Reattune).
+        /// The roll is seeded by product and level, so the shop card shows exactly what you get and does not
+        /// reroll each time the shop redraws (after any purchase).
+        /// </summary>
         public static Item MakeRelic(ShopProduct p)
         {
             var def = ItemCatalog.Relic(p.relic);
-            return def == null ? null : ItemGen.MakeUnique(def, Mathf.Max(1, HeroProgress.Level), new System.Random());
+            int level = Mathf.Max(1, HeroProgress.Level);
+            return def == null ? null : ItemGen.MakeUnique(def, level, new System.Random(Seed(p.id, level)));
+        }
+
+        // FNV-1a: string.GetHashCode is not guaranteed stable between runs.
+        static int Seed(string id, int level)
+        {
+            unchecked
+            {
+                uint h = 2166136261;
+                foreach (char c in id) h = (h ^ c) * 16777619;
+                h = (h ^ (uint)level) * 16777619;
+                return (int)(h & 0x7fffffff);
+            }
         }
 
         /// <summary>

@@ -334,6 +334,8 @@ namespace Uncrowned.Core
         /// <summary>Colliders and art for the planned blocks, in the zone's palette (Backgrounds/&lt;zone&gt;/ledge, platform, ceiling).</summary>
         public static void Build(Transform level, LocationLayout L, string folder)
         {
+            var mass = joinedMass;
+            joinedMass = null;
             foreach (var b in L.blocks)
             {
                 float w = b.x1 - b.x0, cx = (b.x0 + b.x1) / 2f;
@@ -341,15 +343,17 @@ namespace Uncrowned.Core
                 {
                     case BlockKind.Solid:
                         Collider(level, "Ledge", new Vector2(cx, (b.y - 2f) / 2f), new Vector2(w, b.y + 2f));
-                        Ledge(level, folder, b);
+                        if (mass == null) Ledge(level, folder, b);   // else it is part of the terrain mass
                         break;
                     case BlockKind.FalseWall:
                     {
-                        // Looks exactly like a wall, but only its top is solid (one-way): walking into it goes through.
+                        // Looks exactly like a wall, but only its top is solid: walking into it from the side goes through.
+                        // The roof is a plain solid, not a one-way slab: dropping down (S) through it fell into the room.
                         var root = new GameObject("False Wall").transform;
                         root.SetParent(level, false);
-                        Ledge(root, folder, b);
-                        OneWay(root, cx, b.y, w);
+                        if (mass != null) mass.FalseWallArt(root, folder, b);
+                        else Ledge(root, folder, b);
+                        Collider(root, "False Wall Roof", new Vector2(cx, b.y - 0.25f), new Vector2(w, 0.5f));
                         // Solid for monsters (they walked through it and gave the secret away), not for the hero
                         // (FalseWall ignores his collider). On Ignore Raycast so no ground check takes it for a floor.
                         var body = new GameObject("False Wall Body");
@@ -366,6 +370,7 @@ namespace Uncrowned.Core
                     case BlockKind.Platform:
                     {
                         OneWay(level, cx, b.y, w);
+                        if (mass != null && mass.Slab(level, b)) break;   // cut from the same stone as the rock
                         var sr = ArtKit.Place(level, folder + "/platform", new Vector2(cx, b.y - 10f / ArtKit.PPU), -12);
                         sr.drawMode = SpriteDrawMode.Tiled;
                         sr.size = new Vector2(w, 10f / ArtKit.PPU);
@@ -403,8 +408,9 @@ namespace Uncrowned.Core
         /// up and down, and the art of the zone drawn per stretch (ground strip at height 0, rock below raised or
         /// sunken stretches, a dark rim on the higher side of each step).
         /// </summary>
-        public static void BuildTerrain(Transform level, LocationLayout L, string folder, float artEnd)
+        public static void BuildTerrain(Transform level, LocationLayout L, string folder, float artEnd, bool joined = false)
         {
+            joinedMass = null;
             var pts = new List<Vector2> { new(-20f, 0f) };
             float prev = 0f;
             foreach (var g in L.ground)
@@ -429,6 +435,11 @@ namespace Uncrowned.Core
             go.AddComponent<EdgeCollider2D>().points = pts.ToArray();
 
             // Art.
+            if (joined)
+            {
+                joinedMass = TerrainMass.Make(L, folder, -20f, Mathf.Min(artEnd, end));
+                if (joinedMass != null) { joinedMass.Build(level, folder); return; }
+            }
             ArtKit.GroundStrip(level, folder + "/ground_tile", -20f, L.ground.Count > 0 ? L.ground[0].x0 : 0f);
             float last = 0f;
             float half = 1.5f / ArtKit.PPU;
@@ -453,6 +464,12 @@ namespace Uncrowned.Core
                 last = g.y;
             }
         }
+
+        /// <summary>The terrain mass BuildTerrain made, for Build to leave the solid blocks to it and draw the false walls from it.</summary>
+        static TerrainMass joinedMass;
+
+        /// <summary>Locations whose ground and rock blocks are drawn as one mass (TerrainMass) rather than a sprite per block: all of them.</summary>
+        public static bool Joined(string zone, int location) => true;
 
         static void Ledge(Transform parent, string folder, Block b)
         {

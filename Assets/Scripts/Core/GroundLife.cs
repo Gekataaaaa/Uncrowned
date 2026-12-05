@@ -163,11 +163,18 @@ namespace Uncrowned.Core
     {
         public float baseX, sink, speed = 0.4f;
         Camera cam;
+        float y;
         void LateUpdate()
         {
-            if (cam == null) { cam = Camera.main; if (cam == null) return; }
+            if (cam == null)
+            {
+                cam = Camera.main; if (cam == null) return;
+                // Fixed in height: the bottom of the view with the hero on the road. Climb onto a ledge and they stay below.
+                var follow = cam.GetComponent<CameraFollow>();
+                y = (follow != null ? follow.baseY : cam.transform.position.y) - cam.orthographicSize - sink;
+            }
             var c = cam.transform.position;
-            transform.position = new Vector3(c.x + (baseX - c.x) * (1f + speed), c.y - cam.orthographicSize - sink, 0);
+            transform.position = new Vector3(c.x + (baseX - c.x) * (1f + speed), y, 0);
         }
     }
 

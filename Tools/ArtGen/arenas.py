@@ -14,6 +14,8 @@ The boss arenas, one per boss, as the user picked them from Art/Previews/arena_o
 
 An arena's 1_back (320x180, floor top at y=150) is laid once per screen across the arena, so it tiles and repeats
 2-3 times: anything big and one of a kind is a prop instead (StageTheme.throne), placed once near the arena's end.
+PrototypeBootstrap.BuildBossArena lines the copies up so that prop always stands at x = 230 of the layer: keep
+lit things (torches, candles) away from x 190..270.
 Flat fills are shaded and crisped like the zones' own layers (pixel-backdrops skill); the game draws them 1.3x darker.
 
 Writes Assets/Resources/Art/Backgrounds/<arena>/1_back.png (+ the floor set for new arena folders),
@@ -397,7 +399,7 @@ def a_winch():
             L.rect(x - 4, 118, x - 2, 119, "#c8b088"); L.rect(x + 2, 118, x + 4, 119, "#c8b088")
         chain(L, x, 0, 86, "#5a5056")
         L.rect(x - 3, 84, x + 3, 87, "#5a5056")
-    for x in (70, 150, 230, 310):                                                 # torches on wall brackets
+    for x in (70, 150, 310):                                                      # torches on wall brackets (230: the winch)
         L.rect(x - 1, 92, x + 1, 102, "#4a3a30"); L.rect(x - 3, 102, x + 3, 104, "#3a3034")
         L.poly([(x - 3, 92), (x, 82), (x + 3, 92)], "#ff9a3c"); L.poly([(x - 1, 92), (x, 86), (x + 1, 92)], "#ffe08a")
         L.glow(x, 88, 22, "#ff9a3c", 36)
@@ -548,7 +550,7 @@ def a_yard():
         L.rect(x - 11, 84, x + 11, 86, "#8a6a3a")
         L.poly([(x - 9, 86), (x + 9, 86), (x + 9, 122), (x, 116), (x - 9, 122)], "#3a62a8")
         L.ell(x - 4, 96, x + 4, 101, "#e8e0cc"); L.ell(x - 1, 97, x + 1, 100, "#2a4a88")
-    for x in (34, 196):                                                          # spear racks standing on the yard
+    for x in (34, 150):                                                          # spear racks (230 is the training rack's)
         L.rect(x - 14, 116, x + 14, 119, "#6a4a32"); L.rect(x - 14, G - 6, x + 14, G - 4, "#6a4a32")
         L.rect(x - 14, 116, x - 12, G - 4, "#5a3e2a"); L.rect(x + 12, 116, x + 14, G - 4, "#5a3e2a")
         for k in range(6):

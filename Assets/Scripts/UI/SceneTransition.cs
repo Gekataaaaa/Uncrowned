@@ -69,6 +69,7 @@ namespace Uncrowned.UI
 
             if (title != null) yield return TitleCard(root, number, title, subtitle);
 
+            PlayerPrefs.Save();   // the one disk write per scene (see GameState.SaveOnFocusLoss)
             var load = SceneManager.LoadSceneAsync(scene);
             while (!load.isDone) yield return null;
             if (card != null) Destroy(card.gameObject);

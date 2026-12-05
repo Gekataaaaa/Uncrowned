@@ -19,7 +19,7 @@ import pit_rooms as pr
 from pit_rooms import Open, scatter, mix, depth_shade
 from halls_rooms import LW
 from pixel import hexc
-from world import W, H, BLACK, bands
+from world import W, H, BLACK, bands, glow as world_glow
 
 ROOT = pr.ROOT
 BASE = os.path.join(ROOT, "Assets", "Resources", "Art", "Backgrounds", "2-1_AshenWilds")
@@ -245,8 +245,7 @@ def sky_of(top, glow, seed):
     r = random.Random(seed)
     d = ImageDraw.Draw(sky)
     gx = r.randint(60, W - 60)
-    for k in range(5, 0, -1):                                     # the glow of the fire beyond the hills
-        d.ellipse([gx - k * 30, 120 - k * 12, gx + k * 30, 120 + k * 12], fill=hexc(mix(glow, "#ff6a2a", 0.06 * (6 - k))))
+    world_glow(sky, gx, 120, 150, hexc("#ff6a2a"), 0.3, 5, sky=True, squash=2.5)   # the glow of the fire beyond the hills
     for _ in range(26):
         d.point((r.randint(0, W - 1), r.randint(0, 50)), fill=hexc("#8a8494"))
     for _ in range(3):                                            # smoke lying in long bands
@@ -261,7 +260,7 @@ def sky_of(top, glow, seed):
 def copy_floor(out):
     for f in sorted(glob.glob(os.path.join(BASE, "*.png"))):
         name = os.path.basename(f)
-        if not (name[0] in "01234" and name[1] == "_"):
+        if not (name[0] in "01234" and name[1] == "_") and not name.startswith(("mass_", "road_top")):   # the platform art is per cave (mass_styles.py)
             shutil.copyfile(f, os.path.join(out, name))
 
 

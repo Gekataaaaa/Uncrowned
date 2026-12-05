@@ -71,7 +71,7 @@ namespace Uncrowned.Items
                     GameState.Gold >= TownServices.BuyPrice(ware) && !Inventory.BagFull, 250, 232);
             else
                 Action(t, item != null ? $"Sell  {item.SellPrice:N0} ¤" : "Sell", -140, () => { var it = item; item = null; Run(() => $"Sold for {Inventory.Sell(it)} ¤"); },
-                    item != null && !Worn(item), 250, 232);
+                    item != null && !Worn(item) && !Inventory.IsShopRelic(item), 250, 232);
             Action(t, $"New wares ({TownServices.RefreshPrice} ¤)", 140, () => { ware = null; Run(TownServices.PaidRestock); }, GameState.Gold >= TownServices.RefreshPrice, 250, 232);
             Action(t, "Sell all Common", -140, () => Run(() => { int g = Inventory.SellUpTo(Rarity.Common); return g > 0 ? $"Sold for {g} ¤" : "Nothing to sell"; }), true, 250);
             Action(t, "Sell Rare and lower", 140, () => Run(() => { int g = Inventory.SellUpTo(Rarity.Magic); return g > 0 ? $"Sold for {g} ¤" : "Nothing to sell"; }), true, 250);

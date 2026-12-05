@@ -146,10 +146,11 @@ namespace Uncrowned.Items
                     result = $"+{g:N0} ¤";
                     break;
                 default:
+                    // Owned first: if the bag filled up while paying, Re-attune hands the relic over later.
                     var item = MakeRelic(p);
-                    if (item == null || !Inventory.Add(item)) return "Bag is full - the relic waits for you here";
+                    if (item == null) return "This relic is not in the catalog";
                     PlayerPrefs.SetInt(OwnedPrefix + p.id, 1);
-                    result = $"{item.name} is yours";
+                    result = Inventory.Add(item) ? $"{item.name} is yours" : "Bag is full - make room, then Re-attune to take the relic";
                     break;
             }
             PlayerPrefs.SetString(OrdersKey, (orders.Length == 0 ? "|" : orders) + orderId + "|");

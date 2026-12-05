@@ -35,8 +35,8 @@ namespace Uncrowned.Core
             "a third of the groups are led by an empowered monster",
         };
 
-        static string BestKey(string zone, int loc) => $"uncrowned.rift.best.{GameState.Difficulty}.{zone}.{loc}";
-        public static float Best(string zone, int loc) => PlayerPrefs.GetFloat(BestKey(zone, loc), 0f);
+        internal static string BestKey(string zone, int loc, int difficulty) => $"uncrowned.rift.best.{difficulty}.{zone}.{loc}";
+        public static float Best(string zone, int loc) => PlayerPrefs.GetFloat(BestKey(zone, loc, GameState.Difficulty), 0f);
 
         /// <summary>Opens a rift on this (cleared, non-boss) location with two random modifiers.</summary>
         public static void Begin(string zone, int loc)
@@ -117,7 +117,7 @@ namespace Uncrowned.Core
             if (rank == "GOLD") Items.ItemDrop.Spawn(Items.DropSource.Elite, heroPos + Vector2.up);
             float best = Best(Zone, Location);
             bool record = best <= 0f || Elapsed < best;
-            if (record) { PlayerPrefs.SetFloat(BestKey(Zone, Location), Elapsed); PlayerPrefs.Save(); }
+            if (record) { PlayerPrefs.SetFloat(BestKey(Zone, Location, GameState.Difficulty), Elapsed); PlayerPrefs.Save(); }
             Result = $"Rift closed in {Clock(Elapsed)} - {rank}{(record ? "  (new best!)" : "")}\n+{crystals} crystals   +{gold} {UI.UiKit.Coin}";
             return Result;
         }

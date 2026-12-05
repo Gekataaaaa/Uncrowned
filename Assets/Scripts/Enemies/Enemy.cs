@@ -274,7 +274,8 @@ namespace Uncrowned.Enemies
 
         void LoadAttackFrames()
         {
-            if (Scripted || look == null || !MobAttackFrames.BelowFeet.TryGetValue(look, out int below)) return;
+            // shortcut: bosses were redrawn (Tools/ArtGen/boss_sprites.py) and their old attack frames no longer match; they wind up with the tint only until their new animations land
+            if (Scripted || Kind == EnemyKind.Boss || look == null || !MobAttackFrames.BelowFeet.TryGetValue(look, out int below)) return;
             var frames = new Sprite[4];
             for (int i = 0; i < 4; i++)
             {

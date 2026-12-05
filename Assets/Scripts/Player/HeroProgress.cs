@@ -138,7 +138,6 @@ namespace Uncrowned.Player
         static void Commit()
         {
             PlayerPrefs.SetString(Key, JsonUtility.ToJson(D));
-            PlayerPrefs.Save();
             Changed?.Invoke();
         }
     }

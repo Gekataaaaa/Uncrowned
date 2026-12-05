@@ -309,9 +309,12 @@ namespace Uncrowned.Items
             return true;
         }
 
+        /// <summary>A Crown Shop relic: never sold or salvaged, since Re-attune would give it back for free.</summary>
+        public static bool IsShopRelic(Item it) => it != null && ItemCatalog.Relic(it.name) != null;
+
         public static int Sell(Item it)
         {
-            if (it == null || !D.bag.Remove(it)) return 0;
+            if (it == null || IsShopRelic(it) || !D.bag.Remove(it)) return 0;
             foreach (var g in it.gems) AddGem(g, save: false);   // set gems come back, as at the Altar
             Core.GameState.Gold += it.SellPrice;
             Commit();
@@ -352,7 +355,6 @@ namespace Uncrowned.Items
         static void Commit()
         {
             PlayerPrefs.SetString(Key, JsonUtility.ToJson(D));
-            PlayerPrefs.Save();
             Changed?.Invoke();
         }
     }

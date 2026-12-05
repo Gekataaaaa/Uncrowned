@@ -565,20 +565,42 @@ def stalactites(img, seed, color, y0, n, length, width=4, rim=None):
 PAINTED_LIGHT = False
 
 
-def glow(img, cx, cy, r, color, strength=0.35, rings=4, sky=False):
-    """Banded light pool (no smooth falloff, so it stays pixel-crisp). Works on transparent layers too.
-    Draws nothing unless `sky` (a sky's haze, the world map) or PAINTED_LIGHT is set."""
+BAYER4 = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+
+
+def glow(img, cx, cy, r, color, strength=0.35, rings=4, sky=False, squash=1.15):
+    """Banded light pool, pixel-crisp: a few flat bands, ordered-dithered into each other so no ring has a hard
+    edge (hard-edged rings read as steps of light). `squash` > 1 flattens it into a wide ellipse.
+    Works on transparent layers too. Draws nothing unless `sky` (a sky's haze, the world map) or PAINTED_LIGHT is set."""
     if not (sky or PAINTED_LIGHT):
         return
     ov = Image.new("RGBA", img.size)
     p = ov.load()
-    for y in range(max(0, cy - r), min(img.height, cy + r + 1)):
+    ry = int(r / squash) + 1
+    for y in range(max(0, cy - ry), min(img.height, cy + ry + 1)):
         for x in range(max(0, cx - r), min(img.width, cx + r + 1)):
-            dd = math.hypot(x - cx, (y - cy) * 1.15) / r
+            dd = math.hypot(x - cx, (y - cy) * squash) / r
             if dd < 1:
-                band = math.ceil((1 - dd) * rings) / rings
-                p[x, y] = color[:3] + (int(255 * strength * band),)
+                band = min(rings, math.floor((1 - dd) * rings + (BAYER4[y % 4][x % 4] + 0.5) / 16)) / rings
+                if band > 0:
+                    p[x, y] = color[:3] + (int(255 * strength * band),)
     img.alpha_composite(ov)
+
+
+def soft_shaft(img, pts, color, alpha, soft=6, levels=4):
+    """A translucent shape (a shaft of light) whose edges fade over about 2*`soft` px in a few ordered-dithered
+    steps instead of ending in a hard line."""
+    from PIL import ImageFilter
+    m = Image.new("L", img.size)
+    ImageDraw.Draw(m).polygon(pts, fill=255)
+    v = np.array(m.filter(ImageFilter.BoxBlur(soft))) / 255.0
+    h, w = v.shape
+    bay = (np.array(BAYER4)[np.arange(h)[:, None] % 4, np.arange(w)[None, :] % 4] + 0.5) / 16
+    lv = np.clip(np.floor(v * levels + bay), 0, levels) / levels
+    ov = np.zeros((h, w, 4), np.uint8)
+    ov[..., :3] = color[:3]
+    ov[..., 3] = (alpha * lv).astype(np.uint8)
+    img.alpha_composite(Image.fromarray(ov))
 
 
 def chain_line(img, x, y0, y1, color, hi=None):

@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 import lighting
 from pixel import hexc
-from world import W, H, BLACK, bands
+from world import W, H, BLACK, bands, BAYER4
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 BASE = os.path.join(ROOT, "Assets", "Resources", "Art", "Backgrounds", "3-3_RoyalHalls")
@@ -301,14 +301,16 @@ def crisp(img, k=1.35, thr=0.035, line=0.28, hi=1.3):
 
 
 def dim_up(img, top):
-    """The hall goes up into the dark, in five flat bands."""
+    """The hall goes up into the dark, in five flat bands, ordered-dithered into each other and into the lit wall
+    below (hard band edges read as steps of light)."""
     img = img.copy()
     px = img.load()
     for y in range(max(0, top)):
-        k = 0.6 + 0.08 * int(5 * y / max(1, top))
+        v = 5 * y / max(1, top)
         for x in range(img.width):
             r, g, b, a = px[x, y]
             if a:
+                k = 0.6 + 0.08 * min(5, math.floor(v + (BAYER4[y % 4][x % 4] + 0.5) / 16))
                 px[x, y] = (int(r * k), int(g * k), int(b * k), a)
     return img
 

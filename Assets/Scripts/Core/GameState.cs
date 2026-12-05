@@ -46,28 +46,42 @@ namespace Uncrowned.Core
         public static int Crystals
         {
             get => PlayerPrefs.GetInt(CrystalKey, 0);
-            set { PlayerPrefs.SetInt(CrystalKey, value); PlayerPrefs.Save(); }
+            set => PlayerPrefs.SetInt(CrystalKey, value);
         }
 
         /// <summary>Scrap: metal shavings from salvaged gear, for crafting at the Armorer.</summary>
         public static int Scrap
         {
             get => PlayerPrefs.GetInt("uncrowned.scrap", 0);
-            set { PlayerPrefs.SetInt("uncrowned.scrap", value); PlayerPrefs.Save(); }
+            set => PlayerPrefs.SetInt("uncrowned.scrap", value);
         }
 
         /// <summary>Gem dust: from shattered gems, for cutting new ones at the Artisan.</summary>
         public static int Dust
         {
             get => PlayerPrefs.GetInt("uncrowned.dust", 0);
-            set { PlayerPrefs.SetInt("uncrowned.dust", value); PlayerPrefs.Save(); }
+            set => PlayerPrefs.SetInt("uncrowned.dust", value);
         }
 
         public static int Gold
         {
             get => PlayerPrefs.GetInt(GoldKey, 0);
-            set { PlayerPrefs.SetInt(GoldKey, value); PlayerPrefs.Save(); }
+            set => PlayerPrefs.SetInt(GoldKey, value);
         }
+
+        /// <summary>Takes gold and crystals if there are enough of both; false (nothing taken) if not.</summary>
+        public static bool Pay(int gold, int crystals = 0)
+        {
+            if (Gold < gold || Crystals < crystals) return false;
+            Gold -= gold;
+            Crystals -= crystals;
+            return true;
+        }
+
+        // Currency, bag and hero setters only write PlayerPrefs in memory (a coin shower would hit the disk dozens of
+        // times); the disk write happens on every scene change (SceneTransition), on focus loss and on quit (Unity).
+        [RuntimeInitializeOnLoadMethod]
+        static void SaveOnFocusLoss() => Application.focusChanged += focused => { if (!focused) PlayerPrefs.Save(); };
 
         public static bool HasSave => PlayerPrefs.GetInt(SaveKey, 0) == 1;
 
@@ -79,7 +93,10 @@ namespace Uncrowned.Core
                 {
                     PlayerPrefs.DeleteKey(Key(node.id, d));
                     for (int i = 1; i <= WorldMapData.LocationsPerZone; i++)
+                    {
                         PlayerPrefs.DeleteKey(Key(WorldMapData.LocationId(node.id, i), d));
+                        PlayerPrefs.DeleteKey(Rift.BestKey(node.id, i, d));
+                    }
                 }
             }
             PlayerPrefs.DeleteKey(GoldKey);

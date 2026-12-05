@@ -299,7 +299,7 @@ def a_tears():
     rock_wall(L, "#1c2a34", 21)
     stalactites(L, "#14202a", "#2e4450", 22, big=30)
     r = random.Random(23)
-    pool_top = 128
+    pool_top = G - 10                                                          # the pool lies on the floor: no gap under it
     for i, x in enumerate(range(24, W, 54)):
         y = 44 + (i % 2) * 22 + r.randint(-4, 4)
         face, lid = "#6a7878", "#4c5a5c"

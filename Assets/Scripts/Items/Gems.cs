@@ -141,9 +141,7 @@ namespace Uncrowned.Items
         public static string AddSocket(Item it)
         {
             if (it.sockets >= MaxSockets) return "No room for another socket";
-            if (GameState.Gold < SocketGold(it) || GameState.Crystals < SocketCrystals(it)) return "Not enough gold or crystals";
-            GameState.Gold -= SocketGold(it);
-            GameState.Crystals -= SocketCrystals(it);
+            if (!GameState.Pay(SocketGold(it), SocketCrystals(it))) return "Not enough gold or crystals";
             it.sockets++;
             Inventory.Touched();
             return "A new socket";
@@ -163,8 +161,7 @@ namespace Uncrowned.Items
         public static string TakeOut(Item it, int index)
         {
             if (index < 0 || index >= it.gems.Count) return "";
-            if (GameState.Gold < UnsetGold(it)) return "Not enough gold";
-            GameState.Gold -= UnsetGold(it);
+            if (!GameState.Pay(UnsetGold(it))) return "Not enough gold";
             var g = it.gems[index];
             it.gems.RemoveAt(index);
             Inventory.AddGem(g, save: false);
@@ -176,8 +173,7 @@ namespace Uncrowned.Items
         public static string Unset(Item it)
         {
             if (it.gems.Count == 0) return "No gems to remove";
-            if (GameState.Gold < UnsetGold(it)) return "Not enough gold";
-            GameState.Gold -= UnsetGold(it);
+            if (!GameState.Pay(UnsetGold(it))) return "Not enough gold";
             foreach (var g in it.gems) Inventory.AddGem(g, save: false);
             it.gems.Clear();
             Inventory.Touched();

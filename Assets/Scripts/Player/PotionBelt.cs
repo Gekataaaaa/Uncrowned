@@ -37,7 +37,7 @@ namespace Uncrowned.Player
 
         static string Key(Potion p) => "uncrowned.potion." + p.ToString().ToLowerInvariant();
         public static int Have(Potion p) => PlayerPrefs.GetInt(Key(p), p == Potion.Heal ? 3 : 0);
-        static void Set(Potion p, int n) { PlayerPrefs.SetInt(Key(p), Mathf.Clamp(n, 0, All[(int)p].stack)); PlayerPrefs.Save(); }
+        static void Set(Potion p, int n) { PlayerPrefs.SetInt(Key(p), Mathf.Clamp(n, 0, All[(int)p].stack)); }
 
         /// <summary>Gold at the Merchant: flasks follow the hero's level (they heal a share of a growing pool).</summary>
         public static int Price(Potion p)
@@ -66,8 +66,7 @@ namespace Uncrowned.Player
             var info = All[(int)p];
             if (Full(p)) return $"The belt holds only {info.stack} of {info.name}";
             int price = Price(p);
-            if (GameState.Gold < price) return "Not enough gold";
-            GameState.Gold -= price;
+            if (!GameState.Pay(price)) return "Not enough gold";
             Add(p);
             return $"Bought {info.name} ({Have(p)}/{info.stack})";
         }

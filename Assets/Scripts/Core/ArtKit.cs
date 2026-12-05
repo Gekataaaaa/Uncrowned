@@ -149,6 +149,8 @@ namespace Uncrowned.Core
             {
                 var whole = path.EndsWith("_in") ? Sprite(path.Substring(0, path.Length - 3)) : sr.sprite;   // the fade-in copy sits and tints like the layer it fades into
                 sr.color = BackdropTint(whole, 0.12f);
+                if (CloseToBlocks.Contains(path.Substring(0, path.LastIndexOf('/'))))
+                    sr.color = new Color(sr.color.r / 1.3f, sr.color.g / 1.3f, sr.color.b / 1.3f, sr.color.a);
                 if (Stands(whole)) sr.transform.position += Vector3.up * StandingLift;
             }
             return sr;
@@ -237,21 +239,33 @@ namespace Uncrowned.Core
             var c = cam.transform.position;
             float bottom = c.y - cam.orthographicSize;
             float widen = Mathf.Max(1f, cam.orthographicSize * 2f * cam.aspect / LayerW); // wider than 16:9
-            Layer(root, folder + "/0_sky", c.x, bottom, -100, 1f, 1f, false, widen, 0.15f);
-            Layer(root, folder + "/1_far", c.x, bottom, -90, 0.8f, 0.9f, true, 1f, 0.12f);
-            Layer(root, folder + "/1_back", c.x, bottom, -90, 0.8f, 0.9f, true, 1f, 0.12f);
-            Layer(root, folder + "/2_mid", c.x, bottom, -80, 0.55f, 0.8f, true, 1f, 0.11f);
+            float dark = CloseToBlocks.Contains(folder) ? BackDark * 1.3f : BackDark;
+            Layer(root, folder + "/0_sky", c.x, bottom, -100, 1f, 1f, false, dark, widen, 0.15f);
+            Layer(root, folder + "/1_far", c.x, bottom, -90, 0.8f, 0.9f, true, dark, 1f, 0.12f);
+            Layer(root, folder + "/1_back", c.x, bottom, -90, 0.8f, 0.9f, true, dark, 1f, 0.12f);
+            Layer(root, folder + "/2_mid", c.x, bottom, -80, 0.55f, 0.8f, true, dark, 1f, 0.11f);
             return root;
         }
 
         const float BackDark = 1.3f;   // every backdrop layer is this many times darker than drawn
 
-        static void Layer(Transform root, string path, float x, float y, int order, float fx, float fy, bool tile, float widen = 1f, float dimTo = 0f)
+        /// <summary>
+        /// Locations whose backdrop is as bright as their blocks (mass_body less than 1.3x brighter, as drawn in game):
+        /// another 1.3x darker so the blocks stand out. Measured by Tools/backdrop_contrast.py; re-run it after redrawing.
+        /// </summary>
+        static readonly HashSet<string> CloseToBlocks = new()
+        {
+            "Backgrounds/3-3_RoyalHalls/room1", "Backgrounds/3-3_RoyalHalls/room4", "Backgrounds/3-3_RoyalHalls/room5",
+            "Backgrounds/3-3_RoyalHalls/room9", "Backgrounds/3-3_RoyalHalls/room10", "Backgrounds/1-5_BossArena",
+            "Backgrounds/1-1_PitOfExiles/cave7",
+        };
+
+        static void Layer(Transform root, string path, float x, float y, int order, float fx, float fy, bool tile, float dark, float widen = 1f, float dimTo = 0f)
         {
             var sprite = Sprite(path, warnIfMissing: false);
             if (sprite == null) return;
             var tint = dimTo > 0f ? BackdropTint(sprite, dimTo) : Color.white;
-            tint = new Color(tint.r / BackDark, tint.g / BackDark, tint.b / BackDark, tint.a);   // the backdrop sits further back than the play plane
+            tint = new Color(tint.r / dark, tint.g / dark, tint.b / dark, tint.a);   // the backdrop sits further back than the play plane
             var layer = new GameObject(System.IO.Path.GetFileName(path)).transform;
             layer.SetParent(root, false);
             // A layer of buildings standing on the ground stands on the road's far edge and stays put in height

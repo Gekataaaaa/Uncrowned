@@ -33,7 +33,7 @@ namespace Uncrowned.Items
         public static string Raise(Item it, int levels)
         {
             if (levels <= 0 || levels > RaiseRoom(it)) return "It can't go above your own level";
-            if (!Pay(RaiseGold(it, levels), 0)) return "Not enough gold";
+            if (!GameState.Pay(RaiseGold(it, levels), 0)) return "Not enough gold";
             ItemGen.SetLevel(it, it.level + levels);
             it.raised += levels;
             Inventory.Touched();
@@ -49,7 +49,7 @@ namespace Uncrowned.Items
         public static string Upgrade(Item it)
         {
             if (it.upgrade >= MaxUpgrade) return "Already at +10";
-            if (!Pay(UpgradeGold(it), UpgradeCrystals(it))) return "Not enough gold or crystals";
+            if (!GameState.Pay(UpgradeGold(it), UpgradeCrystals(it))) return "Not enough gold or crystals";
             if (Random.value > UpgradeChance(it)) { Inventory.Touched(); return "The enchantment did not hold. Try again."; }
             it.upgrade++;
             Inventory.Touched();
@@ -65,7 +65,7 @@ namespace Uncrowned.Items
         public static string Enchant(Item it)
         {
             if (!CanEnchant(it)) return "Only Rare to Mythic items can be enchanted";
-            if (!Pay(EnchantGold(it), EnchantCrystals(it))) return "Not enough gold or crystals";
+            if (!GameState.Pay(EnchantGold(it), EnchantCrystals(it))) return "Not enough gold or crystals";
             var fresh = ItemGen.Make(it.slot, it.rarity, it.level, new System.Random());
             // Keep this item's kind and fixed stats; take the new random ones.
             var kind = ItemCatalog.BasesFor(it.slot)[it.variant];
@@ -88,7 +88,7 @@ namespace Uncrowned.Items
         public static string RollPrefix(Item it)
         {
             if (!CanPrefix(it)) return "Uniques take no prefix";
-            if (!Pay(PrefixGold(it), PrefixCrystals(it))) return "Not enough gold or crystals";
+            if (!GameState.Pay(PrefixGold(it), PrefixCrystals(it))) return "Not enough gold or crystals";
             it.prefix = ItemPrefixes.Reroll(it, new System.Random());
             Inventory.Touched();
             return $"{it.prefix}!";
@@ -105,6 +105,7 @@ namespace Uncrowned.Items
 
         public static string Salvage(Item it)
         {
+            if (Inventory.IsShopRelic(it)) return "A Crown Shop relic can't be broken";
             if (!Inventory.Take(it)) return "";
             GameState.Crystals += SalvageCrystals(it);
             GameState.Gold += SalvageGold(it);
@@ -163,8 +164,7 @@ namespace Uncrowned.Items
         {
             if (stock == null || !stock.Contains(it)) return "";
             if (Inventory.BagFull) return "Bag is full";
-            if (GameState.Gold < BuyPrice(it)) return "Not enough gold";
-            GameState.Gold -= BuyPrice(it);
+            if (!GameState.Pay(BuyPrice(it))) return "Not enough gold";
             stock.Remove(it);
             Inventory.Add(it);
             return "Bought " + it.DisplayName;
@@ -172,19 +172,11 @@ namespace Uncrowned.Items
 
         public static string PaidRestock()
         {
-            if (GameState.Gold < RefreshPrice) return "Not enough gold";
-            GameState.Gold -= RefreshPrice;
+            if (!GameState.Pay(RefreshPrice)) return "Not enough gold";
             Restock();
             Inventory.Touched();
             return "New wares";
         }
 
-        static bool Pay(int gold, int crystals)
-        {
-            if (GameState.Gold < gold || GameState.Crystals < crystals) return false;
-            GameState.Gold -= gold;
-            GameState.Crystals -= crystals;
-            return true;
-        }
     }
 }

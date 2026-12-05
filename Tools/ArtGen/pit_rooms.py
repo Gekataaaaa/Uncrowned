@@ -19,7 +19,7 @@ import lighting
 import halls_rooms as hr
 from halls_rooms import Layer, CLEAR, LW, crisp, dim_up
 from pixel import hexc
-from world import W, H, BLACK, bands
+from world import W, H, BLACK, bands, soft_shaft
 
 ROOT = hr.ROOT
 BASE = os.path.join(ROOT, "Assets", "Resources", "Art", "Backgrounds", "1-1_PitOfExiles")
@@ -339,7 +339,7 @@ class Open:
         for _ in range(n):
             x, ln, w = r.randint(0, WW), r.randint(length // 2, length), r.randint(width // 2 + 1, width)
             for xx in (x - WW, x, x + WW):
-                s.d.polygon([(xx - w, y0), (xx + w, y0), (xx, y0 + ln)], fill=hexc(color))
+                s.d.polygon([(xx - w, 0), (xx + w, 0), (xx + w, y0), (xx, y0 + ln), (xx - w, y0)], fill=hexc(color))   # rooted at the top: the vault's edge dips below y0
                 if rim:
                     s.d.line([(xx - w, y0), (xx, y0 + ln)], fill=hexc(rim))
 
@@ -354,7 +354,7 @@ class Open:
                 ln, w = int(big * (0.35 + 0.65 * k) * r.uniform(0.8, 1.1)), r.randint(3, 4 + int(5 * k))
                 xx = x + i * r.randint(7, 14)
                 for dx in (-WW, 0, WW):
-                    s.d.polygon([(xx + dx - w, y0), (xx + dx + w, y0), (xx + dx + 1, y0 + ln), (xx + dx, y0 + ln)], fill=hexc(color))
+                    s.d.polygon([(xx + dx - w, 0), (xx + dx + w, 0), (xx + dx + w, y0), (xx + dx + 1, y0 + ln), (xx + dx, y0 + ln), (xx + dx - w, y0)], fill=hexc(color))   # rooted at the top: the vault's edge dips below y0
                     if rim:
                         s.d.line([(xx + dx + w, y0), (xx + dx + 1, y0 + ln)], fill=hexc(rim))
             x += n * 11 + r.randint(80, 320)
@@ -398,9 +398,7 @@ def sky_of(top, bot, shaft, seed, mote):
     sky = Image.new("RGBA", (W, H), BLACK)
     bands(sky, hexc(top), hexc(bot), 0, H, 7)
     if shaft:
-        sh = Image.new("RGBA", (W, H))
-        ImageDraw.Draw(sh).polygon(shaft, fill=hexc("#cfc4ff", 22))
-        sky.alpha_composite(sh)
+        soft_shaft(sky, shaft, hexc("#cfc4ff"), 22)
     r = random.Random(seed)
     d = ImageDraw.Draw(sky)
     for _ in range(40):
@@ -468,7 +466,8 @@ def f_ladder(L, x, y, r):
     h, d = r.randint(22, 44), r.choice((-1, 1))
     w = r.randint(16, 30)
     rx = x + d * 10
-    L.poly([(rx, y + 2), (rx + d * 2, y - h), (rx + d * w // 2, y - h - 4), (rx + d * w, y - h // 2), (rx + d * (w + 4), y + 2)], PIT["far"])
+    # its foot runs down to the bottom: on a slope a flat foot at the ladder's height hung in the air
+    L.poly([(rx, H), (rx, y + 2), (rx + d * 2, y - h), (rx + d * w // 2, y - h - 4), (rx + d * w, y - h // 2), (rx + d * (w + 4), y + 2), (rx + d * (w + 4), H)], PIT["far"])
     L.line([(rx + d * 2, y - h), (rx + d * w // 2, y - h - 4)], PIT["far_rim"])
     ladder(L, x - d * 6 - (6 if d < 0 else 0), y + 1, rx - (6 if d > 0 else 0), y - h + 2)
 
@@ -585,7 +584,7 @@ def f_ropebridge(L, x, y, r):
     w, h = r.randint(50, 90), r.randint(70, 110)
     h2 = h + r.randint(-8, 8)
     for ox, oy, d in ((x, h, -1), (x + w, h2, 1)):                          # the outcrops it hangs between
-        L.poly([(ox, oy), (ox + d * 22, oy - 2), (ox + d * 26, oy + 10), (ox + d * 10, oy + 24), (ox, oy + 8)], PIT["far"])
+        L.poly([(ox, oy), (ox + d * 22, oy - 2), (ox + d * 26, oy + 10), (ox + d * 24, H), (ox, H)], PIT["far"])   # a rock column from the floor, not a crag in mid-air
         L.line([(ox, oy), (ox + d * 22, oy - 2)], PIT["far_rim"])
         L.line([(ox, oy), (ox, oy - 10)], "#3a2818", 2)
     sag = r.randint(6, 12)
@@ -823,8 +822,11 @@ def depth_shade(img, fills, win=60):
     for dd, f in DEPTH_STEPS:
         k = np.where((d >= dd) | (d >= dd - 3) & ((xx + yy) % 2 == 0), f, k)
     slope = np.roll(sm, -12) - np.roll(sm, 12)
-    lit = np.where(slope > 3, 1.14, np.where(slope < -3, 0.86, 1.0))
-    k = k * np.where((d >= 0) & (d < 30), lit[None, :], 1.0)
+    # Ramped, not switched at a threshold: a hard 1.14/1.0/0.86 switch cut the ridges into lighter and darker
+    # columns with vertical edges, and a hard stop at 30 px drew a seam along the ridge.
+    lit = np.clip(slope / 8, -1, 1) * 0.14
+    fade = np.clip((30 - d) / 14, 0, 1) * (d >= 0)
+    k = k * (1 + lit[None, :] * fade)
     out[..., :3] *= np.where(body, k, 1.0)[..., None]
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
@@ -832,7 +834,7 @@ def depth_shade(img, fills, win=60):
 def copy_floor(out):
     for f in sorted(glob.glob(os.path.join(BASE, "*.png"))):
         name = os.path.basename(f)
-        if not (name[0] in "01234" and name[1] == "_"):
+        if not (name[0] in "01234" and name[1] == "_") and not name.startswith(("mass_", "road_top")):   # the platform art is per cave (mass_styles.py)
             shutil.copyfile(f, os.path.join(out, name))
 
 

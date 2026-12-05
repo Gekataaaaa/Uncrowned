@@ -19,7 +19,7 @@ import pit_rooms as pr
 from pit_rooms import Open, every, scatter, mix, column, depth_shade, WW
 from halls_rooms import LW
 from pixel import hexc
-from world import W, H, BLACK, bands
+from world import W, H, BLACK, bands, soft_shaft
 
 ROOT = pr.ROOT
 BASE = os.path.join(ROOT, "Assets", "Resources", "Art", "Backgrounds", "1-2_WeepingHollows")
@@ -302,7 +302,7 @@ def m_silk(L, x, y, r):
 
 def lair_spire(L, x, y, r):
     pr.m_spire(L, x, y, r, "#0c1218", "#3a4e58")
-    L.line([(x - 6, 30), (x, 30 + r.randint(30, 70))], "#3a4e58")
+    L.line([(x - 6, 0), (x, 30 + r.randint(30, 70))], "#3a4e58")   # the strand hangs from the vault, not from the air
 
 
 CAVES = {
@@ -358,9 +358,7 @@ def sky_of(top, bot, shaft, seed):
     sky = Image.new("RGBA", (W, H), BLACK)
     bands(sky, hexc(top), hexc(bot), 0, H, 7)
     if shaft:
-        sh = Image.new("RGBA", (W, H))
-        ImageDraw.Draw(sh).polygon(shaft, fill=hexc("#bfefff", 18))
-        sky.alpha_composite(sh)
+        soft_shaft(sky, shaft, hexc("#bfefff"), 18)
     r = random.Random(seed)
     d = ImageDraw.Draw(sky)
     for _ in range(40):
@@ -371,7 +369,7 @@ def sky_of(top, bot, shaft, seed):
 def copy_floor(out):
     for f in sorted(glob.glob(os.path.join(BASE, "*.png"))):
         name = os.path.basename(f)
-        if not (name[0] in "01234" and name[1] == "_"):
+        if not (name[0] in "01234" and name[1] == "_") and not name.startswith(("mass_", "road_top")):   # the platform art is per cave (mass_styles.py)
             shutil.copyfile(f, os.path.join(out, name))
 
 

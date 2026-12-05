@@ -282,7 +282,7 @@ def sky_of(top, bot, seed):
 def copy_floor(out):
     for f in sorted(glob.glob(os.path.join(BASE, "*.png"))):
         name = os.path.basename(f)
-        if not (name[0] in "01234" and name[1] == "_"):
+        if not (name[0] in "01234" and name[1] == "_") and not name.startswith(("mass_", "road_top")):   # the platform art is per cave (mass_styles.py)
             shutil.copyfile(f, os.path.join(out, name))
 
 

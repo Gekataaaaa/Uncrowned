@@ -32,7 +32,7 @@ namespace Uncrowned.UI
         static readonly float[] PriceBase = { 7f, 9f, 11f };   // Normal, Nightmare, Hell
 
         /// <summary>
-        /// About what one location pays out in crystals at this point of the game (elites, bosses, chests and
+        /// About what two locations pay out in crystals at this point of the game (elites, bosses, chests and
         /// salvaging its drops; see Tools/balance_sim.py crystals): Normal 7 -> 11, Nightmare 9 -> 14, Hell 11 -> 17,
         /// doubled for every revive already bought in this visit.
         /// </summary>

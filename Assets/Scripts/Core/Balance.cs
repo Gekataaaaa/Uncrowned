@@ -19,11 +19,11 @@ namespace Uncrowned.Core
 
         // Growth with the tier t: 1 + A t + B t^2, then the difficulty's multiplier (Enemy.ApplyTier).
         public const float MobHealthA = 0.06f, MobHealthB = 0.0105f;
-        public const float MobDamageA = 0.1f, MobDamageB = 0.0053f;
+        public const float MobDamageA = 0.1f, MobDamageB = 0.0042f;
         public static readonly float[] DifficultyHealth = { 1f, 1.2f, 1.25f };
         public static readonly float[] DifficultyDamage = { 1f, 0.85f, 0.75f };
         /// <summary>The same two for bosses.</summary>
-        public static readonly float[] BossDifficultyHealth = { 1f, 1.5f, 1.65f };
+        public static readonly float[] BossDifficultyHealth = { 1f, 1.3f, 1.65f };
         public static readonly float[] BossDifficultyDamage = { 1f, 0.9f, 0.65f };
 
         /// <summary>
@@ -71,12 +71,21 @@ namespace Uncrowned.Core
         public const float MaterialMonster = 0.05f, MaterialBrute = 0.12f;
         public const float TomeMonster = 0.004f;
 
-        /// <summary>The price of a revive grows by this factor per zone (DeathScreen.Price): one location pays for one.</summary>
+        // ---- abyss crystals: income is kept near what revives and the Enchanter's +5..+10 cost, so they stay worth something
+        /// <summary>Crystals from salvaging an item, by quality (Common, Rare, Epic, Legendary, Mythic, Unique as the player sees them).</summary>
+        public static readonly int[] SalvageCrystals = { 0, 0, 1, 1, 3, 5 };
+        /// <summary>Crystals in a hidden chest (a plain chest gives 1 in 30% of cases).</summary>
+        public const int SecretChestCrystals = 1;
+
+        /// <summary>The price of a revive grows by this factor per zone (DeathScreen.Price): about two locations pay for one.</summary>
         public const float RevivePriceGrowth = 1.05f;
 
         // ---- the Blacksmith raises an item's level: RaiseGold x (level + 5) x quality, times RaiseGrowth for every level this
         // item was raised already, so in the end a fresh find is cheaper than the old favourite (TownServices.RaiseGold)
         public const float RaiseGold = 8f, RaiseGrowth = 1.1f;
+
+        /// <summary>The Enchanter's +1..+10: UpgradeGold x (level + 5) x (upgrade + 1) x quality (TownServices.UpgradeGold).</summary>
+        public const float UpgradeGold = 10f;
 
         // ---- experience (Enemy.OnDied, HeroProgress.XpToNext)
         public const float GruntXp = 5f, BruteXp = 15f, BossXp = 150f, EliteXpMult = 4f;

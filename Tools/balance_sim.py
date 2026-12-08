@@ -41,7 +41,7 @@ def read_balance():
     """Every constant of Core/Balance.cs by name."""
     text = open(os.path.join(ROOT, "Assets/Scripts/Core/Balance.cs"), encoding="utf-8").read()
     out = {n: float(v) for n, v in re.findall(r"(\w+) = (-?[\d.]+)f?(?=[,;])", text)}
-    for n, v in re.findall(r"float\[\] (\w+) = \{([^}]*)\}", text):
+    for n, v in re.findall(r"(?:float|int)\[\] (\w+) = \{([^}]*)\}", text):
         out[n] = [float(x.strip().rstrip("f")) for x in v.split(",")]
     return out
 
@@ -339,7 +339,7 @@ def fit_curves():
 LAYOUT = {z: tuple(sum(c[k] for c in COUNTS[i * 10:i * 10 + 10]) / 10 for k in ("chests", "secrets", "grunts", "brutes", "elites", "ambush", "portal"))
           for i, z in enumerate(ZONES)}
 BASE_RARITY = [70, 22, 6.5, 1.3, 0.2, 0.12]   # LootTable.BaseRarity
-SALVAGE_CRYSTALS = [0, 1, 2, 4, 8, 12]         # TownServices.SalvageCrystals
+SALVAGE_CRYSTALS = B["SalvageCrystals"]         # TownServices.SalvageCrystals
 
 
 def salvage_avg(better, tier, d, boss=False):
@@ -356,7 +356,7 @@ def crystals_per_location(zone, d):
     ch, se, g, b, e, am, po = LAYOUT[zone]
     t = power_tier(ZONES.index(zone) * 10 + 5, d)
     dm = 1 + 0.4 * d
-    drops = e * 1.5 + ch * 0.3 + se * 3 + 6.5 / 10
+    drops = e * 1.5 + ch * 0.3 + se * B["SecretChestCrystals"] + 6.5 / 10
     items = [((g + am + po) * min(1, B["DropMonster"] * dm), 1, False), (b * min(1, B["DropBrute"] * dm), 1, False),
              (e * min(1, B["DropElite"] * dm), 2.5, False), (ch * min(1, B["DropChest"] * dm), 1.5, False), (se, 3, False), (2.5 / 10, 6, True)]
     return drops + sum(n * salvage_avg(m, t, d, bo) for n, m, bo in items)

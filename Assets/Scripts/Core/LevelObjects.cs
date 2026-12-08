@@ -111,7 +111,7 @@ namespace Uncrowned.Core
             sr.sprite = ArtKit.Sprite("Backgrounds/Props/chest_open");
             WoodChips((Vector2)transform.position + Vector2.up * 0.5f, side);
             Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? 16 : 8, value: 1 + WorldMapData.PowerTier(GameState.CurrentStageId, GameState.CurrentLocation) / 6);
-            if (secret || Random.value < 0.3f) Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? 3 : 1, crystals: true);
+            if (secret || Random.value < 0.3f) Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? Balance.SecretChestCrystals : 1, crystals: true);
             Items.ItemDrop.Spawn(secret ? Items.DropSource.SecretChest : Items.DropSource.Chest, (Vector2)transform.position + Vector2.up * 0.6f);
             if (secret) Items.ItemDrop.MaybeGem(Enemies.EnemyKind.Boss, false, (Vector2)transform.position + Vector2.up * 0.6f);
             if (secret && Random.value < 0.3f) Items.ItemDrop.SpawnResource(Player.SkillBooks.TomeId(0), (Vector2)transform.position + Vector2.up * 0.6f);

@@ -20,6 +20,7 @@ namespace Uncrowned.Enemies
         static readonly Dictionary<string, string> Folders = new()
         {
             ["grave_gnawer"] = "GraveGnawer", ["iron_marshal"] = "IronMarshal", ["mother_of_murmurs"] = "MotherOfMurmurs",
+            ["echo_wyrm"] = "EchoWyrm",
         };
 
         /// <summary>Hold frames (first, last) of each swing and move: looped while it is telegraphed. A move with
@@ -38,6 +39,9 @@ namespace Uncrowned.Enemies
             ["flurry"] = new Vector2Int[] { new(2, 2), new(6, 6) }, ["rain"] = new Vector2Int[] { new(2, 3) },
             ["snare"] = new Vector2Int[] { new(2, 2) }, ["embrace"] = new Vector2Int[] { new(2, 3) },
             ["call"] = new Vector2Int[] { new(2, 4) },
+            // Echo Wyrm
+            ["lance"] = new Vector2Int[] { new(2, 3) }, ["cave"] = new Vector2Int[] { new(2, 2) },
+            ["coil"] = new Vector2Int[] { new(2, 2) }, ["shriek"] = new Vector2Int[] { new(2, 2) },
         };
 
         /// <summary>The animation of each boss's moves (by folder); a move without one plays on the idle loop.</summary>
@@ -57,6 +61,11 @@ namespace Uncrowned.Enemies
             {
                 [BossMoves.Move.Rain] = "rain", [BossMoves.Move.Snare] = "snare", [BossMoves.Move.Flurry] = "flurry",
                 [BossMoves.Move.Embrace] = "embrace", [BossMoves.Move.Summon] = "call",
+            },
+            ["EchoWyrm"] = new()
+            {
+                [BossMoves.Move.SoundLance] = "lance", [BossMoves.Move.CaveIn] = "cave", [BossMoves.Move.Coil] = "coil",
+                [BossMoves.Move.Shriek] = "shriek",
             },
         };
 

@@ -79,8 +79,9 @@ namespace Uncrowned.Enemies
 
             var art = ArtKit.Sprite("Mobs/" + look);
             Vector2 px = art != null ? art.rect.size : new Vector2(16, 24);
-            // The outline and the empty top of a sprite should not block hits: the collider is a bit smaller.
-            var size = new Vector2(px.x * 0.6f, px.y * 0.8f) / ArtKit.PPU;
+            // The outline and the empty top of a sprite should not block hits: the collider is a bit smaller. The Echo
+            // Wyrm is mostly a tail lying on the floor: only its raised part, over the pivot, blocks and takes hits.
+            var size = new Vector2(px.x * (look == "echo_wyrm" ? 0.35f : 0.6f), px.y * 0.8f) / ArtKit.PPU;
 
             var body = new GameObject("Body");
             body.transform.SetParent(go.transform, false);

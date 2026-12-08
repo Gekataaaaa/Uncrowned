@@ -21,7 +21,7 @@ from world import ROOT, ramp, trim, hero, part, RAMPS, RUST, IRON, WOOD, BONE, O
 from act1 import LEATHER
 from act2 import FADED, OLDRED, GHOST, GHOST_HI
 from kingdom import eye
-from boss_concepts import fig, tube, DARK
+from boss_concepts import fig, tube, along, DARK, SMOKE
 
 ART = os.path.join(ROOT, "Art", "Bosses")
 PREV = os.path.join(ROOT, "Art", "Previews", "BossAnims")
@@ -1355,6 +1355,436 @@ def gnawer_death():
             (flat(6, maw=0.2, glow=0.0, alpha=0.0), 250)]
 
 
+# ---------------------------------------------------------------- Echo Wyrm (1-3), posable
+
+# A blind cave serpent that hunts by sound. Cobra pose, side view, facing left: the back two thirds lie on the floor
+# and run back to a thin tail, the front third rears up in an S with the belly forward, under a big wedge head.
+# Behind the head an echo hood: a fan of membrane on long ribs (a cobra's hood), the far half behind the neck, the
+# near half over it. Snake anatomy kept: belly scutes (one wide plate per vertebra) on the ventral side, small dorsal
+# scales with a row of dark blotches down the back (each with a violet resonance spot), the thickest girth at mid
+# body, the head wider than the neck, the mouth line rising at the back, two front fangs, a forked tongue.
+WYRM_FLOOR = 106
+WYRM_SPINE = ((182, 97), (172, 103), (154, 100.5), (132, 95.5), (108, 94.5), (88, 94.5), (70, 90), (60, 78),
+              (63, 62), (73, 50), (74, 38), (68, 31))
+
+WYRM_IDLE = dict(
+    spine=WYRM_SPINE,   # control points of the centre line, tail tip first, neck end last
+    slide=0.0,          # px the skin has slid along the body (scales and blotches travel with it as it crawls)
+    head=(0, 0),        # extra shift of the head
+    tilt=0.0,           # head tilt in degrees (+ = snout down, - = snout up)
+    jaw=0.0,            # 0 shut .. 1 wide open
+    tongue=0.0,         # 0 in .. 1 flicked all the way out
+    hood=0.5,           # 0 laid flat .. 1 spread wide
+    hump=None,          # (phase 0..1, height px): humps running tail -> head along the part on the floor (crawl)
+    lines=None,         # (dx, dy): the way the head just moved fast; speed lines trail behind it (the smear)
+    burst=None,         # (radius px, "lance" | "shriek"): sound waves from the mouth
+    dust=0,             # dust kicked up where the head hit the floor: 0 none, 1, 2 (bigger, settling)
+    flash=False,        # the resonance spots flare (the echo of Coil Strike)
+    motes=0,            # px the resonance spots' light has risen off the body as motes (dying)
+    glow=1.0,           # brightness of the violet spots and teal pits
+    alpha=1.0,
+)
+
+WYRM_SKIN = ramp("#7a7294", "#565070", "#36324a")
+WYRM_BELLY = ramp("#a8a2bc", "#7e7896", "#56506e")
+WYRM_HOOD = ramp("#7fd0dc", "#3f8ea2", "#215a6a")
+WYRM_HOOD_FAR = ramp("#4a94a4", "#29606e", "#163c48")
+
+
+def wyrm_pose(**over):
+    """A pose: the rest pose with some keys changed."""
+    p = dict(WYRM_IDLE)
+    p.update(over)
+    return p
+
+
+def spline(pts, n=16):
+    """Catmull-Rom curve through the points."""
+    P = [pts[0]] + list(pts) + [pts[-1]]
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for k in range(n):
+            t = k / n
+            out.append(tuple(0.5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t
+                                    + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in (0, 1)))
+    out.append(tuple(pts[-1]))
+    return out
+
+
+def wyrm_girth(u):
+    """Radius at u (0 tail tip .. 1 neck end): a thin tail swelling to the mid body, a little narrower at the neck."""
+    if u < 0.42:
+        return 1 + 10.5 * (u / 0.42) ** 0.7
+    if u < 0.74:
+        return 11.5
+    return 11.5 - 3 * (u - 0.74) / 0.26
+
+
+def spine_len(spine):
+    c = spline(spine)
+    return sum(math.dist(c[i - 1], c[i]) for i in range(1, len(c)))
+
+
+def wyrm_samples(spine):
+    """The centre line resampled every px: (x, y, r, tangent tail->head, back normal, arc length). The girth goes by
+    the length from the tail tip against the rest pose, so a pose that sways the raised part leaves the tail alone."""
+    c = spline(spine)
+    acc = [0.0]
+    for i in range(1, len(c)):
+        acc.append(acc[-1] + math.dist(c[i - 1], c[i]))
+    tot, out, j = acc[-1], [], 0
+    base = WYRM_LEN
+    s = 0.0
+    while s <= tot:
+        while j < len(c) - 2 and acc[j + 1] < s:
+            j += 1
+        f = (s - acc[j]) / ((acc[j + 1] - acc[j]) or 1)
+        x = c[j][0] + (c[j + 1][0] - c[j][0]) * f
+        y = c[j][1] + (c[j + 1][1] - c[j][1]) * f
+        dx, dy = c[j + 1][0] - c[j][0], c[j + 1][1] - c[j][1]
+        n = math.hypot(dx, dy) or 1
+        tx, ty = dx / n, dy / n
+        out.append((x, y, wyrm_girth(min(1.0, s / base)), (tx, ty), (-ty, tx), s))
+        s += 1
+    return out
+
+
+WYRM_LEN = spine_len(WYRM_SPINE)
+WYRM_RISE = 104     # arc length (px from the tail tip) where the body leaves the floor
+
+
+# Offsets of the raised part's control points (7 .. 11, the neck end last) at full lunge and full slam.
+WYRM_LUNGE = ((-4, 4), (-14, 10), (-26, 14), (-34, 18), (-38, 22))     # the neck thrown forward and down, head level
+WYRM_SLAM = ((-4, 8), (-12, 22), (-22, 38), (-30, 52), (-34, 63))      # the whole front laid on the floor, chin down
+
+
+def wyrm_spine(sway=0.0, rise=0.0, lunge=0.0, slam=0.0, tail=(0, 0)):
+    """The rest spine with the raised part swayed forward (sway < 0) or back and lifted (rise), more toward the head,
+    thrown forward (lunge 0..1) or brought down onto the floor (slam 0..1); the part on the floor stays put.
+    tail moves the tail tip."""
+    pts = [list(q) for q in WYRM_SPINE]
+    for k, (i, w) in enumerate(zip(range(7, 12), (0.15, 0.4, 0.65, 0.85, 1.0))):
+        pts[i][0] += sway * w + WYRM_LUNGE[k][0] * lunge + WYRM_SLAM[k][0] * slam
+        pts[i][1] += -rise * w + WYRM_LUNGE[k][1] * lunge + WYRM_SLAM[k][1] * slam
+    pts[0][0] += tail[0]
+    pts[0][1] += tail[1]
+    return tuple(tuple(q) for q in pts)
+
+
+def wyrm_frame(p, W=192, H=112, OX=40, OY=34):
+    """One frame, drawn on W x H and laid on a canvas OX wider on the left (the lunge reaches past the old snout) and
+    OY taller on top (the rear and the shriek), feet still on the bottom row."""
+    q = dict(p)
+    q["spine"] = tuple((x + OX, y + OY) for x, y in p["spine"])
+    return wyrm_draw(q, W + OX, H + OY)
+
+
+def wyrm_draw(p, W, H):
+    S = wyrm_samples(p["spine"])
+    n = len(S)
+    if p["hump"]:
+        # humps along the floor part, fading out at the tail tip and where the body rises
+        ph, h = p["hump"]
+        out = []
+        for x, y, r, tg, bk, s in S:
+            fade = min(1.0, max(0.0, (s - 8) / 16), max(0.0, (WYRM_RISE - 6 - s) / 16))
+            b = max(0.0, math.sin(math.tau * (x / 40 + ph))) ** 2
+            out.append((x, y - h * b * fade, r, tg, bk, s))
+        S = out
+    hx, hy = S[-1][0] + p["head"][0], S[-1][1] + p["head"][1]
+    ANCHOR = (39, 19)                       # back-bottom of the skull, on the neck's end
+    HS = 1.25                               # head scale: a big head on a thinner neck
+
+    def Hd(x, y):
+        x, y = rot((x, y), ANCHOR, -p["tilt"])
+        return (hx + (x - ANCHOR[0]) * HS, hy + (y - ANCHOR[1]) * HS)
+
+    hinge = (36, 19)
+    J = lambda x, y: Hd(*rot((x, y), hinge, -18 * p["jaw"]))   # a modest gape: the mouth stays a slot
+    glow = p["glow"]
+    mix = lambda a, b, f: tuple(int(a[i] + (b[i] - a[i]) * min(1.0, f)) for i in range(3)) + (255,)
+
+    # the hood: a fan on the neck's back a little below the head
+    hk = S[max(0, n - 10)]
+    hc = (hk[0] + hk[4][0] * 4, hk[1] + hk[4][1] * 4)
+    reach = 14 + 11 * p["hood"]
+
+    def fan(a0, a1, r, ribs=7):
+        pts = [hc]
+        for k in range(2 * ribs - 1):
+            a = math.radians(a0 + (a1 - a0) * k / (2 * ribs - 2))
+            rr = r if k % 2 == 0 else r * 0.8
+            pts.append((hc[0] + math.cos(a) * rr, hc[1] + math.sin(a) * rr))
+        return pts
+
+    def hood_far(t):
+        t.poly([(x + 3, y - 2) for x, y in fan(-135, 35, reach + 2)], WYRM_HOOD_FAR)
+
+    def hood_near(t):
+        t.poly(fan(-118, 22, reach), WYRM_HOOD)
+
+    def hood_ribs(d):
+        for k in range(7):
+            a = math.radians(-118 + 140 * k / 6)
+            tip = (hc[0] + math.cos(a) * (reach - 1), hc[1] + math.sin(a) * (reach - 1))
+            d.line([(hc[0] + math.cos(a) * 5, hc[1] + math.sin(a) * 5), tip], fill=hexc("#215a6a"))
+            d.point(tip, fill=mix(hexc("#3f8ea2"), hexc("#d8fbff"), glow))
+
+    def body(t):
+        for x, y, r, *_ in S:
+            t.ell(x - r, y - r, x + r, y + r, WYRM_SKIN)
+
+    def belly(t):
+        for x, y, r, _, (bx, by), s in S[int(n * 0.06):]:
+            o, rr = r * 0.62, r * 0.4
+            t.ell(x - bx * o - rr, y - by * o - rr, x - bx * o + rr, y - by * o + rr, WYRM_BELLY)
+
+    def skin(d):
+        sl = p["slide"]
+        for x, y, r, (tx, ty), (bx, by), s in S[int(n * 0.08):]:
+            k = int(math.floor(s - sl))
+            # belly scutes: a line across the plate every 3 px
+            if k % 3 == 0:
+                d.line([(x - bx * (r * 0.32), y - by * (r * 0.32)), (x - bx * (r - 1.5), y - by * (r - 1.5))],
+                       fill=hexc("#56506e"))
+            # dorsal scales: sparse dark ticks in staggered rows on the flank
+            if k % 4 == 0 and r > 6:
+                for f in ((0.05, 0.5) if (k // 4) % 2 else (0.28, 0.72)):
+                    d.point((x + bx * r * f - tx, y + by * r * f - ty), fill=hexc("#3a3550"))
+            # blotches down the back, each with a resonance spot
+            if k % 12 == 0 and r > 5:
+                cx, cy = x + bx * r * 0.42, y + by * r * 0.42
+                d.polygon([(cx - tx * 3, cy - ty * 3), (cx + bx * 2, cy + by * 2), (cx + tx * 3, cy + ty * 3),
+                           (cx - bx * 2, cy - by * 2)], fill=hexc("#28243a"))
+                if p["flash"]:
+                    d.line([(cx - 1, cy), (cx + 1, cy)], fill=hexc("#c58cff"))
+                    d.line([(cx, cy - 1), (cx, cy + 1)], fill=hexc("#c58cff"))
+                    d.point((cx, cy), fill=hexc("#f0dcff"))
+                else:
+                    d.point((cx, cy), fill=mix(hexc("#3a3550"), hexc("#c58cff"), glow))
+                if p["motes"]:
+                    # the light leaves each spot as a mote that rises and drifts a little, fading as it goes
+                    m = p["motes"]
+                    drift = (1 if (k // 12) % 2 else -1) * round(m / 8)
+                    col = hexc("#f0dcff") if m < 10 else hexc("#c58cff") if m < 18 else hexc("#8a5ad0")
+                    mx_, my_ = round(cx + drift), round(cy - m)
+                    if m < 18:   # a small cross of light, shrinking to a point as it fades
+                        d.line([(mx_ - 1, my_), (mx_ + 1, my_)], fill=hexc("#8a5ad0"))
+                        d.line([(mx_, my_ - 1), (mx_, my_ + 1)], fill=hexc("#8a5ad0"))
+                    d.point((mx_, my_), fill=col)
+
+    # head: upper head down to the mouth line, the lower jaw hinged at the back
+    # a rounded snout, a high crown and a wide back of the head (the jaw muscles), the jaw corner low at the back
+    upper = [(0, 14), (2, 10), (8, 7), (16, 4), (26, 3), (34, 5), (40, 9), (43, 14), (42, 19), (36, 20), (28, 19),
+             (12, 19), (3, 19)]
+    lower = [(38, 19), (4, 19), (2, 21), (6, 24), (20, 26), (34, 26), (41, 23)]
+
+    def mouth(d):
+        if p["jaw"] > 0.05:
+            d.polygon([Hd(36, 19), Hd(3, 19), J(4, 20), J(34, 20)], fill=hexc("#1c1424"))
+            d.line([J(8, 20), J(32, 21)], fill=hexc("#8a3a6a"))          # the gums of the lower jaw
+
+    def tongue(d):
+        if p["tongue"] > 0.05:
+            L = 4 + 10 * p["tongue"]
+            a, b = Hd(1, 20), Hd(1 - L, 20)
+            d.line([a, b], fill=hexc("#b0407a"))
+            d.line([b, Hd(-2 - L, 18)], fill=hexc("#b0407a"))
+            d.line([b, Hd(-2 - L, 22)], fill=hexc("#b0407a"))
+
+    def head_marks(d):
+        # mouth line, rising at the back
+        if p["jaw"] <= 0.05:
+            d.line([Hd(3, 19), Hd(30, 19), Hd(37, 17)], fill=hexc("#1c1828"))
+        # upper lip scales with the glowing sound pits between them
+        for x in range(6, 31, 5):
+            d.line([Hd(x, 15), Hd(x, 18)], fill=hexc("#8a84a0"))
+            d.point(Hd(x + 2, 17), fill=mix(hexc("#3a3550"), hexc("#9fe0e8"), glow))
+        # big head plates on top, the brow scale over the blind eye, the milky eye, the nostril
+        d.line([Hd(12, 6), Hd(14, 10)], fill=hexc("#3a3550"))
+        d.line([Hd(19, 4), Hd(21, 9)], fill=hexc("#3a3550"))
+        d.line([Hd(36, 7), Hd(38, 12)], fill=hexc("#3a3550"))
+        d.line([Hd(19, 8), Hd(29, 8)], fill=hexc("#9a94ae"))
+        d.ellipse([Hd(21, 9), Hd(25, 13)], fill=hexc("#b9c2d6"), outline=hexc("#5e6680"))
+        d.point(Hd(22, 10), fill=hexc("#eef2fa"))
+        d.point(Hd(3, 13), fill=hexc("#1c1828"))
+        # chin plates
+        d.line([J(8, 24), J(32, 25)], fill=hexc("#8a84a0"))
+        # two front fangs over the lower lip
+        for fx, ln in ((5, 5), (10, 3)):
+            d.polygon([Hd(fx, 19), Hd(fx + 2, 19), Hd(fx + 1, 19 + ln)], fill=BONE)
+
+    def lines(d):
+        # three speed lines trailing behind the head the way it came, under everything (they show in the empty air)
+        dx, dy = p["lines"]
+        m = math.hypot(dx, dy) or 1
+        ux, uy = -dx / m, -dy / m                 # back along the motion
+        for (hx0, hy0), ln in (((6, 0), 16), ((16, -2), 24), ((26, 0), 12)):   # from the air over the head
+            sx, sy = Hd(hx0, hy0)
+            d.line([(sx + ux * 4, sy + uy * 4), (sx + ux * (4 + ln), sy + uy * (4 + ln))], fill=hexc("#6e6888"))
+
+    def burst(d):
+        # sound waves: arcs in front of the mouth (a lance), or rings broken into dashes all round the head (a shriek)
+        r, kind = p["burst"]
+        mx, my = Hd(2, 19)
+        for k, rr in enumerate((r, r * 0.65, r * 0.35)):
+            if rr < 3:
+                continue
+            col = hexc("#d8fbff") if k == 0 else hexc("#7fd0dc") if k == 1 else hexc("#3f8ea2")
+            if kind == "lance":
+                d.arc([mx - rr, my - rr * 0.8, mx + rr, my + rr * 0.8], 140, 220, fill=col)
+            else:
+                for a in range(0, 360, 36):
+                    d.arc([mx + 10 - rr, my - 6 - rr, mx + 10 + rr, my - 6 + rr], a + k * 12, a + 22 + k * 12, fill=col)
+
+    def dust(t):
+        sx, _ = Hd(10, 26)
+        big = p["dust"]
+        for dx, r in ((-10, 4), (-2, 6), (8, 5), (18, 3)):
+            rr = r + 2 * (big - 1)
+            t.ell(sx + dx * (0.8 + 0.3 * big) - rr, H - 1 - rr * 1.4, sx + dx * (0.8 + 0.3 * big) + rr, H - 1, SMOKE)
+
+    parts = [("raw", lines)] if p["lines"] else []
+    parts += [hood_far, body, belly, ("raw", skin), hood_near, ("raw", hood_ribs),
+             ("raw", mouth), lambda t: t.poly([J(*q) for q in lower], WYRM_SKIN),
+             lambda t: t.poly([Hd(*q) for q in upper], WYRM_SKIN), ("raw", head_marks), ("raw", tongue)]
+    if p["dust"]:
+        parts.append(dust)
+    if p["burst"]:
+        parts.append(("raw", burst))
+    img = build(W, H, parts)
+    if p["alpha"] < 1:
+        img.putalpha(img.getchannel("A").point(lambda v: int(v * p["alpha"])))
+    return img
+
+
+def wyrm_idle():
+    """Breathing and listening: the raised part rises 1 px and sways back on the in-breath, the hood swells with it,
+    and once a cycle the tongue flicks out twice (fast frames). The part on the floor stays still."""
+    P, sp = wyrm_pose, wyrm_spine
+    return [(P(spine=sp(), hood=0.5), 300),
+            (P(spine=sp(sway=1, rise=1), hood=0.6, glow=0.8), 280),
+            (P(spine=sp(sway=1.5, rise=1.5), hood=0.65, glow=0.6), 280),
+            (P(spine=sp(sway=1, rise=1), hood=0.6, tongue=1.0, glow=0.8), 90),
+            (P(spine=sp(sway=1, rise=1), hood=0.6, tongue=0.3), 90),
+            (P(spine=sp(sway=0.5, rise=0.5), hood=0.55, tongue=0.9), 90),
+            (P(spine=sp(), hood=0.5), 260)]
+
+
+def wyrm_walk():
+    """Crawl: humps run along the part on the floor from the tail to the head, the raised part rocks forward with each
+    push and the head bobs 1 px, the tail tip drags and flicks. The scales stay with the body (the whole sprite moves)."""
+    P, sp = wyrm_pose, wyrm_spine
+    frames = []
+    for k in range(6):
+        a = math.sin(math.tau * k / 6)
+        frames.append((P(spine=sp(sway=-1.5 * a, rise=round(0.5 + 0.5 * a), tail=(0, -round(1 + a))),
+                         hump=(k / 6, 3), hood=0.45), 100))
+    return frames
+
+
+def wyrm_strike():
+    """The plain bite: the neck draws back into a tight S, the hood rises, the mouth opens; the head is thrown forward
+    and down, the jaw snaps shut on the hit. Hold: frame 2."""
+    P, sp = wyrm_pose, wyrm_spine
+    return [(P(spine=sp(sway=4, rise=2), jaw=0.2, hood=0.6), 120),
+            (P(spine=sp(sway=10, rise=5), tilt=-6, jaw=0.5, hood=0.8), 200),
+            (P(spine=sp(sway=13, rise=7), tilt=-8, jaw=0.8, hood=0.9), 220),
+            (P(spine=sp(lunge=0.75), tilt=4, jaw=1.0, hood=0.9, lines=(-38, 22)), 60),
+            (P(spine=sp(lunge=1.0), tilt=8, jaw=0.0, hood=0.8), 180),
+            (P(spine=sp(lunge=0.7), tilt=5, hood=0.7), 120),
+            (P(spine=sp(lunge=0.3), tilt=2, hood=0.6), 110),
+            (P(spine=sp(sway=1), hood=0.5), 100)]
+
+
+def wyrm_lance():
+    """Sound Lance: it rears a little, the hood spreads wide and the spots pulse while it draws breath (the shot's
+    telegraph), then the head jerks forward and a lance of sound leaves the open mouth; the game flies the shot.
+    Hold: frames 2-3, loop."""
+    P, sp = wyrm_pose, wyrm_spine
+    return [(P(spine=sp(sway=2, rise=3), hood=0.8, jaw=0.2), 140),
+            (P(spine=sp(sway=4, rise=5), tilt=-6, hood=1.0, jaw=0.5), 180),
+            (P(spine=sp(sway=4, rise=5), tilt=-6, hood=1.0, jaw=0.6, glow=0.5), 150),
+            (P(spine=sp(sway=4, rise=5), tilt=-6, hood=0.95, jaw=0.6, glow=1.0), 150),
+            (P(spine=sp(lunge=0.25), tilt=0, hood=1.0, jaw=1.0, burst=(10, "lance")), 80),
+            (P(spine=sp(lunge=0.2), hood=0.9, jaw=0.8, burst=(18, "lance")), 140),
+            (P(spine=sp(lunge=0.1), hood=0.7, jaw=0.3), 140),
+            (P(spine=sp(), hood=0.5), 120)]
+
+
+def wyrm_cave():
+    """Cave-in: it rears high, chin up, then brings its whole front down on the floor, chin first, and the dust jumps
+    (the rocks fall from the ceiling in the game). Hold: frame 2."""
+    P, sp = wyrm_pose, wyrm_spine
+    return [(P(spine=sp(sway=2, rise=4), hood=0.6), 140),
+            (P(spine=sp(sway=5, rise=13), tilt=-10, hood=0.8, jaw=0.2), 180),
+            (P(spine=sp(sway=6, rise=16), tilt=-14, hood=0.9, jaw=0.3), 200),
+            (P(spine=sp(slam=0.6), tilt=6, hood=0.7, lines=(-20, 40)), 60),
+            (P(spine=sp(slam=1.0), tilt=0, hood=0.5, dust=1), 200),
+            (P(spine=sp(slam=0.9), hood=0.5, dust=2), 160),
+            (P(spine=sp(slam=0.4, rise=2), hood=0.5), 160),
+            (P(spine=sp(sway=1), hood=0.5), 120)]
+
+
+def wyrm_coil():
+    """Coil Strike: it sinks low and draws the neck into a tight coil aimed along the floor, strikes low and far, and
+    its resonance spots flare - the echo of the blow, which the game repeats a second later on the same span.
+    Hold: frame 2."""
+    P, sp = wyrm_pose, wyrm_spine
+    return [(P(spine=sp(sway=5, rise=-4), tilt=3, hood=0.6), 140),
+            (P(spine=sp(sway=8, rise=-8), tilt=6, hood=0.7, jaw=0.3), 180),
+            (P(spine=sp(sway=8, rise=-8), tilt=6, hood=0.8, jaw=0.4, glow=0.6), 200),
+            (P(spine=sp(lunge=0.7, slam=0.2), tilt=6, jaw=1.0, hood=0.8, lines=(-40, 30)), 60),
+            (P(spine=sp(lunge=0.9, slam=0.3), tilt=8, jaw=0.0, hood=0.8), 180),
+            (P(spine=sp(lunge=0.6, slam=0.2), tilt=5, hood=1.0, flash=True), 150),
+            (P(spine=sp(lunge=0.2), tilt=2, hood=0.7, flash=True), 140),
+            (P(spine=sp(sway=1), hood=0.5), 120)]
+
+
+def wyrm_shriek():
+    """Deafening Shriek: it rears tall and folds the hood as it draws a long breath (the telegraph), then throws the
+    head back and screams, hood flung wide, rings of sound around its head (the game's ring stuns). Hold: frame 2."""
+    P, sp = wyrm_pose, wyrm_spine
+    return [(P(spine=sp(sway=2, rise=5), hood=0.7), 140),
+            (P(spine=sp(sway=5, rise=12), tilt=4, hood=0.35, jaw=0.2), 200),
+            (P(spine=sp(sway=6, rise=15), tilt=6, hood=0.25, jaw=0.3, glow=0.5), 200),
+            (P(spine=sp(sway=0, rise=16), tilt=-18, hood=1.2, jaw=1.2, burst=(12, "shriek")), 80),
+            (P(spine=sp(sway=0, rise=16), tilt=-18, hood=1.2, jaw=1.2, burst=(22, "shriek")), 160),
+            (P(spine=sp(sway=1, rise=14), tilt=-14, hood=1.1, jaw=0.9, burst=(32, "shriek")), 160),
+            (P(spine=sp(sway=1, rise=5), tilt=-4, hood=0.7, jaw=0.3), 160),
+            (P(spine=sp(), hood=0.5), 140)]
+
+
+def wyrm_death():
+    """Death, about 5 s: it rears back with a last open-mouthed shriek, sways, and the raised part falls on the floor,
+    chin down, tongue out, the hood folded; the violet light leaves its spots as motes rising off the body, then the
+    body fades. Last frame empty."""
+    P, sp = wyrm_pose, wyrm_spine
+    dead = dict(spine=sp(slam=1.0), tilt=10, jaw=0.5, hood=0.0, tongue=0.4)
+    return [(P(spine=sp(sway=7, rise=5), tilt=-10, jaw=1.0, hood=1.1, flash=True, burst=(10, "shriek")), 200),
+            (P(spine=sp(sway=3, rise=2), tilt=-4, jaw=0.6, hood=0.8), 300),
+            (P(spine=sp(slam=0.5), tilt=8, jaw=0.4, hood=0.4, lines=(-20, 40)), 200),
+            (P(spine=sp(slam=1.0), tilt=12, jaw=0.6, hood=0.1, dust=1), 250),
+            (P(**dead, dust=2), 900),
+            (P(**dead, glow=0.7, motes=3), 300),
+            (P(**dead, glow=0.4, motes=9), 300),
+            (P(**dead, glow=0.1, motes=16), 300),
+            (P(**dead, glow=0.0, motes=24), 300),
+            (P(**dead, glow=0.0, alpha=0.75), 300),
+            (P(**dead, glow=0.0, alpha=0.5), 300),
+            (P(**dead, glow=0.0, alpha=0.25), 300),
+            (P(**dead, alpha=0.0), 300)]
+
+
+def wyrm_still():
+    """The still sprite (Mobs/echo_wyrm.png): idle frame 0."""
+    return trim(wyrm_frame(wyrm_pose(tongue=0.6)))
+
+WYRM = ("EchoWyrm", "echo_wyrm", wyrm_frame,
+        {"idle": wyrm_idle, "walk": wyrm_walk, "strike": wyrm_strike, "lance": wyrm_lance, "cave": wyrm_cave,
+         "coil": wyrm_coil, "shriek": wyrm_shriek, "death": wyrm_death})
+
 GNAWER = ("GraveGnawer", "grave_gnawer", gnawer_frame,
           {"idle": gnawer_idle, "walk": gnawer_walk, "strike": gnawer_strike, "spit": gnawer_spit,
            "burrow": gnawer_burrow, "emerge": gnawer_emerge, "maw": gnawer_maw, "quake": gnawer_quake,
@@ -1367,7 +1797,7 @@ GNAWER = ("GraveGnawer", "grave_gnawer", gnawer_frame,
 # with the body's centre column in the middle, so the importer's bottom-centre pivot sits under his feet and the
 # sprite flips round the body, not round the banner. CENTRE is the body's column on the drawing canvas.
 GAME = os.path.join(ROOT, "Assets", "Resources", "Art", "Bosses")
-CENTRE = {"IronMarshal": (104, 192), "MotherOfMurmurs": (80, 160), "GraveGnawer": (90, 180)}   # body column, game canvas width
+CENTRE = {"IronMarshal": (104, 192), "MotherOfMurmurs": (80, 160), "GraveGnawer": (90, 180), "EchoWyrm": (105, 256)}   # the wyrm: under its raised part   # body column, game canvas width
 
 def game_frame(folder, img):
     cx, w = CENTRE[folder]
@@ -1429,7 +1859,7 @@ def write(boss):
 
 if __name__ == "__main__":
     import sys
-    for boss in (MARSHAL, MOTHER, GNAWER):
+    for boss in (MARSHAL, MOTHER, GNAWER, WYRM):
         if len(sys.argv) < 2 or boss[0] in sys.argv[1:]:
             write(boss)
             if boss is GNAWER:   # the thrown bone of Bone Spit, a sprite of its own

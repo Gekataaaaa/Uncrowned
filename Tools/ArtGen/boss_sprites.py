@@ -223,6 +223,13 @@ def stag():
 ANTLER = ramp("#8a7a70", "#4e4450", "#2c2630")
 
 
+def gnawer_posed():
+    """The game's still sprite is idle frame 0 of the posable Gnawer in boss_anims.py; gnawer_a in boss_concepts is
+    the drawing she was built from."""
+    from boss_anims import gnawer_still
+    return gnawer_still()
+
+
 def mother_posed():
     """The game's still sprite is idle frame 0 of the posable Mother in boss_anims.py, so the two never drift apart.
     mother() above is the drawing she was built from."""
@@ -333,7 +340,7 @@ def sovereign_a():
     return c
 
 
-BOSSES = [("grave_gnawer", gnawer_a), ("mother_of_murmurs", mother_posed), ("echo_wyrm", wyrm), ("the_jailer", jailer),
+BOSSES = [("grave_gnawer", gnawer_posed), ("mother_of_murmurs", mother_posed), ("echo_wyrm", wyrm), ("the_jailer", jailer),
           ("eyeless_sovereign", sovereign_a), ("ashen_stag", stag), ("iron_marshal", marshal),
           ("ser_halvard", halvard), ("high_seer", seer)]
 

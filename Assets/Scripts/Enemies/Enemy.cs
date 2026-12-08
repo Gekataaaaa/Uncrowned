@@ -346,6 +346,7 @@ namespace Uncrowned.Enemies
             shadow.position = new Vector3(transform.position.x, Mathf.Min(feet, floor), 0);
             shadow.localScale = shadowScale * Mathf.Lerp(0.5f, 1f, k);
             shadowSr.color = new Color(0, 0, 0, Mathf.Lerp(0.12f, 0.35f, k));
+            shadowSr.enabled = bodySr.enabled;   // no shadow left on the floor while the body is hidden (Burrow)
         }
 
         void Update()

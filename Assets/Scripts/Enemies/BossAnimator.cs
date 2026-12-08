@@ -19,7 +19,7 @@ namespace Uncrowned.Enemies
         /// <summary>Folder of each animated boss (look = Resources/Art/Mobs sprite).</summary>
         static readonly Dictionary<string, string> Folders = new()
         {
-            ["iron_marshal"] = "IronMarshal", ["mother_of_murmurs"] = "MotherOfMurmurs",
+            ["grave_gnawer"] = "GraveGnawer", ["iron_marshal"] = "IronMarshal", ["mother_of_murmurs"] = "MotherOfMurmurs",
         };
 
         /// <summary>Hold frames (first, last) of each swing and move: looped while it is telegraphed. A move with
@@ -27,6 +27,9 @@ namespace Uncrowned.Enemies
         static readonly Dictionary<string, Vector2Int[]> Holds = new()
         {
             ["strike"] = new Vector2Int[] { new(2, 2) },
+            // Grave Gnawer
+            ["spit"] = new Vector2Int[] { new(2, 3) }, ["burrow"] = new Vector2Int[] { new(2, 2) },
+            ["maw"] = new Vector2Int[] { new(2, 2) }, ["quake"] = new Vector2Int[] { new(2, 3) },
             // Iron Marshal
             ["lunge"] = new Vector2Int[] { new(2, 2) }, ["standard"] = new Vector2Int[] { new(2, 2) },
             ["volley"] = new Vector2Int[] { new(2, 3) }, ["charge_start"] = new Vector2Int[] { new(2, 2) },
@@ -40,6 +43,11 @@ namespace Uncrowned.Enemies
         /// <summary>The animation of each boss's moves (by folder); a move without one plays on the idle loop.</summary>
         static readonly Dictionary<string, Dictionary<BossMoves.Move, string>> Anims = new()
         {
+            ["GraveGnawer"] = new()
+            {
+                [BossMoves.Move.BoneSpit] = "spit", [BossMoves.Move.Burrow] = "burrow", [BossMoves.Move.Maw] = "maw",
+                [BossMoves.Move.Slam] = "quake",
+            },
             ["IronMarshal"] = new()
             {
                 [BossMoves.Move.Lunge] = "lunge", [BossMoves.Move.Standard] = "standard", [BossMoves.Move.Volley] = "volley",

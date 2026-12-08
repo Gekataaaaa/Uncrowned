@@ -213,7 +213,7 @@ namespace Uncrowned.Enemies
                 Move.Rain => Strikes(Around(Below50 ? 5 : 3, 2.4f), 0.9f, L, 1.1f),
                 Move.Wave or Move.SoundLance => Shot(8.5f, L, 0.7f),
                 Move.Summon => Summon(),
-                Move.BoneSpit => Strikes(Around(3, 1.8f), 0.9f, L, 1f),
+                Move.BoneSpit => Bones(Around(3, 1.8f), 0.9f, L, 1f),
                 Move.Burrow => Burrow(),
                 Move.Maw => Maw(),
                 Move.Snare => Shot(9f, L, 0.7f, () => Status?.Root(Balance.BossRootTime)),
@@ -354,6 +354,62 @@ namespace Uncrowned.Enemies
             yield return new WaitForSeconds(0.4f);
         }
 
+        /// <summary>Grave Gnawer's Bone Spit: marks on the floor, then she retches bones up that fly in an arc from her
+        /// maw, each to its mark; each bone hurts where it lands (three on him are three hits), and its mark goes with it.</summary>
+        IEnumerator Bones(List<float> xs, float half, float mult, float telegraph)
+        {
+            var marks = new List<SpriteRenderer>();
+            foreach (var x in xs) marks.Add(FloorMark(x - half, x + half));
+            yield return Glow(telegraph);
+            if (hp.IsDead) yield break;
+            var art = ArtKit.Sprite("Bosses/GraveGnawer/fx/bone");
+            float face = body.flipX ? 1f : -1f;                       // sprites face left
+            var mouth = new Vector2(X + face * 2.2f, Arena.GroundY + 2.2f);
+            const float Flight = 0.75f, Gap = 0.12f, Arc = 3.5f;
+            var bones = new List<Transform>();
+            for (int k = 0; k < xs.Count; k++)
+            {
+                var go = new GameObject("Bone");
+                leftovers.Add(go);
+                go.transform.position = mouth;
+                var pic = new GameObject("Picture");                  // the sprite pivots at its bottom: centre it to spin
+                pic.transform.SetParent(go.transform, false);
+                pic.transform.localPosition = new Vector3(0, -5.5f / ArtKit.PPU, 0);
+                SpriteFactory.AddRenderer(pic, art, Color.white, 19);
+                bones.Add(go.transform);
+            }
+            int left = xs.Count;
+            for (float t = 0; left > 0; t += Time.deltaTime)
+            {
+                if (hp.IsDead)   // she died with bones in the air: they are gone, and hurt no one
+                {
+                    foreach (var b in bones) if (b != null) Destroy(b.gameObject);
+                    foreach (var m in marks) if (m != null) Destroy(m.gameObject);
+                    yield break;
+                }
+                for (int k = 0; k < xs.Count; k++)
+                {
+                    if (bones[k] == null) continue;
+                    float u = Mathf.Clamp01((t - k * Gap) / Flight);
+                    if (u <= 0) continue;
+                    var to = new Vector2(xs[k], Arena.GroundY + 0.15f);
+                    var p = Vector2.Lerp(mouth, to, u) + Vector2.up * (Arc * 4f * u * (1 - u));
+                    bones[k].position = p;
+                    bones[k].rotation = Quaternion.Euler(0, 0, -face * 540f * u);
+                    if (u < 1) continue;
+                    Destroy(bones[k].gameObject);
+                    bones[k] = null;
+                    left--;
+                    if (marks[k] != null) Destroy(marks[k].gameObject);
+                    Burst(to + Vector2.up * 0.05f, 0.5f, 3);
+                    GameFeel.Shake(0.08f, 0.1f);
+                    if (TargetAlive && Mathf.Abs(Hx - xs[k]) < half + 0.05f) Target.TakeDamage(Dmg * mult, true);   // every bone that lands on him hurts
+                }
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.3f);
+        }
+
         List<float> Around(int n, float gap)
         {
             var xs = new List<float>();
@@ -467,6 +523,9 @@ namespace Uncrowned.Enemies
         {
             yield return Glow(0.5f);
             if (hp.IsDead) yield break;
+            // A boss with frames dives into the floor first (the rest of its 'burrow' frames), then goes under.
+            for (float t = 0; anim != null && anim.Busy && t < 0.6f && !hp.IsDead; t += Time.deltaTime) yield return null;
+            if (hp.IsDead) yield break;
             hp.Invulnerable = true;
             body.enabled = false;
             Burst(new Vector2(X, Arena.GroundY + 0.2f), 1f);
@@ -489,6 +548,7 @@ namespace Uncrowned.Enemies
             rb.position = new Vector2(x, rb.position.y);
             transform.position = new Vector3(x, transform.position.y, transform.position.z);
             body.enabled = true;
+            anim?.Play("emerge");   // bursts up through the floor
             hp.Invulnerable = false;
             Hit(x - 1.2f, x + 1.2f, Balance.BossHitHeavy, true);
             yield return new WaitForSeconds(0.5f);

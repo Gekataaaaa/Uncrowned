@@ -946,13 +946,428 @@ MOTHER = ("MotherOfMurmurs", "mother_of_murmurs", mother_frame,
                ("embrace", mother_embrace), ("call", mother_call))}})
 
 
+# ---------------------------------------------------------------- Grave Gnawer (1-1), posable
+
+# A blind pale grub as long as a cart, fat on what the kingdom throws into the pit. Side view, facing left.
+# Segments from the head (0) to the tail (8): centre x, half width, half height, bottom y (local, floor at y 55).
+# The three thoracic segments (1-3) stand a little off the floor on three pairs of short legs; the abdomen drags.
+GNAW_SEGS = [(16, 12, 13, 46), (29, 9, 14, 46), (40, 9, 16, 47), (50, 10, 18, 49), (59, 10, 18, 53),
+             (70, 10, 17, 54), (80, 9, 14, 54), (89, 8, 11, 54), (96, 6, 8, 54)]
+GNAW_LEGS = [1, 2, 3]            # segments that carry a pair of legs
+GNAW_LEG = (6, 7)                # femur, tibia
+GNAW_FLOOR = 55
+
+GNAWER_IDLE = dict(
+    segs=None,     # per segment (dx, dy, dw, dh): shift and swelling, None = rest
+    feet=None,     # six leg tips (near 1-3, far 1-3): (dx, lift) from rest
+    maw=0.0,       # 0 closed ring, 1 wide open
+    glow=1.0,      # the violet light in the throat
+    sink=0,        # px below the floor (burrowing): everything under the floor line is cut off
+    bones=None,    # spat bones in the air: (x, y, angle) local
+    dirt=None,     # clods of earth: (x, y) local
+    trail=None,    # a swing trail behind the head: polyline, local (not used: a neon line read as a stray beam)
+    ghost=None,    # smear: where the head was on its way into the blow, as head offsets (dx, dy); drawn as the head
+                   # itself stretched along the path, in its own pale colour
+    suck=None,     # dust drawn into the maw: phase 0..1, None = none
+    motes=None,    # the abyss light leaving her (death): violet motes (x, y) local
+    smear="lines", # how `ghost` is shown (the user picked speed lines): "body" the head stretched, "none", "lines" speed lines, "echo" faded copies
+    alpha=1.0,
+)
+
+# How much each segment follows the head when the front half rears, lunges or squashes (head 1 .. tail 0).
+GNAW_FOLLOW = [1.0, 0.85, 0.65, 0.45, 0.25, 0.1, 0.0, 0.0, 0.0]
+
+
+def gnaw_shape(rear=0, back=0, lunge=0, squash=0, swell=None, sag=None):
+    """Segment offsets for a pose: rear = px the head rises (the thorax follows less and less), back = px the front
+    pulls back (+) before a blow, lunge = px it throws forward (-), squash = px the front is flattened on impact,
+    swell = {segment: px} a bulge (a bone coming up the throat, a swallow), sag = {segment: px} lost height only
+    (an emptied skin going slack: shrinking the length too broke the tail into separate beads)."""
+    segs = []
+    for i, f in enumerate(GNAW_FOLLOW):
+        up = rear * f * (1.15 - 0.15 * f)
+        w = (swell or {}).get(i, 0)
+        h = round((sag or {}).get(i, 0))
+        segs.append((round(back * f + lunge * f), -round(up) + round(squash * f), w + round(squash * f * 0.6),
+                     w - round(squash * f) - h))
+    return segs
+
+
+def gnawer_pose(**over):
+    p = dict(GNAWER_IDLE)
+    p.update(over)
+    return p
+
+
+def gnawer_frame(p, W=150, H=72, OX=38, OY=16):
+    """One frame of the Gnawer. Layers: far legs (a step darker) - segments from the tail to the head, each with the
+    junk stuck in it and its spots - the maw on the head's front - near legs."""
+    from boss_concepts import maw as _unused  # noqa: F401  (the still sprite's round maw, redrawn here in profile)
+    from act1 import PALE, VIOLET
+    from world import GLOW_HI, VIO
+    from boss_sprites import PALE_SH
+    LEGC = ramp("#7a6896", "#54456f", "#362b50")    # chitin legs, a little lighter than the abyss flesh
+    LEGF = VIO                                        # the far side, a step into shadow
+    segs = p["segs"] or [(0, 0, 0, 0)] * len(GNAW_SEGS)
+    feet = p["feet"] or [(0, 0)] * 6
+    L = lambda x, y: (x + OX, y + OY)
+
+    def seg_box(i):
+        cx, rx, ry, bot = GNAW_SEGS[i]
+        dx, dy, dw, dh = segs[i]
+        rx, ry = rx + dw, ry + dh
+        cx, bot = cx + dx, bot + dy + p["sink"]
+        return cx - rx, bot - 2 * ry, cx + rx, bot
+
+    def seg(i):
+        def draw(t):
+            x0, y0, x1, y1 = seg_box(i)
+            t.ell(*L(x0, y0), *L(x1, y1), PALE)
+        return draw
+
+    def leg_tip(k):
+        i = GNAW_LEGS[k % 3]
+        cx, _, _, _ = GNAW_SEGS[i]
+        dx, lift = feet[k]
+        follow = segs[i][0] if abs(segs[i][0]) > 2 else 0   # a lunge or pull-back: the legs step along with it
+        return L(cx - 4 + dx + follow + (2 if k >= 3 else 0), GNAW_FLOOR - lift)
+
+    def leg(k, col):
+        def draw(t):
+            i = GNAW_LEGS[k % 3]
+            x0, y0, x1, y1 = seg_box(i)
+            hip = L((x0 + x1) / 2 + (2 if k >= 3 else 0), y1 - 3)
+            tip = leg_tip(k)
+            if tip[1] - hip[1] > sum(GNAW_LEG) - 1:      # reared off the floor: the legs hang, folded forward
+                tip = (hip[0] - 4, hip[1] + 9)
+            knee = knee_up(hip, tip, *GNAW_LEG)
+            tube(t, [hip, knee], 1.5, 1.1, col, 16)
+            tube(t, [knee, tip], 1.0, 0.5, col, 16)
+        return draw
+
+    def junk(i):
+        # what it swallowed and could not digest, stuck in its back: an iron cage staple, a thigh bone, a rib
+        x0, y0, x1, y1 = seg_box(i)
+        cx = (x0 + x1) / 2
+        if i == 3:
+            return lambda t: (t.rect(*L(cx - 4, y0 - 11), *L(cx - 3, y0 + 3), IRON),
+                              t.rect(*L(cx + 2, y0 - 11), *L(cx + 3, y0 + 3), IRON),
+                              t.rect(*L(cx - 4, y0 - 12), *L(cx + 3, y0 - 11), IRON))
+        if i == 5:
+            return lambda t: (t.line([L(cx - 2, y0 + 3), L(cx + 2, y0 - 10)], BONE, 2),
+                              t.ell(*L(cx, y0 - 13), *L(cx + 5, y0 - 8), BONE))
+        if i == 6:
+            return lambda t: t.line([L(cx - 1, y0 + 3), L(cx + 4, y0 - 7)], BONE, 2)
+        return None
+
+    def spots(i):
+        x0, y0, x1, y1 = seg_box(i)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        pts = {2: [(1, -3)], 3: [(-2, 4)], 4: [(1, -4), (-3, 6)], 5: [(2, 3)], 6: [(-1, -2)], 7: [(1, 2)]}.get(i, [])
+        return lambda d: [d.point(L(cx + a, cy + b), fill=VIOLET) for a, b in pts]
+
+    def mouth(d):
+        # the round lamprey mouth on the front of the head, seen from the side: a narrow upright oval of teeth
+        x0, y0, x1, y1 = seg_box(0)
+        cy = (y0 + y1) / 2 + 1
+        rx, ry = 3 + 2 * p["maw"], 8 + 2 * p["maw"]
+        cx = x0 + rx - 1
+        d.ellipse([*L(cx - rx, cy - ry), *L(cx + rx, cy + ry)], fill=DARK)
+        for k in range(12):
+            a = k * math.tau / 12
+            ox, oy = cx + math.cos(a) * (rx - 0.5), cy + math.sin(a) * (ry - 1)
+            ix, iy = cx + math.cos(a) * max(0.5, rx - 2.5), cy + math.sin(a) * (ry - 4)
+            d.line([L(ox, oy), L(ix, iy)], fill=BONE)
+        if p["glow"] > 0:
+            g = 1 + p["maw"]
+            d.ellipse([*L(cx - g, cy - 2 - g), *L(cx + g, cy + 2 + g)], fill=VIOLET)
+            if p["glow"] >= 1:
+                d.point(L(cx - 1, cy - 2), fill=GLOW_HI)
+
+    def body(t):
+        # one soft volume: the segments from the first thoracic one to the tail, so it shades and outlines as one
+        for i in range(1, len(GNAW_SEGS)):
+            x0, y0, x1, y1 = seg_box(i)
+            t.ell(*L(x0, y0), *L(x1, y1), PALE)
+
+    def folds(d):
+        # the creases between segments: a dark line where the next segment tucks under, a light one on its lip
+        for i in range(1, len(GNAW_SEGS) - 1):
+            a, b = seg_box(i), seg_box(i + 1)
+            x = (a[2] + b[0]) / 2 + 1
+            top, bot = max(a[1], b[1]) + 3, min(a[3], b[3]) - 2
+            if bot - top < 4:
+                continue
+            d.line([L(x, top), L(x - 1, bot)], fill=PALE_SH)
+            d.line([L(x + 1, top + 1), L(x, bot - 1)], fill=PALE[0])
+
+    parts = [leg(k, LEGF) for k in (3, 4, 5)]
+    style = p["smear"] if p["ghost"] else "none"
+    if style == "lines":   # under the body: they show only in the empty air the head came through
+        def lines(d):
+            # three straight speed lines behind the head, along the way it came, in the shadow tone of its own skin
+            x0, y0, x1, y1 = seg_box(0)
+            gx, gy = p["ghost"][0]
+            n = math.hypot(gx, gy) or 1
+            ux, uy = gx / n, gy / n
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            if abs(uy) > abs(ux):      # a blow from above: the lines stand in the air over the head
+                for off, ln in ((-7, 14), (0, 20), (7, 12)):
+                    sx, sy = cx + ux * 12 - uy * off, cy + uy * 12 + ux * off
+                    d.line([L(sx, sy), L(sx + ux * ln, sy + uy * ln)], fill=PALE_SH, width=1)
+            else:                      # a lunge along the floor: the body is behind the head, so they run over its back
+                for k, (dx0, ln) in enumerate(((2, 14), (6, 20), (3, 12))):
+                    sx, sy = x0 + 6 + dx0, y0 - 2 - 3 * k
+                    d.line([L(sx, sy), L(sx + ux * ln, sy + uy * ln * 0.5)], fill=PALE_SH, width=1)
+        parts.append(("raw", lines))
+    parts += [body, ("raw", folds)]
+    for i in range(1, len(GNAW_SEGS)):
+        parts.append(("raw", spots(i)))
+    for i in (6, 5, 3):
+        parts.append(junk(i))
+    if style == "body":
+        def smear(t):
+            x0, y0, x1, y1 = seg_box(0)
+            for gx, gy in p["ghost"]:
+                t.ell(*L(x0 + gx + 2, y0 + gy + 2), *L(x1 + gx - 2, y1 + gy - 2), PALE)
+        parts.append(smear)
+    parts += [seg(0), ("raw", mouth)]
+
+    def effects(d):
+        SM = RAMPS[ramp("#efe2ff", "#b46bff", "#6e3aa8")]   # ramp() gives the mid colour; the shades are in RAMPS
+        if p["trail"]:
+            pts = [L(*q) for q in p["trail"]]
+            d.line(pts, fill=SM[2], width=5)
+            d.line(pts, fill=SM[1], width=3)
+            d.line(pts, fill=SM[0], width=1)
+        BN = RAMPS[BONE]
+        for x, y, a in p["bones"] or []:
+            # a gnawed thigh bone: a shaft with a knob at each end, outlined so it reads against the dark
+            dx, dy = 3.5 * math.cos(math.radians(a)), 3.5 * math.sin(math.radians(a))
+            ends = (L(x - dx, y - dy), L(x + dx, y + dy))
+            d.line(ends, fill=OUT, width=3)
+            for q in ends:
+                d.ellipse([q[0] - 1.5, q[1] - 1.5, q[0] + 1.5, q[1] + 1.5], fill=OUT)
+            d.line(ends, fill=BN[1], width=1)
+            for q in ends:
+                d.rectangle([q[0] - 1, q[1] - 1, q[0], q[1]], fill=BN[0])
+        for x, y in p["motes"] or []:
+            d.rectangle([L(x, y), L(x + 1, y + 1)], fill=VIOLET)
+            d.point(L(x, y), fill=GLOW_HI)
+        for x, y in p["dirt"] or []:
+            d.rectangle([L(x - 1, y - 1), L(x + 1, y + 1)], fill=hexc("#3e3028"))
+            d.rectangle([L(x - 1, y - 1), L(x, y)], fill=hexc("#6e5848"))
+            d.point(L(x - 1, y - 1), fill=hexc("#9a8270"))
+        if p["suck"] is not None:
+            x0, y0, x1, y1 = seg_box(0)
+            mx, my = x0 + 2, (y0 + y1) / 2 + 1
+            for j, (sx, sy) in enumerate(((-30, -8), (-34, 6), (-26, 14), (-38, -2), (-22, -14), (-40, 10), (-18, 4))):
+                f = (p["suck"] + j * 0.37) % 1.0
+                a, b = L(mx + sx * (1 - f), my + sy * (1 - f)), L(mx + sx * (1 - f) * 0.8, my + sy * (1 - f) * 0.8)
+                d.line([a, b], fill=hexc("#8a8290"), width=1)          # a streak of grit pulled toward the maw
+                d.point(b, fill=hexc("#cbbf9f"))
+
+    parts.append(("raw", effects))
+    parts += [leg(k, LEGC) for k in (0, 1, 2)]
+    img = build(W, H, parts)
+    if style == "echo":
+        # faded copies of the head on its way into the blow, fainter the further back, under the whole body
+        back = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        gs = p["ghost"]
+        for j, (gx, gy) in enumerate(gs):
+            x0, y0, x1, y1 = seg_box(0)
+            one = build(W, H, [lambda t, gx=gx, gy=gy: t.ell(*L(x0 + gx, y0 + gy), *L(x1 + gx, y1 + gy), PALE)])
+            a = 0.25 + 0.3 * (j + 1) / len(gs)
+            one.putalpha(one.getchannel("A").point(lambda v, a=a: int(v * a)))
+            back.alpha_composite(one)
+        back.alpha_composite(img)
+        img = back
+    if p["sink"]:
+        floor = OY + GNAW_FLOOR
+        img.paste((0, 0, 0, 0), (0, floor + 1, W, H))
+    if p["alpha"] < 1:
+        img.putalpha(img.getchannel("A").point(lambda v: int(v * p["alpha"])))
+    return img
+
+
+def gnawer_still():
+    """The still sprite (Mobs/grave_gnawer.png): idle frame 0."""
+    return trim(gnawer_frame(gnawer_pose()))
+
+
+def gnawer_idle():
+    """Breathing: a slow swell runs from the tail to the head, the throat light pulses, the legs stay planted."""
+    P = gnawer_pose
+    n = len(GNAW_SEGS)
+    frames = []
+    for k in range(4):
+        segs = []
+        for i in range(n):
+            w = math.sin(math.tau * (k / 4 + (n - 1 - i) / n))
+            segs.append((0, 0, 0, round(max(0.0, w))))
+        frames.append((P(segs=segs, glow=1.0 if k in (1, 2) else 0.5), 300 if k in (0, 2) else 260))
+    return frames
+
+
+def gnawer_walk():
+    """Crawl: a wave of contraction runs from the tail to the head (a segment bunches up, rises and swells as it
+    passes, then stretches forward), and the three pairs of legs step in two tripods (near I and III with far II,
+    then the others). Planted tips slide back under her at the game's speed."""
+    P = gnawer_pose
+    n = len(GNAW_SEGS)
+    dx = [-3, 0, 3, 1.5, -1, -3]
+    lift = [0, 0, 0, 2, 3, 1]
+    A = (0, 2, 4)                       # near I, near III, far II
+    frames = []
+    for k in range(6):
+        segs = []
+        for i in range(n):
+            ph = math.tau * (k / 6 - (n - 1 - i) / n)
+            hump = max(0.0, math.cos(ph))
+            segs.append((round(-1.5 * math.sin(ph)), -round(2 * hump), 0, round(hump)))
+        feet = [(dx[k if j in A else (k + 3) % 6], lift[k if j in A else (k + 3) % 6]) for j in range(6)]
+        frames.append((P(segs=segs, feet=feet), 100))
+    return frames
+
+
+def gnawer_strike():
+    """Her plain bite: the front half rears and pulls back, the maw opening; she throws the head forward along the
+    floor and the ring of teeth snaps shut. Hold: frame 2."""
+    P, S = gnawer_pose, gnaw_shape
+    return [(P(), 120),
+            (P(segs=S(rear=7, back=4), maw=0.3), 200),
+            (P(segs=S(rear=12, back=6), maw=0.8), 200),
+            (P(segs=S(rear=1, lunge=-9), maw=1.0, ghost=[(13, -10), (9, -6), (5, -3)]), 60),
+            (P(segs=S(lunge=-10, squash=1), maw=0.0), 180),
+            (P(segs=S(lunge=-8)), 120),
+            (P(segs=S(lunge=-3)), 110),
+            (P(segs=S(back=1)), 100)]
+
+
+def gnawer_spit():
+    """Bone Spit: she rears, a bulge of bones works up her throat into the head, and she retches them up with the
+    maw wide. Hold: frames 2-3, loop. The bones themselves are not in the frames: the game throws them as objects
+    (fx/bone.png) in an arc from her maw to the marks, and they hurt only where they land."""
+    P, S = gnawer_pose, gnaw_shape
+    spit = high = None
+    return [(P(), 100),
+            (P(segs=S(rear=14, back=3), maw=0.3), 160),
+            (P(segs=S(rear=20, back=4, swell={2: 2, 3: 1}), maw=0.4), 260),
+            (P(segs=S(rear=21, back=4, swell={0: 1, 1: 2}), maw=0.5), 260),
+            (P(segs=S(rear=18, lunge=-2), maw=1.0, bones=spit), 60),
+            (P(segs=S(rear=16, lunge=-1), maw=0.7, bones=high), 200),
+            (P(segs=S(rear=6), maw=0.2), 160),
+            (P(segs=S(rear=1)), 100)]
+
+
+def gnawer_burrow():
+    """Burrow, the dive: she rears, then drives her head into the floor and pours in after it, clods flying.
+    Hold: frame 2 (reared). The game hides her when the frames end; she comes up again with 'emerge'."""
+    P, S = gnawer_pose, gnaw_shape
+    clods = [(4, 50), (-2, 46), (10, 44), (16, 49)]
+    return [(P(), 80),
+            (P(segs=S(rear=8, back=3), maw=0.3), 140),
+            (P(segs=S(rear=12, back=4), maw=0.5), 200),
+            (P(segs=S(rear=-8, lunge=-4), sink=2, dirt=clods), 90),
+            (P(segs=S(rear=-20, lunge=-5), sink=6, dirt=[(x - 3, y - 6) for x, y in clods]), 90),
+            (P(segs=S(rear=-30, lunge=-6), sink=18, dirt=[(x - 5, y - 9) for x, y in clods[:3]]), 90),
+            (P(segs=S(rear=-30, lunge=-6), sink=34, dirt=[(x - 6, y - 7) for x, y in clods[:2]]), 90)]
+
+
+def gnawer_emerge():
+    """Burrow, the rise: she bursts up through the floor under the hero, maw open, earth thrown up round her, and
+    settles. No hold: the hit lands as she breaks the floor."""
+    P, S = gnawer_pose, gnaw_shape
+    clods = [(0, 44), (10, 38), (22, 42), (-6, 48), (32, 46)]
+    return [(P(segs=S(rear=16), sink=30, maw=1.0, dirt=clods), 70),
+            (P(segs=S(rear=16), sink=14, maw=1.0, dirt=[(x - 2, y - 10) for x, y in clods]), 80),
+            (P(segs=S(rear=14), sink=4, maw=0.8, dirt=[(x - 3, y - 12) for x, y in clods]), 160),
+            (P(segs=S(rear=8), maw=0.3, dirt=[(x - 4, y - 6) for x, y in clods[:3]]), 140),
+            (P(segs=S(rear=2), dirt=[(x - 4, y + 2) for x, y in clods[:2]]), 120),
+            (P(), 100)]
+
+
+def gnawer_maw():
+    """Gnawing Maw: she pulls back and her mouth opens to the full ring; dust and grit stream into it (the game drags
+    the hero in for a second), then she throws herself forward and bites. Hold: frame 2."""
+    P, S = gnawer_pose, gnaw_shape
+    wide = dict(segs=S(rear=2, back=3, swell={0: 2}), maw=1.6)   # the ring opened past its rest size
+    return [(P(), 100),
+            (P(segs=S(rear=4, back=4), maw=0.4), 160),
+            (P(**wide), 200),
+            *[(P(**dict(wide, segs=S(rear=2, back=3, swell={0: 2 + k % 2, 1: k % 2})), suck=k / 4), 250) for k in range(4)],
+            (P(segs=S(lunge=-8), maw=1.0, ghost=[(9, -2), (5, -1)]), 60),
+            (P(segs=S(lunge=-9, squash=1), maw=0.0), 180),
+            (P(segs=S(lunge=-4)), 120),
+            (P(segs=S(back=1)), 100)]
+
+
+def gnawer_quake():
+    """Grave Quake: she rears as high as she can, trembling, and slams her whole front down on the floor; earth
+    jumps up on both sides. Hold: frames 2-3, loop."""
+    P, S = gnawer_pose, gnaw_shape
+    clods = [(-4, 50), (6, 46), (16, 48), (-12, 52), (28, 50), (36, 52)]
+    return [(P(), 100),
+            (P(segs=S(rear=14, back=2), maw=0.2), 160),
+            (P(segs=S(rear=26, back=3), maw=0.3), 300),
+            (P(segs=S(rear=27, back=4), maw=0.3), 300),
+            (P(segs=S(rear=4, lunge=-2), maw=0.6, ghost=[(5, -22), (4, -15), (2, -9)]), 60),
+            (P(segs=S(lunge=-3, squash=3), dirt=clods), 200),
+            (P(segs=S(lunge=-2, squash=1), dirt=[(x + (1 if x > 10 else -1), y - 6) for x, y in clods]), 160),
+            (P(segs=S(lunge=-1), dirt=[(x + (2 if x > 10 else -2), y) for x, y in clods[:3]]), 120),
+            (P(), 100)]
+
+
+def gnawer_bone():
+    """The spat bone (fx/bone.png): a gnawed thigh bone, centred on an 11 x 11 canvas so it spins round its middle."""
+    def bone(t):
+        t.line([(3, 5), (7, 5)], BONE, 2)
+        for x in (2, 8):
+            t.ell(x - 1.5, 3, x + 0.5, 5, BONE)
+            t.ell(x - 1.5, 5, x + 0.5, 7, BONE)
+    return build(11, 11, [bone])
+
+
+def gnawer_death():
+    """Death, 4.4 s: she rears with the maw wide, whips her head down into the floor, rears once more, weaker, and
+    collapses, the little legs curling up under her. Then she goes slack like an emptied skin, from the tail up, the
+    violet light of the abyss leaves her maw as motes and goes out, and she fades. The last frame is empty."""
+    P, S = gnawer_pose, gnaw_shape
+    curl = [(-5, 0)] * 6                   # limp legs splayed forward on the floor (curled up they read as blobs)
+    half = [(-2, 1)] * 6
+    slack = lambda k: {i: -k * (0.5 + 0.5 * (i - 3) / 5) for i in range(3, 9)} | {0: -min(k, 2) / 2, 1: -k / 3, 2: -k / 2.5}
+    flat = lambda k, **o: P(segs=S(squash=3, lunge=-2, sag={i: -v for i, v in slack(k).items()}), feet=curl, **o)
+    mouth = (-2, 44)                       # where the maw rests on the floor (local)
+    rise = lambda n: [(mouth[0] + a, mouth[1] - n * 5 - b) for a, b in ((0, 0), (4, 3), (-3, 5), (2, 8))]
+    clods = [(-4, 50), (6, 47), (14, 50)]
+    return [(P(segs=S(rear=14, back=5), maw=1.4), 200),
+            (P(segs=S(rear=-4, lunge=-3, squash=2), maw=0.6, dirt=clods), 300),
+            (P(segs=S(rear=8, back=2), maw=1.0, feet=half), 300),
+            (P(segs=S(squash=3, lunge=-2), maw=0.4, feet=curl, dirt=[(x - 2, y - 4) for x, y in clods]), 900),
+            (flat(2, maw=0.3, glow=0.5, motes=rise(0)[:2]), 300),
+            (flat(4, maw=0.3, glow=0.5, motes=rise(1)), 300),
+            (flat(6, maw=0.2, glow=0.0, motes=rise(2)), 300),
+            (flat(6, maw=0.2, glow=0.0, motes=rise(3)[1:]), 250),
+            (flat(6, maw=0.2, glow=0.0, motes=rise(4)[2:]), 250),
+            (flat(6, maw=0.2, glow=0.0, alpha=0.66), 350),
+            (flat(6, maw=0.2, glow=0.0, alpha=0.33), 350),
+            (flat(6, maw=0.2, glow=0.0, alpha=0.12), 350),
+            (flat(6, maw=0.2, glow=0.0, alpha=0.0), 250)]
+
+
+GNAWER = ("GraveGnawer", "grave_gnawer", gnawer_frame,
+          {"idle": gnawer_idle, "walk": gnawer_walk, "strike": gnawer_strike, "spit": gnawer_spit,
+           "burrow": gnawer_burrow, "emerge": gnawer_emerge, "maw": gnawer_maw, "quake": gnawer_quake,
+           "death": gnawer_death})
+
+
 # ---------------------------------------------------------------- output
 
 # The game's copies (Assets/Resources/Art/Bosses/<folder>/<anim>/<anim>_N.png): each frame is laid on a wider canvas
 # with the body's centre column in the middle, so the importer's bottom-centre pivot sits under his feet and the
 # sprite flips round the body, not round the banner. CENTRE is the body's column on the drawing canvas.
 GAME = os.path.join(ROOT, "Assets", "Resources", "Art", "Bosses")
-CENTRE = {"IronMarshal": (104, 192), "MotherOfMurmurs": (80, 160)}   # body column, game canvas width
+CENTRE = {"IronMarshal": (104, 192), "MotherOfMurmurs": (80, 160), "GraveGnawer": (90, 180)}   # body column, game canvas width
 
 def game_frame(folder, img):
     cx, w = CENTRE[folder]
@@ -960,7 +1375,8 @@ def game_frame(folder, img):
     out.alpha_composite(img.crop((max(0, cx - w // 2), 0, img.width, img.height)), (max(0, w // 2 - cx), 0))
     return out
 
-PREVIEW_CHAINS = {"IronMarshal": {"charge": [("charge_start", 1), ("charge_loop", 3), ("charge_stop", 1)]}}
+PREVIEW_CHAINS = {"IronMarshal": {"charge": [("charge_start", 1), ("charge_loop", 3), ("charge_stop", 1)]},
+                  "GraveGnawer": {"burrow_full": [("burrow", 1), ("emerge", 1)]}}
 
 def write(boss):
     folder, look, draw, anims = boss
@@ -1013,6 +1429,10 @@ def write(boss):
 
 if __name__ == "__main__":
     import sys
-    for boss in (MARSHAL, MOTHER):
+    for boss in (MARSHAL, MOTHER, GNAWER):
         if len(sys.argv) < 2 or boss[0] in sys.argv[1:]:
             write(boss)
+            if boss is GNAWER:   # the thrown bone of Bone Spit, a sprite of its own
+                for where in (os.path.join(ART, "GraveGnawer", "fx"), os.path.join(GAME, "GraveGnawer", "fx")):
+                    os.makedirs(where, exist_ok=True)
+                    gnawer_bone().save(os.path.join(where, "bone.png"))

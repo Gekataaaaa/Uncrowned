@@ -28,63 +28,72 @@ PALE_SH = hexc("#8a7086")
 # ---------------------------------------------------------------- 1-2 Mother of Murmurs
 
 def mother():
-    """Layers: far legs (in shadow) - abdomen - hair down her back - cephalothorax - her body - head - hands - near legs.
-    All eight legs grow from the cephalothorax under her waist: two forward and two back on each side."""
+    """A weeping woman grown out of a spider, facing left. Her waist sinks into the front of the cephalothorax; the
+    abdomen with the faces of the lost sits behind and above it. Eight legs from the cephalothorax, four a side: two
+    reach forward, two back, each rising to a high knee and dropping to a point on the floor.
+    Layers: far legs (in shadow) - abdomen - stalk - hair down her back - cephalothorax - near legs - her body, neck,
+    head - fringe - far arm - near arm. Both hands cover her eyes; the far arm is one step darker."""
     def leg(t, hip, knee, tip, col):
-        t.line([hip, knee], col, 4)
-        t.ell(knee[0] - 3, knee[1] - 3, knee[0] + 3, knee[1] + 3, col)
-        t.line([knee, (tip[0], tip[1] - 4)], col, 3)
-        t.line([(tip[0], tip[1] - 4), tip], col, 1)
+        # As on a real spider: the femur rises to the patella (the high knee), the tibia runs down and out, and a
+        # second bend at the metatarsus drops the last segment almost straight onto the floor.
+        ankle = (knee[0] + (tip[0] - knee[0]) * 0.8, knee[1] + (tip[1] - knee[1]) * 0.55)
+        tube(t, [hip, knee], 2.6, 2, col, 24)
+        tube(t, [knee, ankle], 2, 1.4, col, 24)
+        tube(t, [ankle, tip], 1.4, 0.6, col, 16)
 
-    far = [((44, 56), (30, 34), (16, 76)), ((48, 57), (40, 38), (32, 76)), ((56, 57), (66, 38), (74, 76)), ((60, 56), (78, 32), (90, 76))]
-    near = [((42, 60), (22, 38), (6, 78)), ((46, 62), (34, 44), (22, 78)), ((56, 62), (62, 46), (62, 78)), ((60, 60), (74, 40), (82, 78))]
+    far = [((38, 52), (26, 31), (13, 81)), ((44, 52), (37, 33), (29, 81)),
+           ((52, 52), (60, 33), (62, 81)), ((56, 52), (72, 31), (82, 81))]
+    near = [((36, 58), (18, 37), (3, 81)), ((42, 60), (30, 41), (19, 81)),
+            ((52, 60), (64, 45), (70, 81)), ((57, 58), (81, 48), (91, 81))]
 
-    def torso(t):   # hips sink into the spider's body; narrow waist, shoulders, neck
-        t.poly([(40, 50), (52, 50), (51, 40), (54, 30), (51, 21), (41, 21), (38, 30), (41, 40)], PALE)
-        t.rect(44, 14, 48, 22, PALE)
+    def torso(t):   # shoulders, a narrow waist that sinks into the spider, the neck
+        t.poly([(42, 56), (50, 56), (51, 47), (53, 37), (52, 31), (40, 31), (39, 37), (41, 47)], PALE)
+        t.rect(43, 23, 48, 32, PALE)
 
-    def head(t):
-        t.ell(39, 4, 53, 19, PALE)
+    def hair_back(t):   # long grey hair falls down her back onto the spider
+        t.poly([(40, 8), (46, 4), (53, 8), (56, 20), (60, 36), (57, 34), (58, 47), (53, 40), (51, 49), (48, 36)], HAIR)
 
-    def hair_back(t):   # long grey hair falls over the spider's back
-        t.poly([(38, 6), (46, 1), (54, 6), (57, 18), (62, 34), (58, 31), (60, 42), (54, 35), (53, 44), (50, 36), (46, 24)], HAIR)
+    def fringe(t):   # hair over the crown and down the near side of the face, in front of the shoulder
+        t.poly([(37, 14), (39, 7), (45, 4), (51, 6), (54, 12), (53, 24), (51, 14), (46, 9), (41, 11), (39, 22), (36, 31)], HAIR)
 
-    def fringe(t):
-        t.poly([(38, 12), (40, 4), (47, 2), (53, 5), (54, 11), (49, 6), (44, 6), (40, 10), (39, 22), (37, 26)], HAIR)
-
-    def arms(t):   # elbows out, palms pressed to her cheeks
-        t.line([(42, 23), (37, 33), (40, 18)], PALE, 3)
-        t.line([(50, 23), (55, 33), (52, 18)], PALE, 3)
-        t.ell(38, 13, 42, 19, PALE)
-        t.ell(50, 13, 54, 19, PALE)
+    def arm(t, shoulder, elbow, hand, col):   # elbow raised out to the side, forearm up and in, palm over the eye
+        tube(t, [shoulder, elbow], 2.4, 2, col, 16)
+        tube(t, [elbow, hand], 2, 1.8, col, 16)
+        t.ell(hand[0] - 3, hand[1] - 4, hand[0] + 3, hand[1] + 3, col)
 
     parts = [lambda t: [leg(t, *l, SPIDER_FAR) for l in far],
-             lambda t: t.ell(54, 24, 92, 62, SPIDER),
+             lambda t: t.ell(58, 18, 93, 58, SPIDER),
+             lambda t: t.ell(52, 44, 64, 56, SPIDER),
              hair_back,
-             lambda t: t.ell(34, 46, 64, 66, SPIDER),
-             torso, head, fringe, arms,
-             lambda t: [leg(t, *l, SPIDER) for l in near]]
+             lambda t: t.ell(30, 46, 62, 66, SPIDER),
+             lambda t: [leg(t, *l, SPIDER) for l in near],
+             torso,
+             lambda t: t.ell(37, 50, 55, 58, SPIDER),   # chitin closes round her waist
+             lambda t: t.ell(38, 9, 52, 26, PALE),
+             fringe,
+             lambda t: arm(t, (51, 33), (59, 31), (50, 18), PALE_FAR),
+             lambda t: arm(t, (41, 33), (33, 31), (42, 18), PALE)]
 
     def marks(d):
-        d.line([(43, 11), (45, 11)], fill=PALE_SH)          # eyes shut tight
-        d.line([(48, 11), (50, 11)], fill=PALE_SH)
-        d.ellipse([45, 14, 47, 17], fill=DARK)              # mouth open in a sob
-        d.line([(44, 12), (43, 22)], fill=TEAL_HI)
-        d.line([(49, 12), (50, 23)], fill=TEAL_HI)
-        d.point([(43, 25), (50, 26), (46, 29)], fill=TEAL_MID)
-        for x in (39, 51):
-            d.line([(x, 14), (x, 18)], fill=PALE_SH)         # fingers
-        for fx, fy in ((70, 34), (82, 42), (68, 50)):
+        d.rectangle([45, 24, 46, 25], fill=DARK)             # mouth open in a sob, under the hands
+        for x in (40, 42):
+            d.line([(x, 15), (x, 19)], fill=PALE_SH)          # fingers of the near hand
+        d.line([(49, 15), (49, 19)], fill=hexc("#5e4a5e"))
+        d.line([(43, 22), (42, 30)], fill=TEAL_HI)            # tears run from under the palms down her chest
+        d.line([(48, 22), (49, 31)], fill=TEAL_HI)
+        d.point([(41, 36), (50, 37), (45, 40)], fill=TEAL_MID)
+        for fx, fy in ((68, 29), (82, 29), (75, 40)):
             d.ellipse([fx - 4, fy - 5, fx + 4, fy + 5], fill=hexc("#6e5a86"), outline=DARK)
             d.point([(fx - 2, fy - 1), (fx + 2, fy - 1)], fill=TEAL_HI)
             d.line([(fx - 2, fy), (fx - 2, fy + 2)], fill=TEAL_MID)
             d.ellipse([fx - 1, fy + 2, fx + 1, fy + 3], fill=DARK)
-        for x, y in ((38, 56), (48, 59), (58, 55)):
+        for x, y in ((40, 60), (48, 62), (56, 59)):
             d.point((x, y), fill=TEAL_MID)
-    return fig(94, 79, parts, marks)
+    return fig(94, 82, parts, marks)
 
 
 SPIDER_FAR = ramp("#3a2e52", "#251d36", "#140f20")
+PALE_FAR = ramp("#b8a2b2", "#8a7086", "#5e4a5e")     # her far arm, a step into shadow
 
 
 # ---------------------------------------------------------------- 1-3 Echo Wyrm
@@ -214,38 +223,21 @@ def stag():
 ANTLER = ramp("#8a7a70", "#4e4450", "#2c2630")
 
 
+def mother_posed():
+    """The game's still sprite is idle frame 0 of the posable Mother in boss_anims.py, so the two never drift apart.
+    mother() above is the drawing she was built from."""
+    from boss_anims import mother_still
+    return mother_still()
+
+
 # ---------------------------------------------------------------- 2-2 Iron Marshal
 
+
+
 def marshal():
-    def pauldron(t, x0, y0, x1, y1):
-        t.ell(x0, y0, x1, y1, IRON)
-        t.rect(x0 + 1, (y0 + y1) // 2, x1 - 1, y1 - 2, IRON)
-
-    # Layers: cloak - far arm - legs - body - skirt - helm - far pauldron - banner - near arm - near pauldron - fist on the pole
-    parts = [lambda t: t.poly([(30, 22), (48, 22), (60, 78), (46, 74), (34, 82)], OLDRED),
-             lambda t: (t.line([(46, 28), (51, 42), (49, 53)], IRON, 5), t.ell(45, 51, 53, 58, IRON)),
-             lambda t: (t.rect(24, 60, 31, 84, IRON), t.rect(36, 60, 43, 84, IRON)),
-             lambda t: (t.ell(18, 22, 50, 50, IRON), t.rect(22, 44, 45, 62, IRON)),
-             lambda t: t.poly([(20, 50), (48, 50), (50, 66), (44, 63), (36, 67), (27, 63), (18, 66)], OLDRED),
-             lambda t: (t.rect(24, 4, 42, 24, IRON), t.ell(24, 0, 42, 10, IRON)),
-             lambda t: pauldron(t, 38, 20, 54, 32),
-             lambda t: banner(t, 8, 0, 86, 22, 24),
-             lambda t: t.line([(20, 28), (14, 38), (10, 44)], IRON, 5),
-             lambda t: pauldron(t, 14, 20, 28, 31),
-             lambda t: t.ell(5, 40, 14, 48, IRON)]
-
-    def marks(d):
-        d.rectangle([27, 12, 40, 14], fill=DARK)
-        d.point([(30, 13), (31, 13), (36, 13), (37, 13)], fill=GHOST)
-        d.point([(31, 12), (37, 12)], fill=GHOST_HI)
-        d.line([(33, 2), (33, 22)], fill=hexc("#4c4f5e"))
-        eye(d, 21, 20, GHOST)
-        for x0, x1, y in ((15, 27, 27), (39, 53, 28)):
-            d.line([(x0, y), (x1, y)], fill=hexc("#4c4f5e"))
-        for x, y in ((24, 40), (40, 34), (30, 56), (44, 44), (21, 46)):
-            d.point([(x, y), (x + 1, y)], fill=hexc("#8a4524"))
-        d.line([(34, 2), (36, -1)], fill=hexc("#a04a4a"))
-    return fig(62, 87, parts, marks)
+    """The still sprite is idle frame 0 of the posable Marshal in boss_anims.py, so the two never drift apart."""
+    from boss_anims import marshal_still
+    return marshal_still()
 
 
 # ---------------------------------------------------------------- 3-1 Ser Halvard
@@ -341,7 +333,7 @@ def sovereign_a():
     return c
 
 
-BOSSES = [("grave_gnawer", gnawer_a), ("mother_of_murmurs", mother), ("echo_wyrm", wyrm), ("the_jailer", jailer),
+BOSSES = [("grave_gnawer", gnawer_a), ("mother_of_murmurs", mother_posed), ("echo_wyrm", wyrm), ("the_jailer", jailer),
           ("eyeless_sovereign", sovereign_a), ("ashen_stag", stag), ("iron_marshal", marshal),
           ("ser_halvard", halvard), ("high_seer", seer)]
 

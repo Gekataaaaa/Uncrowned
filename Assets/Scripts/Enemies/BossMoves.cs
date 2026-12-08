@@ -87,6 +87,7 @@ namespace Uncrowned.Enemies
         public Kit kit;
         public string[] minionPool;
         Enemy enemy;
+        BossAnimator anim;   // null for a boss without drawn frames
         Health hp;
         Rigidbody2D rb;
         SpriteRenderer body, veil;
@@ -104,6 +105,7 @@ namespace Uncrowned.Enemies
         void Start()
         {
             enemy = GetComponent<Enemy>();
+            anim = GetComponent<BossAnimator>();
             hp = enemy.Health;
             rb = GetComponent<Rigidbody2D>();
             body = transform.Find("Body").GetComponent<SpriteRenderer>();
@@ -116,7 +118,11 @@ namespace Uncrowned.Enemies
             };
         }
 
-        void OnDestroy() { if (veil != null) Destroy(veil.gameObject); }
+        void OnDestroy()
+        {
+            if (veil != null) Destroy(veil.gameObject);
+            foreach (var g in leftovers) if (g != null) Destroy(g);
+        }
 
         Health Target => enemy.Target;
         bool TargetAlive => Target != null && !Target.IsDead;
@@ -182,6 +188,7 @@ namespace Uncrowned.Enemies
             enemy.Scripted = true;
             rb.linearVelocity = new Vector2(0, rb.linearVelocity.y);
             yield return Do(i);
+            anim?.Release();   // a move that ended without its glow running out still finishes its frames
             glow = null;
             body.enabled = true;
             enemy.Scripted = false;
@@ -195,6 +202,7 @@ namespace Uncrowned.Enemies
             last = i;
             ready[i] = Time.time + Balance.BossMoveCooldown;
             UI.Hud.Toast($"<color=#{ColorUtility.ToHtmlStringRGB(kit.color)}>{kit.names[i]}</color>");
+            anim?.PlayMove(kit.moves[i]);   // wind-up frames, held through the glow below
             float L = Balance.BossHitLight, M = Balance.BossHitMid, H = Balance.BossHitHeavy;
             return kit.moves[i] switch
             {
@@ -246,6 +254,7 @@ namespace Uncrowned.Enemies
                 yield return null;
             }
             glow = null;
+            anim?.Release();   // the strike frames play as the move lands
         }
 
         Color? glow;
@@ -253,7 +262,12 @@ namespace Uncrowned.Enemies
         void LateUpdate() { if (glow.HasValue && !hp.IsDead) body.color = glow.Value; }
 
         /// <summary>A flat marker on the floor from x0 to x1 that pulses until destroyed.</summary>
-        SpriteRenderer FloorMark(float x0, float x1, float height = 0.5f) => FloorMark(x0, x1, height, kit.color);
+        SpriteRenderer FloorMark(float x0, float x1, float height = 0.5f) => Mine(FloorMark(x0, x1, height, kit.color));
+
+        // Telegraphs and mounds of the move in progress. A dead boss is destroyed at once, which stops its coroutines
+        // before they clean up, so OnDestroy removes whatever is left.
+        readonly List<GameObject> leftovers = new();
+        SpriteRenderer Mine(SpriteRenderer sr) { leftovers.RemoveAll(g => g == null); leftovers.Add(sr.gameObject); return sr; }
 
         static SpriteRenderer FloorMark(float x0, float x1, float height, Color color)
         {
@@ -400,6 +414,7 @@ namespace Uncrowned.Enemies
             var mark = FloorMark(x0, x1, 0.3f);
             yield return Glow(telegraph);
             Destroy(mark.gameObject);
+            anim?.Loop("charge_loop");
             bool hit = false;
             float t = 0;
             while (!hp.IsDead && t < 2f && (x1 - X) * dir > 0.3f)
@@ -417,6 +432,7 @@ namespace Uncrowned.Enemies
             }
             rb.linearVelocity = new Vector2(0, rb.linearVelocity.y);
             GameFeel.Shake(0.2f, 0.2f);
+            anim?.Play("charge_stop");
             if (fire && !hp.IsDead)
             {
                 var strip = FloorMark(x0, X, 0.3f, new Color(1f, 0.45f, 0.1f)).gameObject.AddComponent<FireStrip>();
@@ -455,6 +471,7 @@ namespace Uncrowned.Enemies
             body.enabled = false;
             Burst(new Vector2(X, Arena.GroundY + 0.2f), 1f);
             var mound = new GameObject("Mound");
+            leftovers.Add(mound);
             mound.transform.position = new Vector3(X, Arena.GroundY + 0.15f, 0);
             mound.transform.localScale = new Vector3(1.6f, 0.5f, 1);
             SpriteFactory.AddRenderer(mound, SpriteFactory.Circle, new Color(0.35f, 0.3f, 0.28f), 9);

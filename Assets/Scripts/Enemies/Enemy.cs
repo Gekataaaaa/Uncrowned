@@ -59,6 +59,7 @@ namespace Uncrowned.Enemies
         // Attack frames (Resources/Art/Mobs/Attacks, see MobAttackFrames): windup is held while winding up,
         // then strike, impact and recover play out after the hit.
         string look;
+        BossAnimator anim;         // zone bosses with drawn frames (BossAnimator); they skip the attack frames above
         Sprite idleSprite;
         Sprite[] attackFrames;
         float frameDrop;           // units the current frame hangs below the feet
@@ -128,7 +129,10 @@ namespace Uncrowned.Enemies
                 go.AddComponent<KingBoss>();
             }
             else if (kind == EnemyKind.Boss)
+            {
+                e.anim = BossAnimator.Attach(go, look);
                 go.AddComponent<BossMoves>().kit = BossMoves.For(look);
+            }
             if (kind == EnemyKind.Brute)
             {
                 e.speed = Balance.BruteSpeed; e.damage = Balance.BruteDamage; e.reach = 1.8f; e.windup = Balance.BruteWindup; e.poise = 0.4f;
@@ -221,6 +225,9 @@ namespace Uncrowned.Enemies
 
         public void Knockback(Vector2 force, float stun = 0.15f)
         {
+            // A boss with drawn frames is not pushed during its attacks: the push moved her over the floor without
+            // a step (and pushes taken during a move all came out at once when it ended).
+            if (anim != null && (anim.Busy || Scripted)) force.x = 0;
             knockX += force.x * poise;
             if (force.y != 0) rb.linearVelocity = new Vector2(rb.linearVelocity.x, force.y * Mathf.Max(poise, 0.3f) * Arena.LaunchScale);
             stunTimer = Mathf.Max(stunTimer, stun * poise);
@@ -268,13 +275,14 @@ namespace Uncrowned.Enemies
 
         void CancelWindup()
         {
+            if (windupTimer >= 0) anim?.Stop();
             windupTimer = -1f;
             if (attackAnim < 0) ShowIdle();
         }
 
         void LoadAttackFrames()
         {
-            // shortcut: bosses were redrawn (Tools/ArtGen/boss_sprites.py) and their old attack frames no longer match; they wind up with the tint only until their new animations land
+            // shortcut: bosses were redrawn (Tools/ArtGen/boss_sprites.py) and their old attack frames no longer match; those with drawn frames play them (BossAnimator), the rest wind up with the tint only until theirs land
             if (Scripted || Kind == EnemyKind.Boss || look == null || !MobAttackFrames.BelowFeet.TryGetValue(look, out int below)) return;
             var frames = new Sprite[4];
             for (int i = 0; i < 4; i++)
@@ -383,6 +391,7 @@ namespace Uncrowned.Enemies
                     }
                     windupTimer = -1f;
                     cooldownTimer = attackCooldown;
+                    anim?.Release();
                     if (attackFrames != null) { attackAnim = 0f; ShowFrame(1); }
                 }
             }
@@ -390,14 +399,19 @@ namespace Uncrowned.Enemies
             {
                 windupTimer = 0f;
                 ShowFrame(0);
+                anim?.Play("strike");
             }
         }
 
         void FixedUpdate()
         {
+            // In a move the boss's script owns the body; a boss with frames still never slides while they play
+            // (the charge's run is a loop, not Busy, so its speed is kept).
+            if (!Health.IsDead && Scripted && anim?.Busy == true) rb.linearVelocity = new Vector2(0, rb.linearVelocity.y);
             if (Health.IsDead || Scripted) return;
             float move = 0;
-            if (aggro && stunTimer <= 0 && windupTimer < 0 && target != null && !target.IsDead)
+            // A boss with drawn frames waits for its swing or move to finish: walking during it made her slide.
+            if (aggro && stunTimer <= 0 && windupTimer < 0 && anim?.Busy != true && target != null && !target.IsDead)
             {
                 float dx = target.transform.position.x - transform.position.x;
                 if (Mathf.Abs(dx) > reach * 0.75f) move = Mathf.Sign(dx) * speed;
@@ -422,6 +436,7 @@ namespace Uncrowned.Enemies
                 }
                 vy = Mathf.Lerp(vy, (want - rb.position.y) * 4f, 6f * Time.fixedDeltaTime);
             }
+            if (anim?.Busy == true) knockX = 0;   // stands still while a swing or move is on screen
             rb.linearVelocity = new Vector2(move + knockX, vy);
             knockX = Mathf.Lerp(knockX, 0, 8f * Time.fixedDeltaTime);
 
@@ -567,7 +582,9 @@ namespace Uncrowned.Enemies
         {
             // First: Destroy waits for the end of the frame anyway, and a throw below must not leave a corpse that an ambush counts.
             Destroy(gameObject);
-            FadeAndDie.Spawn(SpriteFactory.Circle, new Color(1f, 0.5f, 0.3f, 0.8f), transform.position, 0, 1f, 0.3f, Kind == EnemyKind.Boss ? 5f : 2.2f);
+            // (a boss that plays its own death, BossAnimator, is not hidden under the burst)
+            if (anim == null || !anim.HasDeath)
+                FadeAndDie.Spawn(SpriteFactory.Circle, new Color(1f, 0.5f, 0.3f, 0.8f), transform.position, 0, 1f, 0.3f, Kind == EnemyKind.Boss ? 5f : 2.2f);
             if (Kind == EnemyKind.Boss) { GameFeel.Shake(0.4f, 0.5f); GameFeel.HitStop(0.2f); }
             // Coins: more of them than before, and each worth 1 + tier / 6 (rewards keep up with the prices of level-150 gear).
             int gold = Kind switch { EnemyKind.Boss => 40, EnemyKind.Brute => 4, _ => 2 } * (Elite ? 5 : 1);

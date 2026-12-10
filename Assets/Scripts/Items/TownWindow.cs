@@ -17,8 +17,8 @@ namespace Uncrowned.Items
     public abstract class TownWindow : MonoBehaviour
     {
         protected static readonly Color Teal = new(0.35f, 0.9f, 0.85f);
-        protected static readonly Color Dim = new(0.38f, 0.34f, 0.44f);
-        protected static readonly Color StatusColor = new(0.85f, 0.75f, 1f);
+        protected static readonly Color Dim = new(0.3f, 0.38f, 0.42f);
+        protected static readonly Color StatusColor = new(0.75f, 0.9f, 0.95f);
 
         protected enum Tab { Bag, Gems, Materials }
 
@@ -62,7 +62,7 @@ namespace Uncrowned.Items
             tab = Tabs[0];
             root = UiKit.Canvas(Kind + " Canvas", 505);
             root.SetParent(transform, false);
-            UiKit.Fill(root, "Dim", new Color(0.02f, 0.01f, 0.04f, 0.985f)).raycastTarget = true;   // the HUD must not show through
+            UiKit.Fill(root, "Dim", new Color(0.007f, 0.026f, 0.032f, 0.985f)).raycastTarget = true;   // the HUD must not show through
             UiKit.Banner(root, ServiceUi.Title(Kind), new Vector2(0.5f, 1), new Vector2(0, -52), 560);
             UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), ServiceUi.Close);
             UiKit.Pill(root, new Vector2(0, 1), new Vector2(330, -52), new Vector2(600, 56));
@@ -260,8 +260,8 @@ namespace Uncrowned.Items
                 var tb = tabs[i];
                 string label = tb switch { Tab.Gems => "GEMS", Tab.Materials => "MATERIALS", _ => "BAG" };
                 var b = UiKit.Button(t, label, new Vector2(0.5f, 1), new Vector2((i - (tabs.Length - 1) / 2f) * (w + 8), -40), new Vector2(w, 52), () => { tab = tb; Rebuild(); }, 20);
-                b.GetComponentInChildren<Text>().color = tab == tb ? UiKit.Gold : new Color(0.55f, 0.5f, 0.62f);
-                b.GetComponent<Image>().color = tab == tb ? Color.white : new Color(0.6f, 0.55f, 0.65f);
+                b.GetComponentInChildren<Text>().color = tab == tb ? UiKit.Accent : UiKit.Dim;
+                b.GetComponent<Image>().color = tab == tb ? Color.white : new Color(0.52f, 0.62f, 0.66f);
             }
             UiKit.Inset(t, "Inset", new Vector2(0.5f, 1), new Vector2(0, -382), new Vector2(576, 584));
             const float cell = 72, step = 80, x0 = -240, y0 = -126;
@@ -335,7 +335,7 @@ namespace Uncrowned.Items
                 // Socket pips down the left side: a set gem in its quality colour, an empty socket dark.
                 for (int s = 0; s < it.sockets; s++)
                 {
-                    var pip = UiKit.Image(frame.transform, "Socket", s < it.gems.Count ? Gems.Color(it.gems[s]) : new Color(0.2f, 0.18f, 0.25f),
+                    var pip = UiKit.Image(frame.transform, "Socket", s < it.gems.Count ? Gems.Color(it.gems[s]) : new Color(0.135f, 0.231f, 0.284f),
                         new Vector2(0, 1), new Vector2(11, -14 - s * 12), new Vector2(9, 9));
                     pip.raycastTarget = false;
                     pip.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);

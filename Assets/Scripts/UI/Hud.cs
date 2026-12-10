@@ -28,14 +28,15 @@ namespace Uncrowned.UI
         Text waveText;
         Text centerText;
         Image warCryGlow;
-        Text riftText, questText;
+        Text questText;
         // Not readonly: Unity skips readonly fields when it reloads scripts in Play mode, and a reset array
         // of nulls made Update throw every frame after a recompile.
         Image[] potionIcons = new Image[Player.PotionBelt.Count], potionCds = new Image[Player.PotionBelt.Count];
         Text[] potionCounts = new Text[Player.PotionBelt.Count];
+        Image rollIcon, rollCd;
 
-        static readonly Ability[] Slots = { Ability.Combo, Ability.Dash, Ability.WideSwing, Ability.WarCry, Ability.Ultimate };
-        static readonly string[] Keys = { "LMB", "Shift", "RMB", "Q", "R" };
+        static readonly Ability[] Slots = { Ability.Combo, Ability.WideSwing, Ability.Dash, Ability.WarCry, Ability.Ultimate };
+        static readonly string[] Keys = { "LMB", "RMB", "Shift", "Q", "R" };
 
         Text goldText;
         Text toastText;
@@ -63,7 +64,7 @@ namespace Uncrowned.UI
 
         Image bossBar;
         GameObject bossBarRoot;
-        static readonly string[] Names = { "Sword Chain", "Dash", "Sweeping Arc", "War Cry", "Crown's Judgement" };
+        static readonly string[] Names = { "Sword Chain", "Sweeping Arc", "Dash", "War Cry", "Crown's Judgement" };
 
         Text bossName, bossHp;
         Text crystalText;
@@ -81,7 +82,13 @@ namespace Uncrowned.UI
         /// top-left, the location banner top-centre, menu buttons and gold top-right, the skill bar with its
         /// keys bottom-centre. F1 shows the controls.
         /// </summary>
-        void Start()
+        // Slate-and-teal like the rest of the UI; health, mana and the two currencies keep their colours.
+        static readonly Color Ring = new(0.64f, 0.8f, 0.84f);          // skill and potion rims
+        static readonly Color XpColor = new(0.3f, 0.78f, 0.8f);
+
+        void Start() => Build();
+
+        void Build()
         {
             font = UiKit.Font;
             var root = UiKit.Canvas("HUD Canvas");
@@ -104,14 +111,14 @@ namespace Uncrowned.UI
             face.raycastTarget = false;
             Round(portrait.transform, "Frame", "round_frame", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, 156);
             var badge = Round(portrait.transform, "Level Badge", "round_button", Color.white, new Vector2(1, 0), new Vector2(-18, 18), 58);
-            levelText = UiKit.Numeric(UiKit.Text(badge.transform, "", 22, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(58, 40), color: UiKit.Gold), 24);
+            levelText = UiKit.Numeric(UiKit.Text(badge.transform, "", 22, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(58, 40), color: UiKit.Teal), 24);
             levelText.font = UiKit.TitleFont;
 
             var hpBg = Bar(root, "HP", new Vector2(0, 1), new Vector2(420, -64), new Vector2(440, 40), new Color(0.85f, 0.16f, 0.18f), out hpFill);
             hpText = UiKit.Numeric(UiKit.Text(hpBg.transform, "", 19, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(430, 36)), 27);
             var manaBg = Bar(root, "Mana", new Vector2(0, 1), new Vector2(420, -104), new Vector2(440, 32), new Color(0.22f, 0.45f, 0.98f), out manaFill);
             manaText = UiKit.Numeric(UiKit.Text(manaBg.transform, "", 16, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(430, 30)), 23);
-            Bar(root, "XP", new Vector2(0, 1), new Vector2(420, -134), new Vector2(440, 18), new Color(0.93f, 0.8f, 0.35f), out xpFill);
+            Bar(root, "XP", new Vector2(0, 1), new Vector2(420, -134), new Vector2(440, 18), XpColor, out xpFill);
             for (int i = 0; i < StatusCells; i++)
             {
                 var cell = MakeImage(root, "Status " + i, Color.white, new Vector2(0, 1), new Vector2(230 + i * 60, -182), new Vector2(54, 54));
@@ -134,10 +141,7 @@ namespace Uncrowned.UI
 
             // ---------------- top-centre: where we are
             waveText = UiKit.Banner(root, "", new Vector2(0.5f, 1), new Vector2(0, -52), 620, 26);
-
-            // In an Abyssal Rift: its modifiers under the banner.
-            riftText = UiKit.Text(root, "", 19, new Vector2(0.5f, 1), new Vector2(0, -120), new Vector2(560, 56), color: new Color(0.85f, 0.72f, 1f));
-            TextPlate.Add(riftText);
+            waveText.color = UiKit.Teal;
 
             // Boss bar under the banner, only during the boss fight: low and narrow enough to clear the hero's
             // health / mana / experience bars on the left and the menu buttons on the right; its health on it.
@@ -162,7 +166,7 @@ namespace Uncrowned.UI
             crystalText = UiKit.Numeric(UiKit.Text(crystalBox.transform, "", 28, new Vector2(1, 0.5f), new Vector2(-124, 0), new Vector2(220, 40), TextAnchor.MiddleRight, new Color(0.82f, 0.66f, 1f)), 27);
 
             // Quest tracker under the purse: the story quest (or the next one to take).
-            questText = UiKit.Text(root, "", 22, new Vector2(1, 1), new Vector2(-160, -282), new Vector2(300, 80), TextAnchor.UpperRight, new Color(0.95f, 0.9f, 0.75f));
+            questText = UiKit.Text(root, "", 22, new Vector2(1, 1), new Vector2(-160, -282), new Vector2(300, 80), TextAnchor.UpperRight, new Color(0.8f, 0.93f, 0.94f));
             TextPlate.Add(questText);
 
             // ---------------- bottom-centre: the skill bar
@@ -187,12 +191,12 @@ namespace Uncrowned.UI
                 ov.fillOrigin = (int)Image.Origin360.Top;
                 ov.fillClockwise = false;
                 cdOverlays[i] = ov;
-                Round(cell.transform, "Ring", "round_ring", ult ? UiKit.Gold : new Color(0.72f, 0.7f, 0.8f), new Vector2(0.5f, 0.5f), Vector2.zero, slot);
+                Round(cell.transform, "Ring", "round_ring", ult ? new Color(0.75f, 1f, 0.98f) : Ring, new Vector2(0.5f, 0.5f), Vector2.zero, slot);
                 cdTexts[i] = UiKit.Numeric(UiKit.Text(cell.transform, "", 30, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(slot, slot)), 40);
                 KeyIcons.Place(cell.transform, Keys[i], new Vector2(0.5f, 0), new Vector2(0, -6));
             }
 
-            // ---------------- the potion belt, right of the skill bar (keys 1-6, or click)
+            // ---------------- the potion belt, right of the skill bar (keys 1-2, or click)
             const float pc = 62f, pgap = 12f;
             float beltW = Player.PotionBelt.Count * pc + (Player.PotionBelt.Count - 1) * pgap + 30f;
             float beltX = barW / 2f + 16f + beltW / 2f;
@@ -214,18 +218,34 @@ namespace Uncrowned.UI
                 ov.fillClockwise = false;
                 potionCds[i] = ov;
                 var tint = Player.PotionBelt.Tint(p);
-                Round(cell.transform, "Ring", "round_ring", Color.Lerp(new Color(0.72f, 0.7f, 0.8f), tint, 0.45f), new Vector2(0.5f, 0.5f), Vector2.zero, pc);
+                Round(cell.transform, "Ring", "round_ring", Color.Lerp(Ring, tint, 0.45f), new Vector2(0.5f, 0.5f), Vector2.zero, pc);
                 potionCounts[i] = UiKit.Numeric(UiKit.Text(cell.transform, "", 18, new Vector2(1, 0), new Vector2(-22, 12), new Vector2(40, 28), TextAnchor.MiddleRight), 24);   // inside its own ring, clear of the next one
                 KeyIcons.Place(cell.transform, (i + 1).ToString(), new Vector2(0.5f, 1), new Vector2(0, 6));
             }
 
+            // ---------------- the roll, left of the skill bar: the potion belt's mirror (Ctrl)
+            const float rc = 66f;
+            float rollW = rc + 30f, rollX = -(barW / 2f + 16f + rollW / 2f);
+            Pill(root, "Roll", new Vector2(0.5f, 0), new Vector2(rollX, 84), new Vector2(rollW, 80)).color = new Color(1, 1, 1, 0.92f);
+            var rollCell = Round(root, "Roll Slot", "round_well", Color.white, new Vector2(0.5f, 0), new Vector2(rollX, 84), rc);
+            rollIcon = MakeImage(rollCell.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(rc - 18, rc - 18));
+            rollIcon.sprite = IconFactory.Roll;
+            rollIcon.raycastTarget = false;
+            rollCd = Round(rollCell.transform, "Cooldown", "round_disc", new Color(0, 0, 0, 0.7f), new Vector2(0.5f, 0.5f), Vector2.zero, rc - 10);
+            rollCd.type = Image.Type.Filled;
+            rollCd.fillMethod = Image.FillMethod.Radial360;
+            rollCd.fillOrigin = (int)Image.Origin360.Top;
+            rollCd.fillClockwise = false;
+            Round(rollCell.transform, "Ring", "round_ring", Color.Lerp(Ring, new Color(0.55f, 0.85f, 1f), 0.35f), new Vector2(0.5f, 0.5f), Vector2.zero, rc);
+            KeyIcons.Place(rollCell.transform, "Ctrl", new Vector2(0.5f, 1), new Vector2(0, 6));
+
             // ---------------- messages
-            toastText = UiKit.Text(root, "", 34, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(1000, 60), color: new Color(0.85f, 0.75f, 1f));
+            toastText = UiKit.Text(root, "", 34, new Vector2(0.5f, 0.5f), new Vector2(0, 260), new Vector2(1000, 60), color: new Color(0.75f, 0.9f, 0.95f));
             toastText.font = UiKit.TitleFont;
             TextPlate.Add(toastText);
             toast = null;
             hintText = UiKit.Text(root, "", 24, new Vector2(0.5f, 0), new Vector2(0, 205), new Vector2(1000, 40));
-            centerText = UiKit.Text(root, "", 44, new Vector2(0.5f, 0.5f), new Vector2(0, 80), new Vector2(1100, 200), color: UiKit.Gold);
+            centerText = UiKit.Text(root, "", 44, new Vector2(0.5f, 0.5f), new Vector2(0, 80), new Vector2(1100, 200), color: UiKit.Teal);
             centerText.font = UiKit.TitleFont;
             TextPlate.Add(centerText);
 
@@ -233,7 +253,7 @@ namespace Uncrowned.UI
             KeyIcons.Place(root, "F1", new Vector2(0, 0), new Vector2(40, 30)).color = new Color(1, 1, 1, 0.75f);
             TextPlate.Add(UiKit.Text(root, "controls", 16, new Vector2(0, 0), new Vector2(142, 30), new Vector2(120, 30), TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.5f)));
             var help = UiKit.Frame(root, "Controls", new Vector2(0, 0.5f), new Vector2(290, 40), new Vector2(520, 440));
-            UiKit.Text(help.transform, "A / D - move     Space - jump     S - drop down\nMouse - aim     E - pick up\n\nLMB - Sword Chain (3rd hit is heavy)\nRMB - Sweeping Arc, both sides\nShift - Dash toward the cursor\nQ - War Cry: +20% damage and speed\nR - Crown's Judgement\n\n1-6 - potions\nI - inventory     K - passives     U - skills\nM - world map     Esc - pause",
+            UiKit.Text(help.transform, "A / D - move     Space - jump     Ctrl - roll     S - drop down\nMouse - aim     E - pick up\n\nLMB - Sword Chain (3rd hit is heavy)\nRMB - Sweeping Arc, both sides\nShift - Dash toward the cursor\nQ - War Cry: +20% damage and speed\nR - Crown's Judgement\n\n1 - health potion     2 - mana potion\nI - inventory     K - passives     U - skills\nM - world map     Esc - pause",
                 20, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(460, 400), TextAnchor.MiddleLeft);
             helpPanel = help.gameObject;
             helpPanel.SetActive(false);
@@ -321,6 +341,9 @@ namespace Uncrowned.UI
                 cdTexts[i].text = rem > 0.05f && Slots[i] != Ability.Combo ? rem.ToString(rem < 1 ? "0.0" : "0") : "";
             }
 
+            rollCd.fillAmount = combat.RollCooldownFraction;
+            rollIcon.color = combat.RollAllowed ? Color.white : new Color(1, 1, 1, 0.35f);
+
             var belt = Player.PotionBelt.Live;
             for (int i = 0; i < Player.PotionBelt.Count; i++)
             {
@@ -341,9 +364,7 @@ namespace Uncrowned.UI
             }
 
             if (stage == null) waveText.text = placeName;
-            else waveText.text = Rift.Active && stage.Current != StageDirector.State.Cleared
-                ? $"RIFT  |  {Rift.Clock(Rift.Elapsed)}  |  par {Rift.Clock(Rift.Par)}  |  {(Rift.Collapsed ? "COLLAPSED" : Rift.Rank(Rift.Elapsed))}"
-                : stage.Current switch
+            else waveText.text = stage.Current switch
             {
                 _ when GameState.Difficulty > 0 && stage.Current == StageDirector.State.Road => $"{stage.LocationLabel}  |  {GameState.DifficultyNames[GameState.Difficulty].ToUpperInvariant()}  |  {Mathf.RoundToInt(stage.Progress * 100)}%",
                 StageDirector.State.Road => $"{stage.LocationLabel}  |  {Mathf.RoundToInt(stage.Progress * 100)}%",
@@ -351,21 +372,14 @@ namespace Uncrowned.UI
                 StageDirector.State.BossFight => $"{stage.LocationLabel}  |  BOSS",
                 _ => $"{stage.LocationLabel}  |  CLEARED"
             };
-            if (Rift.Active && stage != null)
-            {
-                var sb = new System.Text.StringBuilder();
-                foreach (var m in Rift.Mods) sb.Append(sb.Length > 0 ? System.Environment.NewLine : "").Append(Rift.ModNames[(int)m]).Append(": ").Append(Rift.ModText[(int)m]);
-                riftText.text = stage.Current == StageDirector.State.Cleared ? "" : sb.ToString();
-            }
-            else riftText.text = "";
             if (Time.frameCount % 15 == 0)
             {
                 var mq = Story.Quests.CurrentMain();
                 questText.text = mq == null ? "" : Story.Quests.State(mq) switch
                 {
-                    Story.QuestState.Active => $"<color=#eed878>{mq.title}</color>\n{mq.Goal}",
-                    Story.QuestState.Ready => $"<color=#eed878>{mq.title}</color>\nReturn to {mq.giver}",
-                    _ => $"<color=#eed878>{mq.title}</color>\nTalk to {mq.giver} in town",
+                    Story.QuestState.Active => $"<color=#9ee0e6>{mq.title}</color>\n{mq.Goal}",
+                    Story.QuestState.Ready => $"<color=#9ee0e6>{mq.title}</color>\nReturn to {mq.giver}",
+                    _ => $"<color=#9ee0e6>{mq.title}</color>\nTalk to {mq.giver} in town",
                 };
             }
             goldText.text = GameState.Gold.ToString("N0");
@@ -375,13 +389,12 @@ namespace Uncrowned.UI
             hintText.text = Time.frameCount - hintFrame <= 1 ? hint : "";
             float age = Time.time - toastTime;
             toastText.text = toast != null && age < 2.2f ? toast : "";
-            toastText.color = new Color(0.85f, 0.75f, 1f, Mathf.Clamp01((2.2f - age) * 2f));
+            toastText.color = new Color(0.75f, 0.9f, 0.95f, Mathf.Clamp01((2.2f - age) * 2f));
             centerText.text = player.IsDead || stage == null ? ""
-                : stage.Current == StageDirector.State.Cleared && Rift.Result != null && Rift.Zone == stage.stageId && Rift.Location == stage.locationIndex
-                    ? Rift.Result + "\nEnter - return to the world map"
-                : stage.Current == StageDirector.State.Cleared && stage.HasBoss
-                    ? (WorldMapData.TownAfter(stage.stageId) is { } town ? "Stage cleared!\nEnter - travel to " + town.title : "Stage cleared!\nEnter - return to the world map")
-                    : "";
+                : stage.Current != StageDirector.State.Cleared ? ""
+                : WorldMapData.TownAfter(WorldMapData.LocationId(stage.stageId, stage.locationIndex)) is { } town ? "Stage cleared!\nEnter - travel to " + town.title
+                : stage.HasBoss ? "Stage cleared!\nEnter - return to the world map"
+                : "";
         }
 
         /// <summary>Skinned bar: dark trough, shaded fill in the given colour, gold frame on top. Returns the trough.</summary>
@@ -429,6 +442,7 @@ namespace Uncrowned.UI
             t.color = Color.white;
             t.raycastTarget = false;
             go.AddComponent<MythicShimmer>();   // Mythic names in toasts
+            go.AddComponent<CrispText>();
             return t;
         }
     }

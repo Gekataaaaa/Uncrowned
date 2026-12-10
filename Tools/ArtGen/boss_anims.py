@@ -4010,8 +4010,1019 @@ HALVARD = ("SerHalvard", "ser_halvard", hal_frame,
             "guard": hal_guard, "death": hal_death})
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# High Seer (3-2): the user's own drawing, snapped to the pixel grid (boss_src/high_seer_base.png, 61x108, 36 colours;
+# Art/Concepts/Bosses/seer_user_drawing.webp). Per the user's PIXEL_ART_GUIDELINES the approved base frame is not
+# redrawn with primitives: the animations move its own pixels (rows of the upper body, the hem, the sparks).
+
+SEER_BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss_src", "high_seer_base.png")
+SEER_PAD, SEER_FLOAT = 14, 3         # canvas margin left/right (room for the halo); the hem hovers 3 px
+SEER_WAIST = 64                      # rows above this breathe (shoulders, arms, book); the row is the seam
+SEER_HEM = 78                        # rows from here down ripple when he glides (the train only)
+SEER_TRAIN_X = 49                    # columns from here back are the train
+SEER_SPARK_BOX = (0, 30, 17, 48)     # x0, y0, x1, y1 of the sparks over his casting hand
+SEER_SPARK_LOOP = 18                 # frames in idle and walk: the box height, so the sparks loop smoothly
+
+
+def _seer_layers():
+    """The base split into pieces that move: far (the casting arm: bell sleeve, hand, the dark sparks round it), book
+    (the book and the near hand under it), sparks (the light ones that rise), body (the rest). Drawn far, body, book,
+    so with nothing moved the frame is the base pixel for pixel."""
+    base = Image.open(SEER_BASE).convert("RGBA")
+    w, h = base.size
+    L = {k: Image.new("RGBA", base.size) for k in ("far", "book", "sparks", "body")}
+    x0, y0, x1, y1 = SEER_SPARK_BOX
+    for y in range(h):
+        for x in range(w):
+            c = base.getpixel((x, y))
+            r, g, b, a = c
+            if not a:
+                continue
+            warm, teal = r > g + 12, g > r + 20
+            if x0 <= x < x1 and y0 <= y < y1 and g > 110 and b > 100 and r < 150:   # light turquoise sparks
+                k = "sparks"
+            elif x < 9 and y >= 45:
+                k = "book"
+            elif x < 17 and 30 <= y < 37:            # the dark sparks over the hand go with it
+                k = "far"
+            elif x <= 22 and 37 <= y <= 45:
+                k = "far"
+            elif 15 <= x <= 23 and 46 <= y <= 50 and not warm and not teal and r < 235:   # the sleeve's lower edge
+                k = "far"
+            elif x <= 23 and 46 <= y <= 62:
+                k = "book"
+            else:
+                k = "body"
+            L[k].putpixel((x, y), c)
+    return base, L
+
+
+SEER_LAYERS = None
+
+
+def _lean(img, root_x, tip_x, dy, dx=0):
+    """Raises a piece pinned at its root column: each column moves up by dy times how far it is from the root toward
+    the tip (whole columns, so no pixel is resampled); dx slides the whole piece."""
+    w, h = img.size
+    out = Image.new("RGBA", (w, h))
+    for x in range(w):
+        t = min(1.0, max(0.0, (root_x - x) / (root_x - tip_x)))
+        s = round(dy * t)
+        col = img.crop((x, 0, x + 1, h))
+        out.alpha_composite(col, (min(w - 1, max(0, x + dx)), 0), (0, 0)) if s == 0 else \
+            out.alpha_composite(col.crop((0, s, 1, h)) if s > 0 else col.crop((0, 0, 1, h + s)),
+                                (min(w - 1, max(0, x + dx)), 0 if s > 0 else -s))
+    return out
+
+
+def _tint(img, c, t):
+    """Every pixel toward colour c by t (0..1): the flash of Blink, the glow of a page."""
+    if t <= 0:
+        return img
+    px = img.load()
+    out = img.copy()
+    po = out.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, a = px[x, y]
+            if a:
+                po[x, y] = (round(r + (c[0] - r) * t), round(g + (c[1] - g) * t), round(b + (c[2] - b) * t), a)
+    return out
+
+
+GLASS = [(96, 226, 206), (246, 206, 96), (226, 112, 146), (150, 140, 240)]   # stained-glass shards
+LIGHT = (236, 255, 246)
+SEER_EYE = (40, 52)      # the Eye on his chest (centre)
+SEER_MITRE_EYE = (31, 10)
+SEER_CORE = (34, 54)     # the middle of his body: the halo's centre
+
+
+def _dot(im, x, y, c):
+    if 0 <= x < im.width and 0 <= y < im.height:
+        im.putpixel((int(x), int(y)), c + (255,) if len(c) == 3 else c)
+
+
+def _glare(im, cx, cy, r, c=LIGHT, core=True):
+    """A small four-point glare: a cross of length r with a bright centre."""
+    for k in range(1, r + 1):
+        cc = c if k < r else GLASS[0]
+        for dx, dy in ((k, 0), (-k, 0), (0, k), (0, -k)):
+            _dot(im, cx + dx, cy + dy, cc)
+    if core:
+        _dot(im, cx, cy, (255, 255, 255))
+
+
+def _shard(im, x, y, c):
+    """A stained-glass shard: a diamond of four pixels, the top one lit."""
+    _dot(im, x, y - 1, LIGHT)
+    _dot(im, x - 1, y, c)
+    _dot(im, x + 1, y, c)
+    _dot(im, x, y, c)
+    _dot(im, x, y + 1, tuple(v * 2 // 3 for v in c))
+
+
+def _sigil(im, cx, cy, open_=1.0):
+    """A watcher's eye, 9 x 5: a turquoise lens with a light iris and a dark pupil; open_ < 0.5 draws it shut (a
+    lid line)."""
+    rim, fill, dark = (54, 168, 156), (30, 108, 106), (16, 40, 46)
+    if open_ < 0.5:
+        for dx in range(-4, 5):
+            _dot(im, cx + dx, cy, rim if abs(dx) < 4 else fill)
+        return
+    for dx in range(-2, 3):
+        _dot(im, cx + dx, cy - 2, rim)
+        _dot(im, cx + dx, cy + 2, rim)
+    for dy in (-1, 1):
+        _dot(im, cx - 3, cy + dy, rim)
+        _dot(im, cx + 3, cy + dy, rim)
+        for dx in range(-2, 3):
+            _dot(im, cx + dx, cy + dy, fill)
+    _dot(im, cx - 4, cy, rim)
+    _dot(im, cx + 4, cy, rim)
+    for dx in range(-3, 4):
+        _dot(im, cx + dx, cy, fill)
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        _dot(im, cx + dx, cy + dy, LIGHT)
+    _dot(im, cx, cy, dark)
+
+
+def _seer_cracks(n):
+    """The first n cracks of light for the death: random walks out of his core, fixed by the seed so they only grow."""
+    rng = random.Random(77)
+    paths = []
+    for i in range(16):
+        ang = math.tau * i / 16 + rng.uniform(-0.2, 0.2)
+        x, y = SEER_CORE[0] + rng.randint(-3, 3), SEER_CORE[1] + rng.randint(-10, 10)
+        path = []
+        for _ in range(rng.randint(8, 22)):
+            ang += rng.uniform(-0.5, 0.5)
+            x += math.cos(ang) * 1.3
+            y += math.sin(ang) * 1.3
+            path.append((round(x), round(y)))
+        paths.append(path)
+    return paths[:n]
+
+
+def _seer_shatter(src, t):
+    """Breaks the frame into glass shards (cells round fixed seeds): each shard keeps its shape, flies out from his
+    core, falls and lands on the floor, and goes out whole at its own moment (no pixel noise) as t goes 0..1."""
+    w, h = src.size
+    px = src.load()
+    pts = [(x, y) for y in range(h) for x in range(w) if px[x, y][3]]
+    rng = random.Random(41)
+    seeds = rng.sample(pts, 40)
+    cells = [[] for _ in seeds]
+    for (x, y) in pts:
+        k = min(range(len(seeds)), key=lambda i: (seeds[i][0] - x) ** 2 + (seeds[i][1] - y) ** 2)
+        cells[k].append((x, y))
+    out = Image.new("RGBA", (w, h))
+    po = out.load()
+    for k, (sx, sy) in enumerate(seeds):
+        dx, dy = sx - SEER_CORE[0], sy - SEER_CORE[1]
+        d = math.hypot(dx, dy) or 1
+        sp = rng.uniform(8, 16)
+        vx, vy = dx / d * sp + rng.uniform(-3, 3), dy / d * sp * 0.5 - rng.uniform(6, 14)
+        gone = rng.uniform(0.45, 1.0)
+        if not cells[k] or t >= gone:
+            continue
+        ox = round(vx * t * 1.5)
+        oy = round(vy * t * 1.5 + 90 * t * t)
+        bottom = max(y for _, y in cells[k])
+        oy = min(oy, h - 1 - bottom)                     # landed: it lies on the floor
+        f = 1 - 0.3 * t
+        for (x, y) in cells[k]:
+            nx, ny = x + ox, y + oy
+            if 0 <= nx < w and 0 <= ny < h:
+                c = px[x, y]
+                po[nx, ny] = (round(c[0] * f), round(c[1] * f), round(min(255, c[2] * f + 24 * t)), 255)
+    return out
+
+
+def seer_frame(p):
+    """p: breath (the upper body up a pixel), bob (the whole hover), spark (rise step), ripple (train phase in turns,
+    None = still); for the moves: arm (how high the casting hand rises, px), arm_dx (the arm slides forward), book
+    (the book lifted, px), book_glow, eye_glow (the Eye on his chest and the mitre: 0..1), flash (all toward white:
+    Blink), fx (a list of effects: ("glare", x, y, r), ("shard", x, y, colour index), ("sigil", x, y, open),
+    ("ring", r, t), ("ray", x, y, len))."""
+    global SEER_LAYERS
+    if SEER_LAYERS is None:
+        SEER_LAYERS = _seer_layers()
+    base, L = SEER_LAYERS
+    w, h = base.size
+    arm, book = p.get("arm", 0), p.get("book", 0)
+    far = _lean(L["far"], 23, 8, arm, -p.get("arm_dx", 0)) if arm or p.get("arm_dx") else L["far"]
+    if p.get("no_sparks") and p.get("dark_eye"):   # dead: the dark sparks round the hand go out too
+        far = far.copy()
+        fp = far.load()
+        for y in range(h):
+            for x in range(17):
+                r, g, b, a = fp[x, y]
+                if a and g > r + 40:
+                    fp[x, y] = (0, 0, 0, 0)
+    bk = _lean(L["book"], 24, 0, book) if book else L["book"]
+    if p.get("book_glow"):   # the pages light up: the cream page pixels toward white, the cover untouched
+        g = p["book_glow"]
+        bk = bk.copy()
+        px = bk.load()
+        for y in range(h):
+            for x in range(26):
+                r, gg, b, a = px[x, y]
+                if a and r > 200 and gg > 180:
+                    px[x, y] = (round(r + (255 - r) * g), round(gg + (255 - gg) * g), round(b + (246 - b) * g), a)
+    body = L["body"]
+    if p.get("eye_glow"):
+        g = p["eye_glow"]
+        body = body.copy()
+        px = body.load()
+        for (ex, ey) in (SEER_EYE, SEER_MITRE_EYE):
+            for y in range(ey - 4, ey + 5):
+                for x in range(ex - 4, ex + 5):
+                    r, gg, b, a = px[x, y]
+                    if a and gg > r + 40:   # the turquoise of the Eyes
+                        px[x, y] = (round(r + (236 - r) * g), round(gg + (255 - gg) * g), round(b + (246 - b) * g), a)
+    src = Image.new("RGBA", (w, h))
+    for part in (far, body, bk):
+        src.alpha_composite(part)
+    if p.get("breath"):   # rows above the waist move up a pixel; the waist row is kept, so it shows twice
+        up = src.crop((0, 1, w, SEER_WAIST + 1))
+        src.paste((0, 0, 0, 0), (0, 0, w, SEER_WAIST))
+        src.alpha_composite(up, (0, 0))
+    if p.get("ripple") is not None:   # only the train behind him ripples (whole hem bands shifted made the front
+        # edge and the gold hem line jagged): bands of 4 rows right of SEER_TRAIN_X move by a travelling wave of 1 px
+        rip = src.copy()
+        rip.paste((0, 0, 0, 0), (SEER_TRAIN_X, SEER_HEM, w, h))
+        for y0 in range(SEER_HEM, h, 4):
+            k = (y0 - SEER_HEM) // 4
+            dx = 1 if math.sin(math.tau * p["ripple"] + k * 1.1) > 0.3 else 0
+            band = src.crop((SEER_TRAIN_X, y0, w, min(h, y0 + 4)))
+            rip.alpha_composite(band, (SEER_TRAIN_X + dx, y0))
+        src = rip
+    sp = Image.new("RGBA", (w, h))   # the sparks rise 1 px a frame; the field wraps over the box height, so a cycle
+    x0, y0, x1, y1 = SEER_SPARK_BOX  # of SEER_SPARK_LOOP frames joins without a jump; dim near the top and bottom
+    hb = y1 - y0
+    if not p.get("no_sparks"):
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                c = L["sparks"].getpixel((x, y))
+                if c[3]:
+                    ny = y0 + (y - y0 - p.get("spark", 0)) % hb
+                    if ny < y0 + 3 or ny > y1 - 3:
+                        c = (30, 108, 106, 255)
+                    _dot(sp, x - p.get("arm_dx", 0), ny - (1 if p.get("breath") else 0) - arm, c)
+    if p.get("cracks"):   # death: cracks of light through him (only over his own pixels)
+        for path in _seer_cracks(p["cracks"]):
+            for i, (x, y) in enumerate(path):
+                if 0 <= x < w and 0 <= y < h and src.getpixel((x, y))[3]:
+                    src.putpixel((x, y), LIGHT + (255,) if i % 5 else (255, 255, 255, 255))
+    if p.get("shatter"):
+        src = _seer_shatter(src, p["shatter"])
+    if p.get("dark_eye"):   # the Eyes go out
+        px = src.load()
+        for (ex, ey) in (SEER_EYE, SEER_MITRE_EYE):
+            for y in range(ey - 4, ey + 5):
+                for x in range(ex - 4, ex + 5):
+                    r, g, b, a = px[x, y]
+                    if a and g > r + 40:
+                        px[x, y] = (40, 60, 66, a)
+    if p.get("flash"):   # Blink: he and his sparks whiten together
+        src = _tint(src, (255, 255, 244), p["flash"])
+        sp = _tint(sp, (255, 255, 244), p["flash"])
+    P = SEER_PAD
+    out = Image.new("RGBA", (w + 2 * P, h + SEER_FLOAT + 1), (0, 0, 0, 0))
+    if p.get("alpha_none"):   # the empty last frame of the death
+        return out
+    y = 1 + p.get("bob", 0)
+    out.alpha_composite(src, (P, y))
+    out.alpha_composite(sp, (P, y))
+    fx = Image.new("RGBA", out.size)
+    for e in p.get("fx", ()):   # effects in base coordinates
+        kind, a = e[0], e[1:]
+        if kind == "glare":
+            _glare(fx, a[0] + P, a[1] + y, a[2])
+        elif kind == "shard":
+            _shard(fx, a[0] + P, a[1] + y, GLASS[a[2] % len(GLASS)])
+        elif kind == "sigil":
+            _sigil(fx, a[0] + P, a[1] + y, a[2])
+        elif kind == "ray":   # a level beam of light ahead of him (Prophecy's gaze)
+            for k in range(a[2]):
+                _dot(fx, a[0] + P - k, a[1] + y, LIGHT if k % 3 else GLASS[0])
+        elif kind == "ring":   # Radiant Halo: a ring of light round his chest, dotted as it thins out
+            r, t = a[0], a[1]
+            cx, cy = SEER_CORE[0] + P, SEER_CORE[1] + y
+            n = max(12, int(r * 6))
+            for i in range(n):
+                if t > 0.5 and i % 2:
+                    continue
+                ang = math.tau * i / n
+                _dot(fx, cx + round(r * math.cos(ang)), cy + round(r * 0.8 * math.sin(ang)),
+                     LIGHT if i % 4 else (246, 206, 96))
+    out.alpha_composite(fx)
+    return out
+
+
+# Moves: frame lists of (pose, ms). Holds (BossAnimator.Holds) are named in each docstring; the frames after the
+# hold play when the telegraph ends (the hit).
+
+def _hand(arm, dx=0):
+    """Where the casting fingers are after the arm is raised by `arm` (base coordinates)."""
+    return 11 - dx, 40 - arm
+
+
+def seer_storm():
+    """Stained Glass Storm: the casting hand rises over the book, light gathers in the fingers (hold 2-3), he throws
+    the hand up and a burst of stained-glass shards flies out and up, then the hand settles."""
+    f = []
+    f.append((dict(arm=4, fx=[("glare", *_hand(4), 1)]), 150))
+    f.append((dict(arm=8, book_glow=0.3, fx=[("glare", *_hand(8), 2)]), 150))
+    for k in range(2):   # hold: the light pulses in the fingers, shards gather round them
+        x, y = _hand(10)
+        sh = [("shard", x - 5 + 2 * k, y - 3, 0), ("shard", x + 4, y - 5 + k, 1), ("shard", x - 3, y + 4 - k, 2)]
+        f.append((dict(arm=10, book_glow=0.5, fx=[("glare", x, y, 2 + k)] + sh), 200))
+    x, y = _hand(12, 1)
+    f.append((dict(arm=12, arm_dx=1, book_glow=0.8, fx=[("glare", x, y, 4)] + [
+        ("shard", x + dx, y + dy, i) for i, (dx, dy) in enumerate(((-6, -4), (-1, -8), (5, -6), (-8, 1)))]), 70))
+    f.append((dict(arm=12, arm_dx=1, book_glow=0.4, fx=[("glare", x, y, 2)] + [
+        ("shard", x + dx, y + dy, i) for i, (dx, dy) in enumerate(((-10, -9), (-2, -15), (7, -12), (-13, -2), (3, -19)))]), 120))
+    f.append((dict(arm=10, fx=[("shard", x + dx, y + dy, i) for i, (dx, dy) in enumerate(((-12, -14), (-3, -22), (8, -18)))]), 140))
+    f.append((dict(arm=5), 160))
+    f.append((dict(arm=2), 160))
+    return f
+
+
+def seer_prophecy():
+    """Prophecy: he lifts the open book, its pages light up and the Eyes on his chest and mitre open (hold 2-3); a
+    watcher's eye opens over the book and casts its gaze forward, then the light fades."""
+    f = [(dict(book=2, arm=3), 160), (dict(book=4, arm=5, book_glow=0.4, eye_glow=0.4), 160)]
+    for k in range(2):
+        f.append((dict(book=4, arm=5, book_glow=0.6 + 0.2 * k, eye_glow=0.7 + 0.3 * k,
+                       fx=[("sigil", 10, 35, 0.4 + 0.6 * k)]), 220))
+    f.append((dict(book=4, arm=5, book_glow=1, eye_glow=1, fx=[("sigil", 10, 35, 1), ("ray", 5, 35, 6)]), 90))
+    f.append((dict(book=4, arm=5, book_glow=0.7, eye_glow=0.7, fx=[("sigil", 10, 35, 1), ("ray", 5, 35, 4)]), 180))
+    f.append((dict(book=3, arm=4, book_glow=0.3, eye_glow=0.3, fx=[("sigil", 10, 35, 0.4)]), 160))
+    f.append((dict(book=1, arm=2), 160))
+    return f
+
+
+def seer_halo():
+    """Radiant Halo: both hands rise, the Eye on his chest flares (hold 2-3), a ring of light bursts out from it and
+    thins out as it grows."""
+    f = [(dict(arm=3, book=1, eye_glow=0.3), 150), (dict(arm=6, book=2, eye_glow=0.6), 150)]
+    for k in range(2):
+        f.append((dict(arm=7, book=2, eye_glow=1, fx=[("glare", SEER_EYE[0] - 1, SEER_EYE[1], 3 + k)]), 200))
+    for r, t, ms in ((8, 0.0, 70), (15, 0.3, 90), (22, 0.7, 110)):
+        f.append((dict(arm=7, book=2, eye_glow=1 - t / 2, fx=[("ring", r, t)]), ms))
+    f.append((dict(arm=4, book=1, eye_glow=0.3), 150))
+    f.append((dict(arm=1), 150))
+    return f
+
+
+def seer_blink():
+    """Blink: he whitens and flares (hold 2-3), then the game hides him and he appears at the far wall. The last
+    frame is a bright flash for the moment he vanishes."""
+    return [(dict(flash=0.3, eye_glow=0.5), 110), (dict(flash=0.6, eye_glow=1), 110),
+            (dict(flash=0.85, fx=[("glare", SEER_EYE[0], SEER_EYE[1], 4)]), 120),
+            (dict(flash=0.95, fx=[("glare", SEER_EYE[0], SEER_EYE[1], 6)]), 120),
+            (dict(flash=1.0, fx=[("glare", SEER_EYE[0], SEER_EYE[1], 9)]), 80)]
+
+
+def seer_visions():
+    """Visions: the casting hand reaches forward, the Eyes open (hold 2-4), watcher's eyes open one by one round the
+    hand and drift up, then he lowers the hand."""
+    spots = ((4, 28), (14, 20), (3, 15))
+    f = [(dict(arm=3, arm_dx=1, eye_glow=0.3), 150), (dict(arm=6, arm_dx=2, eye_glow=0.6), 150)]
+    for k in range(3):
+        f.append((dict(arm=6, arm_dx=2, eye_glow=1, fx=[("sigil", x, y, 1.0 if i < k else 0.4)
+                                                         for i, (x, y) in enumerate(spots[:k + 1])]), 200))
+    f.append((dict(arm=6, arm_dx=2, eye_glow=0.8, fx=[("sigil", x, y - 3, 1) for x, y in spots]), 150))
+    f.append((dict(arm=3, arm_dx=1, eye_glow=0.4, fx=[("sigil", x, y - 6, 0.4) for x, y in spots]), 150))
+    f.append((dict(arm=1), 150))
+    return f
+
+
+def seer_death():
+    """Death, about 5 s: the blow throws his arms down and the Eyes flare, the hover gives out and he sinks to the
+    floor as they go dark, cracks of light spread through him from inside (the long pose), a flash, then he breaks
+    like stained glass: shards fly out, fall to the floor and fade. Last frame empty."""
+    S = dict(no_sparks=True, dark_eye=True)
+    f = [(dict(arm=-2, book=-1, eye_glow=1, flash=0.25), 200),
+         (dict(S, arm=-3, book=-2, bob=2, cracks=2), 300),
+         (dict(S, arm=-3, book=-2, bob=3, cracks=5), 400),
+         (dict(S, arm=-3, book=-2, bob=3, cracks=9), 900),
+         (dict(S, arm=-3, book=-2, bob=3, cracks=13), 400),
+         (dict(S, arm=-3, book=-2, bob=3, cracks=16, flash=0.5), 180)]
+    for t, ms in ((0.12, 220), (0.3, 300), (0.5, 320), (0.7, 340), (0.85, 350), (0.96, 350)):
+        f.append((dict(S, arm=-3, book=-2, bob=3, cracks=16, flash=0.3 * (1 - t), shatter=t), ms))
+    f.append((dict(S, alpha_none=True), 300))
+    return f
+
+
+def seer_idle():
+    """Slow breath (the upper body up a pixel for half the cycle) while the sparks drift up off his fingers, 1 px a
+    frame; 18 x 180 ms, one loop of the sparks."""
+    return [(dict(breath=(4 <= k < 13), spark=k), 180) for k in range(SEER_SPARK_LOOP)]
+
+
+def seer_walk():
+    """He glides: no steps; the hover bobs and the train ripples back; the sparks keep rising
+    1 px a frame. 18 x 100 ms."""
+    bob = (0, -1, -1, 0, 0, 0)
+    return [(dict(bob=bob[k % 6], ripple=(k % 6) / 6, spark=k), 100) for k in range(SEER_SPARK_LOOP)]
+
+
+def seer_still():
+    """The still sprite (Mobs/high_seer.png): idle frame 0, trimmed."""
+    return trim(seer_frame(dict()))
+
+
+SEER = ("HighSeer", "high_seer", seer_frame, {"idle": seer_idle, "walk": seer_walk, "storm": seer_storm,
+        "prophecy": seer_prophecy, "halo": seer_halo, "blink": seer_blink, "visions": seer_visions,
+        "death": seer_death})
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# King Aurelian, "the crown grew in" (2026-12-10), the final boss: art in king_art.py (body + a posable arm and sceptre),
+# approved bases boss_src/king_aurelian_base.png (phase 1, mantle) and king_aurelian_p2.png (phase 2, armour).
+# idle/walk move the base's own pixels; the moves pose the arm by joint angles (king_art.fk). KingBoss.cs plays them;
+# the old Tools/ArtGen/king_anims.py wrote the same folder before and must not be run again.
+
+KING_BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss_src", "king_aurelian_base.png")
+KING_CW, KING_CH = 200, 150  # one canvas for every frame: room for the sceptre ahead and above
+KING_OX, KING_OY = 70, 30    # where the 84 x 120 body canvas sits on it (feet on the bottom row)
+KING_WAIST = 48              # head, collar and shoulders breathe and bob (the staff, columns < KING_STAFF, stays)
+KING_STAFF = 20
+KING_HEM = 96                # train rows from here down ripple
+KING_TRAIN_X = 66            # columns from here back are the train
+KING_EYE_FROM = [hexc(c) for c in ("#a8182e", "#e8344c")]
+KING_EYE_TO = [hexc(c) for c in ("#e8344c", "#ffb0b8")]
+KING_IMG = {}
+KING_BASE2 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss_src", "king_aurelian_p2.png")
+KING_SHOE = [hexc(c) for c in ("#3a3446", "#7e7690")]
+
+
+def _king_foot(im, src, x0, step):
+    """One wide block (the shoe) in the slit under the hem, 14 x 2, top row lit. step 0..1 slides it out from under
+    the mantle on the right (0: almost hidden, 1: out ahead); it is clipped at the mantle's edge row by row, so it
+    comes out from under it. src is the frame before the shift by x0 (the canvas margin)."""
+    px, sp = im.load(), src.load()
+    h = im.height
+    left = round(42 - 10 * step)
+    for y, c in ((h - 2, KING_SHOE[1]), (h - 1, KING_SHOE[0])):
+        sy = y - (h - src.height)
+        edge = next((x for x in range(30, src.width) if sp[x, sy][3] and sp[x, sy][0] > sp[x, sy][1] + 60), src.width)
+        for x in range(left, min(left + 14, edge)):
+            px[x0 + x, y] = c
+
+
+def king_frame(p):
+    """p: breath (head and shoulders up a pixel), step (0..1: the shoe block out from under the mantle), ripple
+    (train phase in turns), glow (the crown's Eye and the orb brighten). With "pose" the frame is an attack frame
+    (king_attack_frame)."""
+    if "fn" in p:
+        return p["fn"](**p.get("kw", {}))
+    if "pose" in p:
+        return king_attack_frame(p)
+    arm = p.get("armour", False)
+    if arm not in KING_IMG:
+        KING_IMG[arm] = Image.open(KING_BASE2 if arm else KING_BASE).convert("RGBA")
+    base = KING_IMG[arm]
+    w, h = base.size
+    src = base.copy()
+    if p.get("glow"):
+        px = src.load()
+        for y in range(0, 40):
+            for x in range(0, w):
+                c = px[x, y]
+                for a, b in zip(KING_EYE_FROM, KING_EYE_TO):
+                    if c[:3] == tuple(a[:3]) and p["glow"] >= 0.5:
+                        px[x, y] = tuple(b[:3]) + (255,)
+    if p.get("breath"):
+        up = src.crop((KING_STAFF, 1, w, KING_WAIST + 1))
+        src.paste((0, 0, 0, 0), (KING_STAFF, 0, w, KING_WAIST))
+        src.alpha_composite(up, (KING_STAFF, 0))
+    if p.get("ripple") is not None:
+        rip = src.copy()   # bands slide right over the original, so the edge grows a pixel and no gap opens
+        for y0 in range(KING_HEM, h, 4):
+            k = (y0 - KING_HEM) // 4
+            dx = 1 if math.sin(math.tau * p["ripple"] + k * 1.1) > 0.3 else 0
+            rip.alpha_composite(src.crop((KING_TRAIN_X, y0, w, min(h, y0 + 4))), (KING_TRAIN_X + dx, y0))
+        src = rip
+    out = Image.new("RGBA", (KING_CW, KING_CH), (0, 0, 0, 0))
+    out.alpha_composite(src, (KING_OX, KING_OY))
+    if not arm:
+        _king_foot(out, src, KING_OX, p.get("step", 0.3))
+    return out
+
+
+import king_art as KA
+KING_BODY = {}
+KING_GOLD_FX = [hexc(c) for c in ("#c48e2a", "#eec04a", "#fff0a0", "#fff8dc")]
+KING_RED_FX = [hexc(c) for c in ("#8c2a3c", "#e8344c", "#ff8a8a", "#ffd0d0")]
+
+
+def _king_up(u, f, w):
+    """A pose with the sceptre upright (u + f + w = 180). The hand continues the forearm (w = 0: the user wants no
+    break between hand and forearm), so upright means the forearm points straight ahead."""
+    assert u + f + w == 180
+    return KA.fk(u, f, w)
+
+
+def _king_orb(pose):
+    p = dict(KA.POSE0, **(pose or {}))
+    a = math.radians(p["a"]); d = (-math.sin(a), math.cos(a)); up = p.get("up", 27)
+    return (p["g"][0] - (up + 7) * d[0] + KING_OX, p["g"][1] - (up + 7) * d[1] + KING_OY)
+
+
+def _king_butt(pose):
+    p = dict(KA.POSE0, **(pose or {}))
+    a = math.radians(p["a"]); d = (-math.sin(a), math.cos(a)); up = p.get("up", 27)
+    dn = p.get("down", 85 - up)
+    return (p["g"][0] + dn * d[0] + KING_OX, p["g"][1] + dn * d[1] + KING_OY)
+
+
+def _fx_rays(px, c, r0, r1, col, n=8, phase=0.0):
+    for k in range(n):
+        a = math.tau * k / n + phase
+        for r in range(r0, r1):
+            if r % 3 == 2:
+                continue
+            x, y = round(c[0] + r * math.cos(a)), round(c[1] + r * math.sin(a))
+            if 0 <= x < KING_CW and 0 <= y < KING_CH:
+                px[x, y] = col
+
+
+def _fx_ring(px, c, r, col, flat=1.0):
+    for k in range(int(8 * r) + 8):
+        a = math.tau * k / (8 * r + 8)
+        x, y = round(c[0] + r * math.cos(a)), round(c[1] + r * flat * math.sin(a))
+        if 0 <= x < KING_CW and 0 <= y < KING_CH:
+            px[x, y] = col
+
+
+def _fx_shock(px, x0, t, fade=0.0):
+    """Sceptre Smash's wave: a crimson crest running ahead along the floor from x0 (its front 8 + 62 t px ahead),
+    tallest at the front, a low burning trail behind it; a dark outline on top, a pale core at the floor."""
+    floor = KING_CH - 1
+    front = x0 - 8 - 62 * t
+    tops = {}
+    for x in range(round(front) - 2, round(x0) - 3):
+        crest = 13 * math.exp(-((x - front - 4) / 5.0) ** 2)
+        trail = 3 + 1.5 * math.sin(x * 1.7)
+        hgt = round(max(crest, trail if x > front + 4 else 0) * (1 - fade))
+        if hgt <= 0:
+            continue
+        tops[x] = hgt
+        for y in range(hgt):
+            c = KING_RED_FX[3] if y < 2 else KING_RED_FX[2] if y < hgt * 0.5 else KING_RED_FX[1] if y < hgt - 1 else KING_RED_FX[0]
+            if 0 <= x < KING_CW:
+                px[x, floor - y] = c
+    out = hexc("#1e0f22")
+    for x, hgt in tops.items():
+        for xx, yy in ((x, floor - hgt), (x - 1, floor - hgt + 1) if tops.get(x - 1, 0) < hgt - 1 else (x, floor - hgt)):
+            if 0 <= xx < KING_CW and 0 <= yy < KING_CH and not (xx in tops and floor - yy < tops[xx]):
+                px[xx, yy] = out
+    if front - 3 >= 0 and tops.get(round(front) - 2) is None:
+        pass
+
+
+def king_attack_frame(p):
+    """An attack frame: the body as drawn (king_art.body), the arm and sceptre posed (pose: None for the approved
+    pose, or a dict from king_art.fk), then light. Keys: pose, orb (0..1 the sceptre's orb lights), eye (the crown's
+    Eye lights), rays (light rays round the orb), smear (the staff's earlier head height: pale streaks up to it),
+    shock (0..1 the floor wave), shock_fade, ring (r of a ring on the floor round the staff's butt), flash (0..1
+    tint toward white), armour."""
+    arm = p.get("armour", False)
+    key = (arm, str(p.get("legs")))
+    if key not in KING_BODY:
+        KING_BODY[key] = KA.body(arm, p.get("legs"))
+    body = KING_BODY[key].copy()
+    if p.get("eye"):
+        bp = body.load()
+        for y in range(0, 20):
+            for x in range(30, 56):
+                c = bp[x, y]
+                for a, b in zip(KING_EYE_FROM, KING_EYE_TO):
+                    if c[:3] == tuple(a[:3]):
+                        bp[x, y] = tuple(b[:3]) + (255,)
+    out = Image.new("RGBA", (KING_CW, KING_CH))
+    out.alpha_composite(body, (KING_OX, KING_OY))
+    pose = p.get("pose")
+    out.alpha_composite(KA.rig(arm, pose, KING_OX, KING_OY, KING_CW, KING_CH, glow=p.get("orb", 0)))
+    px = out.load()
+    if p.get("smear") is not None:          # the staff came down fast: pale streaks from its head up to where it was
+        o = _king_orb(pose)
+        for y in range(round(p["smear"]), round(o[1]) - 12):
+            for dx, col in ((-2, KING_GOLD_FX[2]), (0, KING_GOLD_FX[3]), (2, KING_GOLD_FX[2])):
+                if (y + dx) % 4 != 3 and not px[round(o[0]) + dx, y][3]:
+                    px[round(o[0]) + dx, y] = col
+    if p.get("orb"):
+        o = _king_orb(pose)
+        _fx_ring(px, o, 7 if p["orb"] < 1 else 8, KING_RED_FX[2])
+    if p.get("rays"):
+        _fx_rays(px, _king_orb(pose), 10, 10 + p["rays"], KING_GOLD_FX[3], phase=p.get("rays_phase", 0.0))
+        _fx_rays(px, (KING_OX + 43, KING_OY + 12), 8, 8 + p["rays"] // 2, KING_RED_FX[2], n=6, phase=0.3)
+    if p.get("ring"):
+        _fx_ring(px, _king_butt(pose), p["ring"], KING_GOLD_FX[2], flat=0.25)
+    if p.get("shock") is not None:
+        _fx_shock(px, _king_butt(pose)[0], p["shock"], p.get("shock_fade", 0.0))
+    if p.get("arc"):
+        _fx_arc(px, *p["arc"])
+    if p.get("lines"):
+        _fx_lines(px, p["lines"])
+    if p.get("lean") or p.get("bob"):
+        out = _king_lean(out, p.get("lean", 0), p.get("bob", 0))
+    if p.get("flash"):
+        out = _tint(out, (255, 244, 220), p["flash"])
+    return out
+
+
+KING_HIP = KING_OY + 74
+
+
+def _king_lean(img, lean, bob=0):
+    """The upper body leans forward (lean px at the crown, 0 at the hips: whole rows slide, nothing resampled) and
+    rises bob px; the legs stay."""
+    out = Image.new("RGBA", img.size)
+    out.alpha_composite(img.crop((0, KING_HIP, img.width, img.height)), (0, KING_HIP))
+    for y in range(0, KING_HIP):
+        dx = -round(lean * (KING_HIP - y) / (KING_HIP - KING_OY))
+        out.alpha_composite(img.crop((0, y, img.width, y + 1)), (dx, y - bob))
+    if bob:
+        out.alpha_composite(img.crop((0, KING_HIP - bob, img.width, KING_HIP)), (0, KING_HIP - bob))
+    return out
+
+
+def _fx_arc(px, c, r, a0, a1, col=None):
+    """A swing's smear: a pale arc of radius r round c from a0 to a1 (degrees), 3 px thick, broken at its tail."""
+    n = max(8, int(abs(a1 - a0) / 180 * math.pi * r))
+    for i in range(n + 1):
+        a = math.radians(a0 + (a1 - a0) * i / n)
+        tail = i / n
+        for dr, cc in ((-1, KING_GOLD_FX[1]), (0, KING_GOLD_FX[3]), (1, KING_GOLD_FX[2])):
+            if tail < 0.35 and (i + dr) % 3 == 0:
+                continue
+            x, y = round(c[0] + (r + dr) * math.cos(a)), round(c[1] + (r + dr) * math.sin(a))
+            if 0 <= x < KING_CW and 0 <= y < KING_CH and not px[x, y][3]:
+                px[x, y] = col or cc
+
+
+def _fx_lines(px, n):
+    """Speed lines behind the dashing king: n pale streaks trailing back from his body."""
+    rnd = random.Random(11)
+    for k in range(n):
+        y = KING_OY + 20 + rnd.randint(0, 80)
+        x0 = KING_OX + 60 + rnd.randint(0, 10)
+        for x in range(x0, min(KING_CW, x0 + 14 + rnd.randint(0, 16))):
+            if not px[x, y][3]:
+                px[x, y] = KING_GOLD_FX[2] if x < x0 + 6 else KING_GOLD_FX[1]
+
+
+LIFT = _king_up(180, 0, 0)          # the sceptre lifted ahead at arm's length, upright
+HIGH = KA.fk(195, 0, 0)             # the hand above the shoulder: the staff's top tilts back 15°
+MID = _king_up(160, 20, 0)          # half way up
+
+
+def king_smash():
+    """Sceptre Smash: lift the sceptre upright at arm's length (the telegraph, held), drive it down into the floor
+    (the hit is on frame 2, KingBoss.Smash), recover. 5 frames. No projectile here: the user draws and swaps those
+    as separate sprites (_fx_shock is kept for a look, unused)."""
+    return [(dict(pose=LIFT, orb=1), 300),
+            (dict(pose=None, smear=_king_orb(LIFT)[1] - 10, ring=4), 70),
+            (dict(pose=None, ring=8), 160),
+            (dict(pose=None, ring=11), 160),
+            (dict(pose=None), 200)]
+
+
+def king_edict():
+    """Edict of the Eye: raise the sceptre before the face, the orb and the crown's Eye light, held while the eye
+    opens under the hero (frames 2-3), a flash as the pillar falls (4-5), lower it. 8 frames."""
+    return [(dict(pose=MID), 160),
+            (dict(pose=HIGH, orb=0.6), 160),
+            (dict(pose=HIGH, orb=1, eye=1, rays=4), 180),
+            (dict(pose=HIGH, orb=1, eye=1, rays=7, rays_phase=0.4), 420),
+            (dict(pose=HIGH, orb=1, eye=1, rays=9, flash=0.45), 70),
+            (dict(pose=HIGH, orb=1, eye=1, rays=5, rays_phase=0.4), 220),
+            (dict(pose=MID, orb=0.6), 140),
+            (dict(pose=None), 120)]
+
+
+def king_guard():
+    """Call the Guard: a short lift and a stamp of the sceptre (frame 1), then the orb burns while the guards come
+    (lights on frame 2, they appear on 4). 7 frames."""
+    return [(dict(pose=MID), 220),
+            (dict(pose=None, smear=_king_orb(MID)[1] - 6, ring=5), 90),
+            (dict(pose=None, ring=9, orb=1, eye=1), 140),
+            (dict(pose=None, orb=1, eye=1, rays=4), 160),
+            (dict(pose=None, orb=1, eye=1, rays=6, rays_phase=0.4), 160),
+            (dict(pose=None, orb=1, rays=4), 300),
+            (dict(pose=None), 600)]
+
+
+# ---- phase 2 and the change between the phases ----
+ARM_LIFT = _king_up(180, 0, 0)
+LANCE = KA.fk(75, 15, 0, up=50)     # the sceptre couched at the hip like a lance, levelled ahead (a = -90)
+
+
+def king_idle_p2():
+    """Phase 2 idle: the armoured king breathes quicker, the crown's Eye flares. 8 x 160 ms."""
+    return [(dict(armour=True, breath=(2 <= k < 6), glow=1 if 3 <= k < 5 else 0, ripple=k / 8), 160) for k in range(8)]
+
+
+def _king_step(ph, fwd=6, back=6):
+    """One leg's foot offset at phase ph (0..1) of the step: on the floor for the first half, sliding back from fwd
+    px ahead to back px behind as the body passes over it; in the air for the second half, lifted and carried
+    forward again. Forward is -x."""
+    ph %= 1.0
+    if ph < 0.5:
+        return (round(-fwd + (fwd + back) * ph / 0.5), 0)
+    s = (ph - 0.5) / 0.5
+    return (round(back - (fwd + back) * s), -round(4 * math.sin(math.pi * s)))
+
+
+def king_walk_p2():
+    """Phase 2 walk: the legs take turns, one planted and sliding back while the other lifts and swings forward
+    (half a cycle apart); the sceptre is carried just off the floor, the body rises as the legs pass. 8 x 110 ms."""
+    f = []
+    for k in range(8):
+        n, fa = _king_step(k / 8, fwd=3), _king_step(k / 8 + 0.5)   # the near leg reaches less far ahead (user)
+        f.append((dict(armour=True, legs={"n": n, "f": fa}, pose=dict(g=(14, 58), a=0, el=(41, 60)),
+                       bob=1 if k % 4 in (1, 2) else 0), 110))
+    return f
+
+
+def king_smash_p2():
+    """Phase 2 Sceptre Smash: as in phase 1, harder (a lean into it). 5 frames, hit on 2."""
+    return [(dict(armour=True, pose=ARM_LIFT, orb=1, lean=-1), 300),
+            (dict(armour=True, pose=None, smear=_king_orb(ARM_LIFT)[1] - 10, ring=4, lean=2), 70),
+            (dict(armour=True, pose=None, ring=8, lean=2), 160),
+            (dict(armour=True, pose=None, ring=11, lean=1), 160),
+            (dict(armour=True, pose=None), 200)]
+
+
+def king_charge():
+    """Royal Charge: crouch back with the sceptre levelled like a lance (the telegraph), dash (frames 1-3: the game
+    moves him; speed lines behind), stop, recover. 6 frames."""
+    return [(dict(armour=True, pose=LANCE, lean=-2, orb=1), 260),
+            (dict(armour=True, pose=LANCE, lean=4, lines=8, orb=1), 60),
+            (dict(armour=True, pose=LANCE, lean=4, lines=6, orb=1), 160),
+            (dict(armour=True, pose=LANCE, lean=2, lines=2), 180),
+            (dict(armour=True, pose=LANCE, lean=1), 300),
+            (dict(armour=True, pose=None), 80)]
+
+
+def king_sweep():
+    """Crimson Sweep: the sceptre raised upright, swung down ahead to the level (smear arc; the hit on frame 1, the
+    wave is the game's own sprite), held, back up. 7 frames."""
+    hand = (LANCE["g"][0] + KING_OX, LANCE["g"][1] + KING_OY)
+    return [(dict(armour=True, pose=ARM_LIFT, orb=1, lean=-1), 260),
+            (dict(armour=True, pose=LANCE, arc=(hand, 64, -95, -175), lean=3), 70),
+            (dict(armour=True, pose=LANCE, arc=(hand, 64, -140, -178), lean=3), 90),
+            (dict(armour=True, pose=LANCE, lean=2), 90),
+            (dict(armour=True, pose=LANCE, lean=1), 90),
+            (dict(armour=True, pose=MID), 90),
+            (dict(armour=True, pose=None), 90)]
+
+
+def _voronoi(mask, n, seed):
+    """Cells of the opaque mask: a list of (cell mask image, centre)."""
+    rnd = random.Random(seed)
+    bb = mask.getbbox()
+    mp = mask.load()
+    pts = []
+    while len(pts) < n:
+        x, y = rnd.randint(bb[0], bb[2] - 1), rnd.randint(bb[1], bb[3] - 1)
+        if mp[x, y]:
+            pts.append((x, y))
+    cells = [Image.new("L", mask.size) for _ in pts]
+    cps = [c.load() for c in cells]
+    for y in range(bb[1], bb[3]):
+        for x in range(bb[0], bb[2]):
+            if mp[x, y]:
+                i = min(range(len(pts)), key=lambda k: (x - pts[k][0]) ** 2 + (y - pts[k][1]) ** 2)
+                cps[i][x, y] = 255
+    return [(c, pts[i]) for i, c in enumerate(cells) if c.getbbox()]
+
+
+KING_SHARDS = None
+
+
+def _king_mantle_frame(k):
+    """Off with the Mantle, frame k of 12: the crown flares and the king shakes (0-3), a flash (4), the mantle bursts
+    off in shards that fly back and burn out over the armoured king (5-9), the light settles (10-11)."""
+    global KING_SHARDS
+    if k < 5:
+        im = king_attack_frame(dict(pose=None, eye=1, orb=1, rays=2 + 2 * k, flash=0.8 if k == 4 else 0))
+        if k < 4:
+            sh = Image.new("RGBA", im.size)
+            sh.alpha_composite(im, (1 if k % 2 else -1, 0))
+            im = sh
+        return im
+    p2 = king_attack_frame(dict(armour=True, pose=None, eye=1 if k < 11 else 0, rays=max(0, 8 - 2 * (k - 5))))
+    if k >= 10:
+        return p2
+    if KING_SHARDS is None:
+        p1 = king_attack_frame(dict(pose=None))
+        b = king_attack_frame(dict(armour=True, pose=None))
+        a1, a2 = p1.load(), b.load()
+        m = Image.new("L", p1.size); mp = m.load()
+        for y in range(p1.height):
+            for x in range(p1.width):
+                if a1[x, y][3] and a1[x, y] != a2[x, y] and y > KING_OY + 34:
+                    mp[x, y] = 255
+        KING_SHARDS = (p1, _voronoi(m, 36, 23))
+    p1, cells = KING_SHARDS
+    t = k - 4                       # 1..5
+    rnd = random.Random(7)
+    out = p2.copy()
+    for cell, (cx, cy) in cells:
+        life = rnd.uniform(2.2, 5.0)
+        vx = 2.5 + rnd.uniform(0, 3) + (cx - KING_OX - 46) * 0.06
+        vy = -rnd.uniform(1.5, 4)
+        if t > life:
+            continue
+        dx, dy = round(vx * t * 2), round(vy * t * 2 + 1.2 * t * t)
+        piece = Image.new("RGBA", p1.size)
+        piece.paste(p1, (0, 0), cell)
+        piece = _tint(piece.crop(cell.getbbox()), (60, 14, 24), min(0.85, t / life))
+        bb = cell.getbbox()
+        out.alpha_composite(piece, (bb[0] + dx, bb[1] + dy))
+    return out
+
+
+def king_mantle():
+    """Off with the Mantle (invulnerable): shake 0-3, burst on 4 (KingBoss shakes), phase 2 from 5. 12 frames."""
+    ms = [60, 60, 60, 60, 80, 90, 90, 90, 90, 90, 250, 600]
+    return [(dict(fn=_king_mantle_frame, kw=dict(k=k)), ms[k]) for k in range(12)]
+
+
+KING_HEAP = None
+KING_SKIN = {tuple(c[:3]) for c in KA.SKIN + KA.SK4 + KA.BEARD}
+
+
+def _king_pillar(w, bright):
+    im = Image.new("RGBA", (KING_CW, KING_CH)); px = im.load()
+    cx = KING_OX + 44
+    for x in range(cx - w, cx + w + 1):
+        e = abs(x - cx) / max(1, w)
+        c = KING_GOLD_FX[3] if e < 0.3 else KING_GOLD_FX[2] if e < 0.7 else KING_GOLD_FX[1]
+        for y in range(0, KING_CH):
+            if e > 0.7 and (x + y) % 2:
+                continue
+            px[x, y] = c if bright or e < 0.7 else KING_GOLD_FX[0] if False else c
+    return im
+
+
+def _king_death_frame(k):
+    """The crown burns him out, frame k of 14: recoil (0), the veins blaze (1), light pours out and burns him white
+    in a pillar of gold (2-5), the empty armour falls to the floor in pieces, the sceptre tips over, the crown drops
+    on top (6-9), it lies there (10), the Eye goes out (11), fades (12), gone (13)."""
+    global KING_HEAP
+    floor = KING_CH - 1
+    if k <= 5:
+        base = king_attack_frame(dict(armour=True, pose=None, eye=1, orb=1, lean=-1 if k == 0 else 0,
+                                      rays=0 if k == 0 else 3 + k, flash=[0.3, 0.1, 0.25, 0.5, 0.75, 1.0][k]))
+        if k >= 2:
+            out = _king_pillar([3, 6, 9, 12][k - 2], k >= 4)
+            out.alpha_composite(base)
+            if k == 1 or k >= 2:
+                px = out.load()
+                for c in ((KING_OX + 43, KING_OY + 50), (KING_OX + 53, KING_OY + 52), (KING_OX + 36, KING_OY + 104)):
+                    _fx_rays(px, c, 3, 3 + k, KING_GOLD_FX[3], n=6, phase=0.2 * k)
+            return out
+        if k == 1:
+            px = base.load()
+            for c in ((KING_OX + 43, KING_OY + 50), (KING_OX + 53, KING_OY + 52), (KING_OX + 36, KING_OY + 104)):
+                _fx_rays(px, c, 3, 6, KING_GOLD_FX[3], n=6)
+        return base
+    if KING_HEAP is None:
+        full = king_attack_frame(dict(armour=True, pose=None))
+        staff = Image.new("RGBA", full.size)
+        staff.alpha_composite(KA.rig(True, None, KING_OX, KING_OY, KING_CW, KING_CH, no_arm=True))
+        fp, sp = full.load(), staff.load()
+        crown_box = (KING_OX + 33, 0, KING_OX + 56, KING_OY + 18)
+        arm = Image.new("L", full.size); am = arm.load()
+        for y in range(full.height):
+            for x in range(full.width):
+                c = fp[x, y]
+                if not c[3] or sp[x, y][3] or tuple(c[:3]) in KING_SKIN:
+                    continue
+                if crown_box[0] <= x < crown_box[2] and y < crown_box[3]:
+                    continue
+                if y < KING_OY + 35:                  # the head's outline and hair burn with it
+                    continue
+                if y < KING_OY + 40 and x > KING_OX + 44 and x < KING_OX + 56:   # the hair behind the head
+                    continue
+                am[x, y] = 255
+        crown = full.crop(crown_box)
+        burnt = _tint(full, (40, 26, 34), 0.35)
+        KING_HEAP = (burnt, _voronoi(arm, 28, 31), crown, crown_box)
+    burnt, cells, crown, cbox = KING_HEAP
+    out = Image.new("RGBA", (KING_CW, KING_CH))
+    T = (min(k, 15) - 5) * 90                  # ms since the collapse began (frames 6-15 are 90 ms each)
+    t = T / 215                                # the armour's fall in its own units (settled by ~4)
+    rnd = random.Random(3)
+    for cell, (cx, cy) in cells:
+        bb = cell.getbbox()
+        delay = (floor - bb[3]) / 120 * 0.8 + rnd.uniform(0, 0.4)
+        tt = max(0.0, t - delay)
+        fall = min(floor + 1 - bb[3], round(6 * tt * tt + 4 * tt))
+        drift = round((cx - KING_OX - 44) * 0.08 * min(tt, 2) + rnd.choice((-1, 0, 1)) * min(tt, 1))
+        piece = Image.new("RGBA", burnt.size)
+        piece.paste(burnt, (0, 0), cell)
+        out.alpha_composite(piece.crop(bb), (bb[0] + drift, bb[1] + fall))
+    # the sceptre burns away where it stands: whole pieces, top first, flaring pale before they go
+    if KING_STAFF_CELLS[0] is None:
+        st = KA.rig(True, None, KING_OX, KING_OY, KING_CW, KING_CH, no_arm=True)
+        m = Image.new("L", st.size); mp, sp = m.load(), st.load()
+        for y in range(st.height):
+            for x in range(st.width):
+                if sp[x, y][3]:
+                    mp[x, y] = 255
+        cs = sorted(_voronoi(m, 14, 9), key=lambda c: c[1][1])
+        KING_STAFF_CELLS[0] = (st, cs)
+    st, cs = KING_STAFF_CELLS[0]
+    for i, (cell, _) in enumerate(cs):
+        gone = 60 + 520 * i / len(cs)
+        if T >= gone:
+            continue
+        piece = Image.new("RGBA", st.size)
+        piece.paste(st, (0, 0), cell)
+        bb = cell.getbbox()
+        piece = piece.crop(bb)
+        if T > gone - 180:
+            piece = _tint(piece, (255, 244, 200), 0.75)
+        out.alpha_composite(piece, bb[:2])
+    # the crown falls off the burnt-out head and bounces along the floor before it lies still
+    cx, cy = _king_crown_at(T, cbox, crown)
+    cr = crown
+    if k >= 17:
+        cr = _tint(crown, (30, 20, 30), 0.5 if k == 17 else 0.6)
+    out.alpha_composite(cr, (round(cx), round(cy)))
+    if k == 18:
+        out = Image.blend(Image.new("RGBA", out.size), out, 0.5)
+    if k >= 19:
+        out = Image.new("RGBA", out.size)
+    return out
+
+
+KING_STAFF_CELLS = [None]
+
+
+def _king_crown_at(T, cbox, crown):
+    """Where the crown's top-left is T ms after the collapse: it drops from the head, hits the floor, bounces
+    (restitution 0.45, two bounces you can see), sliding forward a little each time, and lies still."""
+    bot = crown.getbbox()[3]
+    x, y = float(cbox[0] - 4), float(cbox[1])
+    vx, vy = -0.02, 0.0
+    g = 0.0011
+    ground = KING_CH - bot
+    t = 0
+    while t < T:
+        dt = 5
+        vy += g * dt
+        x += vx * dt
+        y += vy * dt
+        if y >= ground:
+            y = ground
+            vy = -vy * 0.45 if abs(vy) > 0.04 else 0.0
+            vx *= 0.6
+        t += dt
+    return x, y
+
+
+def king_death():
+    """The crown burns him out: about 4.9 s. Recoil, the veins blaze, a pillar of light burns him white (0-5); the
+    empty armour falls in pieces, the sceptre burns away, the crown drops and bounces (6-15, 90 ms each); it lies
+    there (16), the Eye goes out (17), fades (18), gone (19)."""
+    ms = [200, 300, 400, 300, 300, 250] + [90] * 10 + [700, 350, 350, 300]
+    return [(dict(fn=_king_death_frame, kw=dict(k=k)), ms[k]) for k in range(20)]
+
+
+def king_idle():
+    """Breathing slow and deep; the crown's Eye flares at the top of the breath. 12 x 200 ms."""
+    return [(dict(breath=(3 <= k < 9), glow=1 if 4 <= k < 8 else 0), 200) for k in range(12)]
+
+
+def king_walk():
+    """A slow royal glide, no feet shown: the body rises a pixel twice a cycle, the train ripples behind. 8 x 130 ms."""
+    f = []
+    for k in range(8):
+        f.append((dict(step=0.5 + 0.5 * math.sin(math.tau * k / 8), breath=(k % 4 == 2), ripple=k / 8), 130))
+    return f
+
+
+def king_still():
+    return trim(king_frame(dict()))
+
+
+KING = ("KingAurelian", "king_aurelian", king_frame, {"idle": king_idle, "walk": king_walk, "smash": king_smash,
+                                                      "edict": king_edict, "guard": king_guard, "mantle": king_mantle,
+                                                      "idle_p2": king_idle_p2, "walk_p2": king_walk_p2,
+                                                      "smash_p2": king_smash_p2, "charge": king_charge,
+                                                      "sweep": king_sweep, "death": king_death})
+
+
 GAME = os.path.join(ROOT, "Assets", "Resources", "Art", "Bosses")
-CENTRE = {"IronMarshal": (104, 192), "MotherOfMurmurs": (80, 160), "GraveGnawer": (90, 180), "EchoWyrm": (105, 256), "TheJailer": (72, 144), "EyelessSovereign": (64, 128), "AshenStag": (86, 172), "SerHalvard": (137, 220)}   # the wyrm: under its raised part   # body column, game canvas width
+CENTRE = {"IronMarshal": (104, 192), "MotherOfMurmurs": (80, 160), "GraveGnawer": (90, 180), "EchoWyrm": (105, 256), "TheJailer": (72, 144), "EyelessSovereign": (64, 128), "AshenStag": (86, 172), "SerHalvard": (137, 220), "HighSeer": (50, 100), "KingAurelian": (116, 232)}   # the wyrm: under its raised part   # body column, game canvas width
 
 def game_frame(folder, img):
     cx, w = CENTRE[folder]
@@ -4073,7 +5084,7 @@ def write(boss):
 
 if __name__ == "__main__":
     import sys
-    for boss in (MARSHAL, MOTHER, GNAWER, WYRM, JAILER, SOVEREIGN, STAG, HALVARD):
+    for boss in (MARSHAL, MOTHER, GNAWER, WYRM, JAILER, SOVEREIGN, STAG, HALVARD, SEER, KING):
         if len(sys.argv) < 2 or boss[0] in sys.argv[1:]:
             write(boss)
             if boss is GNAWER:   # the thrown bone of Bone Spit, a sprite of its own

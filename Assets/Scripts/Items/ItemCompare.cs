@@ -76,16 +76,16 @@ namespace Uncrowned.Items
         {
             float pw = then.PowerIndex / Mathf.Max(1e-4f, now.PowerIndex) - 1f;
             float tg = then.Toughness / Mathf.Max(1e-4f, now.Toughness) - 1f;
-            string P(float v) => Mathf.Abs(v) < 0.0005f ? "<color=#c6c0da>no change</color>"
+            string P(float v) => Mathf.Abs(v) < 0.0005f ? "<color=#bccdd4>no change</color>"
                 : $"<color={(v > 0 ? Up : Down)}>{(v > 0 ? "+" : "-")}{Mathf.Abs(v) * 100:0.#}%</color>";
-            summary = $"<color=#c6c0da>Power</color>  {P(pw)}      <color=#c6c0da>Toughness</color>  {P(tg)}";
+            summary = $"<color=#bccdd4>Power</color>  {P(pw)}      <color=#bccdd4>Toughness</color>  {P(tg)}";
             var list = new List<string>();
             foreach (var (label, get, kind, lowerBetter) in Lines)
             {
                 float d = get(then) - get(now);
                 if (Tiny(d, kind)) continue;
                 bool better = lowerBetter ? d < 0 : d > 0;
-                list.Add($"<color=#c6c0da>{label}</color> <color={(better ? Up : Down)}>{Delta(d, kind)}</color>");
+                list.Add($"<color=#bccdd4>{label}</color> <color={(better ? Up : Down)}>{Delta(d, kind)}</color>");
             }
             return list;
         }
@@ -97,16 +97,16 @@ namespace Uncrowned.Items
             var old = Inventory.Equipped(candidate.slot);
             if (old == candidate) return "";
             var lines = Changes(HeroStats.Current, HeroStats.Compute(wear: candidate), out string summary);
-            string head = old == null ? "<color=#eed878>IF YOU WEAR IT</color>  <color=#c6c0da>(slot empty)</color>"
-                : $"<color=#eed878>IF YOU WEAR IT</color> <color=#c6c0da>instead of</color> <color={Item.Hex(old.rarity)}>{old.DisplayName}</color>";
-            return head + "\n" + summary + "\n" + (lines.Count == 0 ? "<color=#c6c0da>Nothing about you would change.</color>" : string.Join("\n", lines));
+            string head = old == null ? "<color=#eed878>IF YOU WEAR IT</color>  <color=#bccdd4>(slot empty)</color>"
+                : $"<color=#eed878>IF YOU WEAR IT</color> <color=#bccdd4>instead of</color> <color={Item.Hex(old.rarity)}>{old.DisplayName}</color>";
+            return head + "\n" + summary + "\n" + (lines.Count == 0 ? "<color=#bccdd4>Nothing about you would change.</color>" : string.Join("\n", lines));
         }
 
         /// <summary>A dark outline under the text so small coloured numbers stay readable over the panel.</summary>
         static Text Ink(Text t)
         {
             var o = t.gameObject.AddComponent<Outline>();
-            o.effectColor = new Color(0.02f, 0.01f, 0.04f, 0.9f);
+            o.effectColor = new Color(0.007f, 0.026f, 0.032f, 0.9f);
             o.effectDistance = new Vector2(1.5f, -1.5f);
             return t;
         }
@@ -123,17 +123,17 @@ namespace Uncrowned.Items
             var then = worn ? HeroStats.Compute(takeOff: candidate.slot) : HeroStats.Compute(wear: candidate);
             var old = worn ? null : Inventory.Equipped(candidate.slot);
             string head = worn ? "IF YOU TAKE IT OFF"
-                : old == null ? $"IF YOU WEAR IT  <color=#c6c0da>(the {Item.SlotName(candidate.slot).ToLowerInvariant()} slot is empty)</color>"
-                : $"IF YOU WEAR IT  <color=#c6c0da>instead of</color> <color={Item.Hex(old.rarity)}>{old.DisplayName}</color> <color=#c6c0da>lv {old.level}{(old.upgrade > 0 ? " +" + old.upgrade : "")}</color>";
+                : old == null ? $"IF YOU WEAR IT  <color=#bccdd4>(the {Item.SlotName(candidate.slot).ToLowerInvariant()} slot is empty)</color>"
+                : $"IF YOU WEAR IT  <color=#bccdd4>instead of</color> <color={Item.Hex(old.rarity)}>{old.DisplayName}</color> <color=#bccdd4>lv {old.level}{(old.upgrade > 0 ? " +" + old.upgrade : "")}</color>";
             // Two lines of room: a long name ("Keen Worn Wraps of the Bear lv 3") wraps instead of being cut off.
-            var h = UiKit.Text(root, head, 20, new Vector2(0.5f, 1), new Vector2(0, -28), new Vector2(width, 52), TextAnchor.LowerLeft, UiKit.Gold);
+            var h = UiKit.Text(root, head, 20, new Vector2(0.5f, 1), new Vector2(0, -28), new Vector2(width, 52), TextAnchor.LowerLeft, UiKit.Accent);
             Ink(h).supportRichText = true;
             h.horizontalOverflow = HorizontalWrapMode.Wrap;
             var lines = Changes(now, then, out string summary);
             Ink(UiKit.Text(root, summary, 24, new Vector2(0.5f, 1), new Vector2(0, -74), new Vector2(width, 34), TextAnchor.MiddleLeft)).supportRichText = true;
             if (lines.Count == 0)
             {
-                UiKit.Text(root, "<color=#c6c0da>Nothing about you would change.</color>", 18, new Vector2(0.5f, 1), new Vector2(0, -100), new Vector2(width, 28), TextAnchor.MiddleLeft);
+                UiKit.Text(root, "<color=#bccdd4>Nothing about you would change.</color>", 18, new Vector2(0.5f, 1), new Vector2(0, -100), new Vector2(width, 28), TextAnchor.MiddleLeft);
                 return;
             }
             int perCol = Mathf.CeilToInt(lines.Count / 2f);

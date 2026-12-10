@@ -100,7 +100,7 @@ namespace Uncrowned.Core
                 for (float x = x0 + R(0.5f, 2f); x < x1; x += R(1.2f, 3.5f))
                 {
                     if (!Flat(x)) continue;
-                    float y = floorAt(x) + ArtKit.RoadDepth;
+                    float y = floorAt(x) + ArtKit.FarEdge;
                     bool grass = tufts.Count > 0 && rnd.NextDouble() < 0.5;
                     var sr = ArtKit.Place(root, grass ? tufts[rnd.Next(tufts.Count)] : edges[rnd.Next(edges.Count)], new Vector2(x, y - 1f / ArtKit.PPU), -34);
                     sr.flipX = rnd.NextDouble() < 0.5;

@@ -61,6 +61,12 @@ namespace Uncrowned.Core
             GameState.CurrentStageId = n.zone;
             if (n.IsTown) { SceneTransition.Load(zone); return; }
             GameState.CurrentLocation = n.index;
+            // A new location is a new run: Hell takes its keys again, or the hero goes on Normal.
+            if (!GameState.Enter(GameState.Difficulty))
+            {
+                GameState.Difficulty = 0;
+                Hud.Toast($"Not enough abyss keys for Hell: {Travel.Name(n)} on Normal");
+            }
             SceneTransition.LoadLocation(zone, n.index);
         }
     }

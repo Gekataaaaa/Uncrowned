@@ -45,6 +45,9 @@ namespace Uncrowned.UI
             return d <= c && d >= c - 4f ? Color.white : Color.clear;
         });
 
+        /// <summary>The dodge roll (Ctrl): an arrow that loops over itself.</summary>
+        public static Sprite Roll => Make("roll", DrawRoll);
+
         /// <summary>Padlock drawn over locked world-map nodes.</summary>
         public static Sprite Lock => Make("lock", DrawLock);
 
@@ -57,6 +60,19 @@ namespace Uncrowned.UI
                 for (int x = 8; x <= 23; x++) Set(p, x, y, Gold);
             Dot(p, 16, 12, 2f, Outline);            // keyhole
             Line(p, 16, 11, 16, 7, 0, Outline);
+        }
+
+        static void DrawRoll(Color[] p)
+        {
+            // A circular arrow: a thick arc around the centre with the head on its lower-right end.
+            const float cx = 15.5f, cy = 15.5f, r = 10f, end = 310f;
+            Arc(p, cx, cy, r, 3, 45, end, Sky);
+            Arc(p, cx, cy, r + 1, 0, 70, 200, Color.white);   // light along the outer top-left edge
+            float t = end * Mathf.Deg2Rad;
+            var tip = new Vector2(cx + r * Mathf.Cos(t), cy + r * Mathf.Sin(t));
+            var tan = new Vector2(-Mathf.Sin(t), Mathf.Cos(t));
+            var nrm = new Vector2(Mathf.Cos(t), Mathf.Sin(t));
+            Tri(p, tip + nrm * 6f, tip - nrm * 6f, tip + tan * 8f, Sky);
         }
 
         static void DrawCombo(Color[] p)
@@ -186,6 +202,19 @@ namespace Uncrowned.UI
                 if (thickness == 0) Set(p, Mathf.RoundToInt(x), Mathf.RoundToInt(y), c);
                 else Dot(p, x, y, thickness * 0.75f, c);
             }
+        }
+
+        /// <summary>Filled triangle.</summary>
+        static void Tri(Color[] p, Vector2 a, Vector2 b, Vector2 c, Color col)
+        {
+            static float S(Vector2 p1, Vector2 p2, Vector2 p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    var q = new Vector2(x, y);
+                    float d1 = S(q, a, b), d2 = S(q, b, c), d3 = S(q, c, a);
+                    if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) Set(p, x, y, col);
+                }
         }
 
         /// <summary>Arc from a0 to a1 degrees (0 = right, counter-clockwise).</summary>

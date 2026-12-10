@@ -21,7 +21,7 @@ namespace Uncrowned.Enemies
         {
             ["grave_gnawer"] = "GraveGnawer", ["iron_marshal"] = "IronMarshal", ["mother_of_murmurs"] = "MotherOfMurmurs",
             ["echo_wyrm"] = "EchoWyrm", ["the_jailer"] = "TheJailer", ["eyeless_sovereign"] = "EyelessSovereign",
-            ["ashen_stag"] = "AshenStag", ["ser_halvard"] = "SerHalvard",
+            ["ashen_stag"] = "AshenStag", ["ser_halvard"] = "SerHalvard", ["high_seer"] = "HighSeer",
         };
 
         /// <summary>Hold frames (first, last) of each swing and move: looped while it is telegraphed. A move with
@@ -57,6 +57,10 @@ namespace Uncrowned.Enemies
             // Ser Halvard (strike and charge_start share the Marshal's holds)
             ["sweep"] = new Vector2Int[] { new(2, 3) }, ["arc"] = new Vector2Int[] { new(2, 3) },
             ["guard"] = new Vector2Int[] { new(2, 3) },
+            // High Seer
+            ["storm"] = new Vector2Int[] { new(2, 3) }, ["prophecy"] = new Vector2Int[] { new(2, 3) },
+            ["halo"] = new Vector2Int[] { new(2, 3) }, ["blink"] = new Vector2Int[] { new(2, 3) },
+            ["visions"] = new Vector2Int[] { new(2, 4) },
         };
 
         /// <summary>The animation of each boss's moves (by folder); a move without one plays on the idle loop.</summary>
@@ -91,6 +95,11 @@ namespace Uncrowned.Enemies
             {
                 [BossMoves.Move.HalfLunge] = "charge_start", [BossMoves.Move.Wave] = "sweep", [BossMoves.Move.Arc] = "arc",
                 [BossMoves.Move.Guard] = "guard",
+            },
+            ["HighSeer"] = new()
+            {
+                [BossMoves.Move.Rain] = "storm", [BossMoves.Move.Prophecy] = "prophecy", [BossMoves.Move.Halo] = "halo",
+                [BossMoves.Move.Blink] = "blink", [BossMoves.Move.Summon] = "visions",
             },
             ["TheJailer"] = new()
             {

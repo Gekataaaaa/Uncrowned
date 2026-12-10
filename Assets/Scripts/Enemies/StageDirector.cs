@@ -58,7 +58,6 @@ namespace Uncrowned.Enemies
         void Start()
         {
             if (Layout == null) Init();
-            if (Rift.IsHere(stageId, locationIndex)) Rift.Start(Layout);
             var rng = new System.Random(Tier * 31 + 7);
             foreach (var g in Layout.spawns)
             {
@@ -67,7 +66,7 @@ namespace Uncrowned.Enemies
                 float step = n > 1 ? Mathf.Min(1.4f, (g.x1 - g.x0) / (n - 1)) : 0;
                 float x = n > 1 ? (g.x0 + g.x1) / 2f - step * (n - 1) / 2f : (g.x0 + g.x1) / 2f;
                 // Harder difficulties empower more groups.
-                bool eliteDone = !(g.elite || rng.NextDouble() < 0.15 * GameState.Difficulty || Rift.Has(RiftMod.Empowered) && rng.NextDouble() < 0.33);
+                bool eliteDone = !(g.elite || rng.NextDouble() < 0.15 * GameState.Difficulty);
                 for (int i = 0; i < n; i++, x += step)
                 {
                     var e = SpawnOne(i >= g.grunts, x, g.floor, rng);
@@ -88,7 +87,6 @@ namespace Uncrowned.Enemies
                 e = Enemy.Create(EnemyKind.Grunt, new Vector2(x, floor + (flies ? 2.4f : 1.5f)), player, look, flies);
             }
             e.ApplyTier(Tier);
-            Rift.Apply(e);
             return e;
         }
 
@@ -96,7 +94,6 @@ namespace Uncrowned.Enemies
         {
             if (player == null || player.IsDead || Layout == null) return;
             float px = player.transform.position.x;
-            if (Current != State.Cleared) Rift.Tick(Time.deltaTime);
 
             switch (Current)
             {
@@ -138,7 +135,6 @@ namespace Uncrowned.Enemies
         {
             Current = State.Cleared;
             GameState.MarkCleared(WorldMapData.LocationId(stageId, locationIndex));
-            if (Rift.Active && !Rift.Collapsed) { Rift.Finish(Tier, player.transform.position); GameFeel.Shake(0.2f, 0.3f); }
         }
 
         /// <summary>A portal opens on the floor at x and lets out `count` enemies that already know where the hero is.</summary>

@@ -98,8 +98,17 @@ namespace Uncrowned.Player
         public static void MaybeDrop(Enemies.EnemyKind kind, bool elite, Vector2 pos)
         {
             if (kind == Enemies.EnemyKind.Boss) ItemDrop.SpawnResource(TomeId(Rng.NextDouble() < 0.3 ? 2 : 1), pos);
-            else if (elite && Rng.NextDouble() < 0.15) ItemDrop.SpawnResource(TomeId(0), pos);
-            else if (Rng.NextDouble() < Core.Balance.TomeMonster) ItemDrop.SpawnResource(TomeId(0), pos);
+            else if (elite && Rng.NextDouble() < 0.15 * Core.Balance.Reward) ItemDrop.SpawnResource(TomeId(RollKind()), pos);
+            else if (Rng.NextDouble() < Core.Balance.TomeMonster * Core.Balance.Reward) ItemDrop.SpawnResource(TomeId(RollKind()), pos);
+        }
+
+        /// <summary>Minor, Greater or Ancient (Balance.TomeKind: 50 / 35 / 15%).</summary>
+        static int RollKind()
+        {
+            var w = Core.Balance.TomeKind;
+            float r = (float)Rng.NextDouble();
+            for (int i = 0; i < w.Length - 1; i++) { if (r < w[i]) return i; r -= w[i]; }
+            return w.Length - 1;
         }
     }
 }

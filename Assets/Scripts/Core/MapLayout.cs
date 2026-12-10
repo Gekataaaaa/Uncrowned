@@ -26,11 +26,14 @@ namespace Uncrowned.Core
     /// </summary>
     public static class MapLayout
     {
-        public static readonly Vector2 ArtSize = new(640, 1080);
+        public static readonly Vector2 ArtSize = new(1280, 1080);
+        /// <summary>The left part of the art that holds the road and the locations; the rest is plain zone art.</summary>
+        public const float RoadWidth = 640;
 
         static List<MapLoc> nodes;
         static Dictionary<string, MapLoc> byId;
         static readonly List<(int region, float y0, float y1)> regions = new();
+        static readonly Dictionary<string, (float y0, float y1)> zones = new();
 
         public static IReadOnlyList<MapLoc> Nodes { get { Load(); return nodes; } }
 
@@ -57,6 +60,17 @@ namespace Uncrowned.Core
             return (0, 0);
         }
 
+        /// <summary>The editor enters Play without a domain reload: read nodes.txt afresh each time (it is regenerated).</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetCache() { nodes = null; byId = null; regions.Clear(); zones.Clear(); }
+
+        /// <summary>The vertical strip of a zone's art on the map (map pixels), or null if nodes.txt has none.</summary>
+        public static (float y0, float y1)? ZoneSpan(string zone)
+        {
+            Load();
+            return zones.TryGetValue(zone, out var z) ? z : null;
+        }
+
         static void Load()
         {
             if (nodes != null) return;
@@ -78,6 +92,10 @@ namespace Uncrowned.Core
                     };
                     nodes.Add(n);
                     byId[n.Id] = n;
+                }
+                else if (f.Length >= 4 && f[0] == "zone")
+                {
+                    zones[f[1]] = (float.Parse(f[2], CultureInfo.InvariantCulture), float.Parse(f[3], CultureInfo.InvariantCulture));
                 }
                 else if (f.Length >= 4 && f[0] == "region")
                 {

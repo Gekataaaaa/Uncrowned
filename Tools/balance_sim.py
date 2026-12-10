@@ -11,10 +11,12 @@ Full progression balance model, level 1 to the end of Hell, with the game's own 
             by 1 + 0.08 x upgrade (Item.UpgradeMult); gems in sockets (Gems: tier 1..5 x TierMult).
   enchant   the Enchanter re-rolls the random affixes: an "invested" hero keeps re-rolling until he has
             the stats he wants; a plain one wears whatever dropped (random stats out of ~30).
-  monsters  Enemy.Create / ApplyTier / MakeElite with the curves below; tier = location tier (0..99)
-            on Normal, 100..149 Nightmare, 150..199 Hell (WorldMapData.PowerTier); levels 1..100, 101..125, 126..150.
+  monsters  Enemy.Create / ApplyTier / MakeElite with the curves below. One map of 100 locations, monster level
+            1..150 (Balance.MapLevel); power tier = that level on the old curve (WorldMapData.PowerTier, 0..198).
+            Hard and Hell keep the level and multiply health, damage and rewards (DifficultyHealth, DifficultyDamage, DifficultyReward).
+  walk      the hero replays a location while he is more than LAG levels under the next one ("levels").
 
-Three players per checkpoint (the boss of every zone, on Normal, Nightmare and Hell):
+Three players per checkpoint (the boss of every zone, the hero as the Normal walk left him, on Normal, Hard and Hell):
   plain     wears drops one zone old, mostly lower quality, little forging, few gems, never enchants;
   invested  forges, enchants, fills sockets with gems of the zone's tier  <- the balance target;
   max       Legendary everything, +10, Perfect gems, ideal rolls.
@@ -51,10 +53,10 @@ with open(os.path.join(ROOT, "Tools/layout_counts.csv"), encoding="utf-8") as f:
     COUNTS = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
 
 # ---------------------------------------------------------------- monster curves (Enemy.ApplyTier)
-# health and damage of a monster of tier t (0..149), relative to tier 0, and the flat multiplier for difficulty d.
+# health and damage of a monster of power tier t (0..198), relative to tier 0, times the difficulty's multiplier.
 # Keep in step with Enemy.ApplyTier.
-DIFF_HP = B["DifficultyHealth"]
-DIFF_DMG = B["DifficultyDamage"]
+HEALTH, DAMAGE = B["DifficultyHealth"], B["DifficultyDamage"]   # Normal, Hard, Hell: monsters' health, their damage
+REWARD = B["DifficultyReward"]   # and every reward
 
 
 def level_power(l):   # Balance.LevelPower
@@ -65,16 +67,31 @@ def mob_level_power(l):   # Balance.MobLevelPower
     return (1 + B["MobLevelPowerStep"]) ** max(0, l - B["LevelPowerFrom"])
 
 
-def power_tier(loc, d):   # WorldMapData.PowerTier
-    return loc if d == 0 else 50 + 50 * d + loc // 2
+def map_level(loc):   # Balance.MapLevel: monster level of map location loc (0..99)
+    over = max(0, loc - B["MapLevelFlat"]) / (99 - B["MapLevelFlat"])
+    return int(1 + loc + B["MapLevelExtra"] * over * over + 0.5)
+
+
+def power_tier(loc, d=0):   # WorldMapData.PowerTier: the same on every difficulty
+    return tier_of_level(map_level(loc))
+
+
+def boss_boost(level):   # Balance.BossBoost
+    k = min(1, max(0, (level - B["BossBoostFrom"]) / (B["BossBoostUntil"] - B["BossBoostFrom"])))
+    return B["BossHealthBoost"] + (B["BossHealthBoostLate"] - B["BossHealthBoost"]) * k
 
 
 def monster_hp(t, d, boss=False):
-    return mob_level_power(monster_level(t)) * (1 + B["MobHealthA"] * t + B["MobHealthB"] * t * t) * (B["BossDifficultyHealth"] if boss else DIFF_HP)[d]
+    return mob_level_power(monster_level(t)) * (1 + B["MobHealthA"] * t + B["MobHealthB"] * t * t) * HEALTH[d] * B["MobHealthBoost"] * (boss_boost(monster_level(t)) if boss else 1)
+
+
+def high_damage(level, boss=False):   # Balance.HighDamage: softer hits from HighFrom up to level 150
+    k = min(1, max(0, (level - B["HighFrom"]) / (MAX_LEVEL - B["HighFrom"])))
+    return 1 + ((B["HighBossDamage"] if boss else B["HighDamage"]) - 1) * k
 
 
 def monster_dmg(t, d, boss=False):
-    return mob_level_power(monster_level(t)) * (1 + B["MobDamageA"] * t + B["MobDamageB"] * t * t) * (B["BossDifficultyDamage"] if boss else DIFF_DMG)[d]
+    return high_damage(monster_level(t), boss) * mob_level_power(monster_level(t)) * (1 + B["MobDamageA"] * t + B["MobDamageB"] * t * t) * DAMAGE[d] * B["MobDamageBoost"]
 
 
 GRUNT_HP, BRUTE_HP, BOSS_HP = B["GruntHealth"], B["BruteHealth"], B["BossHealth"]     # Enemy.Create
@@ -82,7 +99,7 @@ GRUNT_DMG, BRUTE_DMG, BOSS_DMG = B["GruntDamage"], B["BruteDamage"], B["BossDama
 ELITE_HP, ELITE_DMG = B["EliteHealthMult"], B["EliteDamageMult"]                       # Enemy.MakeElite
 MAX_LEVEL = 150
 
-NAMES = ["Normal", "Nightmare", "Hell"]
+NAMES = ["Normal", "Hard", "Hell"]
 ZONES = ["1-1", "1-2", "1-3", "1-4", "1-5", "2-1", "2-2", "3-1", "3-2", "3-3"]
 COMMON, MAGIC, RARE, EPIC, LEGENDARY = 0, 1, 2, 3, 4
 
@@ -177,7 +194,7 @@ NOTABLE_GAIN = 1.3
 def passives(level):
     pts = level - 1
     o, d = pts * PASSIVE_BUILD["offence"] * NOTABLE_GAIN, pts * PASSIVE_BUILD["defence"] * NOTABLE_GAIN
-    return dict(dmg=0.02 * 0.4 * o, crit=0.008 * 0.2 * o, crit_mult=0.05 * 0.2 * o, speed=0.02 * 0.2 * o,
+    return dict(dmg=0.02 * 0.4 * o, crit=0.008 * 0.2 * o, crit_mult=0.04 * 0.2 * o, speed=0.02 * 0.2 * o,
                 execute=1.08 if pts * PASSIVE_BUILD["offence"] >= 11 else 1.0,
                 health=0.02 * 0.5 * d, dr=0.008 * 0.25 * d, armor=(3 + level // 10) * 0.25 * d)
 
@@ -234,7 +251,7 @@ def profile(kind, stage, ml):
         ench = 1.0
     else:
         il, q, up, gems, ench = ml, LEGENDARY, 10, (5, 1.0), 1.1
-    il = max(il, BEST_IL.get((kind, stage - 1), 0))
+    il = max([il] + [v for (k, st), v in BEST_IL.items() if k == kind and st < stage])
     il = min(il, HERO_LEVEL.get(stage, MAX_LEVEL))   # nothing drops above the hero's level (LootTable.DropLevel)
     BEST_IL[(kind, stage)] = il
     return il, q, up, ench, gems[0], gems[1]
@@ -243,27 +260,49 @@ def profile(kind, stage, ml):
 HERO_LEVEL = {}
 
 
+# The hero replays a location (on Normal) while he is more than LAG levels under the next one, at most MAX_PASSES times.
+LAG, MAX_PASSES = 1, 4
+
+
+def walk():
+    """One way over the map: (location, monster level, hero level on arrival, passes of it) for each of the 100."""
+    level, xp, out = 1, 0.0, []
+    for loc in range(100):
+        arrive, passes = level, 0
+        nxt = map_level(min(99, loc + 1))
+        while passes == 0 or (level < nxt - LAG and passes < MAX_PASSES):
+            xp += xp_for(loc, loc % 10 == 9)
+            passes += 1
+            while level < MAX_LEVEL and xp >= xp_to_next(level):
+                xp -= xp_to_next(level)
+                level += 1
+        out.append((loc, map_level(loc), arrive, passes))
+    return out, level
+
+
 def checkpoints():
-    """Hero level along the way (XP curve and monster XP from the location count model), per zone boss."""
-    level, xp = 1, 0.0
+    """Every zone boss on the three difficulties, the hero as the Normal walk left him (checkpoint stage 0..29 for the gear ramps)."""
+    w, _ = walk()
     out = []
     for d in range(3):
         for z in range(10):
-            for loc in range(1, 11):
-                t = power_tier(z * 10 + loc - 1, d)
-                xp += xp_for(z * 10 + loc - 1, loc == 10, d)
-                while level < MAX_LEVEL and xp >= xp_to_next(level):
-                    xp -= xp_to_next(level)
-                    level += 1
-            HERO_LEVEL[len(out)] = level
-            out.append((d, z, power_tier(z * 10 + 9, d), level))
+            stage = round(z * 29 / 9)
+            HERO_LEVEL[stage] = w[z * 10 + 9][2]
+            out.append((d, z, power_tier(z * 10 + 9), w[z * 10 + 9][2], stage))
     return out
 
 
+def tier_of_level(l):   # Balance.TierOfLevel
+    return l - 1 if l <= 100 else 100 + 2 * (l - 101)
+
+
+def location_of_level(l):   # Balance.LocationOfLevel
+    return next((t for t in range(100) if map_level(t) >= l), 99)
+
+
 def xp_to_next(l):   # Balance.XpToNext
-    return round(B["LevelXp"] * (1 + B["XpPerTier"] * (l - 1)) * (1 + B["CrowdPerLevel"] * (l - 1))
-                 * min(1, B["EarlyShare"] + (1 - B["EarlyShare"]) * (l - 1) / (B["EarlyUntil"] - 1))
-                 * (1 + B["GrindPerLevel"] * max(0, l - B["GrindFrom"])))
+    return round(B["LevelXp"] * (1 + B["XpPerTier"] * tier_of_level(l)) * (1 + B["CrowdPerLevel"] * location_of_level(l))
+                 * min(1, B["EarlyShare"] + (1 - B["EarlyShare"]) * (l - 1) / (B["EarlyUntil"] - 1)))
 
 
 def xp_for(loc, boss, d=0):   # Enemy.OnDied, StageDirector.Start (an extra elite in 15% x difficulty of the groups)
@@ -274,7 +313,7 @@ def xp_for(loc, boss, d=0):   # Enemy.OnDied, StageDirector.Start (an extra elit
     xp += c["elites"] * B["GruntXp"] * (B["EliteXpMult"] - 1)
     if boss:
         xp += B["BossXp"]
-    return xp * k * (1 + B["XpPerDifficulty"] * d)
+    return xp * k * REWARD[d]
 
 
 def row(kind, d, z, t, level, stage):
@@ -295,9 +334,9 @@ TARGET_BOSS_S, TARGET_BOSS_HITS = 75.0, 7.0
 def fit_curves():
     """Least squares (in log space) of the monster curves to what the invested hero needs at every
     checkpoint: boss dies in TARGET_BOSS_S, boss kills him in TARGET_BOSS_HITS hits."""
-    cps = list(enumerate(checkpoints()))
+    cps = checkpoints()
     need_hp, need_dmg = [], []
-    for stage, (d, z, t, level) in cps:
+    for d, z, t, level, stage in cps:
         a = row("invested", d, z, t, level, stage)
         need_hp.append((t, d, monster_hp(t, d, True) * TARGET_BOSS_S / a["boss_ttk"]))
         need_dmg.append((t, d, monster_dmg(t, d, True) * a["boss_hits"] / TARGET_BOSS_HITS))
@@ -338,14 +377,22 @@ def fit_curves():
 # Average per location of each zone: chests, secret chests, grunts, brutes, elites, ambush, portal enemies.
 LAYOUT = {z: tuple(sum(c[k] for c in COUNTS[i * 10:i * 10 + 10]) / 10 for k in ("chests", "secrets", "grunts", "brutes", "elites", "ambush", "portal"))
           for i, z in enumerate(ZONES)}
-BASE_RARITY = [70, 22, 6.5, 1.3, 0.2, 0.12]   # LootTable.BaseRarity
+def base_rarity(tier):   # LootTable.RarityWeights: Balance.RarityFirst -> RarityLast, monster level 1 -> 150
+    k = min(1, max(0, (monster_level(tier) - 1) / (MAX_LEVEL - 1)))
+    return [a + (b - a) * k for a, b in zip(B["RarityFirst"], B["RarityLast"])]
+
+
+def crystal_mult(tier, d=0):   # Balance.Crystals
+    return (1 + B["CrystalPerTier"] * tier) * REWARD[d]
+
+
 SALVAGE_CRYSTALS = B["SalvageCrystals"]         # TownServices.SalvageCrystals
 
 
 def salvage_avg(better, tier, d, boss=False):
-    w = BASE_RARITY[:]
+    w = base_rarity(tier)
     for r in range(1, 6):
-        w[r] *= better * (1 + d) * ((1 + tier * 0.02) if r >= 3 else 1)
+        w[r] *= better * REWARD[d]
     if boss:
         w[0] = w[1] = 0
     return sum(a * b for a, b in zip(w, SALVAGE_CRYSTALS)) / sum(w)
@@ -355,8 +402,8 @@ def crystals_per_location(zone, d):
     """Crystals one location pays on average: drops (elites 1-2, boss 5-8, chests) + salvaging every item."""
     ch, se, g, b, e, am, po = LAYOUT[zone]
     t = power_tier(ZONES.index(zone) * 10 + 5, d)
-    dm = 1 + 0.4 * d
-    drops = e * 1.5 + ch * 0.3 + se * B["SecretChestCrystals"] + 6.5 / 10
+    dm = REWARD[d]
+    drops = (e * 1.5 + ch * 0.3 + se * B["SecretChestCrystals"] + 6.5 / 10) * crystal_mult(t, d)
     items = [((g + am + po) * min(1, B["DropMonster"] * dm), 1, False), (b * min(1, B["DropBrute"] * dm), 1, False),
              (e * min(1, B["DropElite"] * dm), 2.5, False), (ch * min(1, B["DropChest"] * dm), 1.5, False), (se, 3, False), (2.5 / 10, 6, True)]
     return drops + sum(n * salvage_avg(m, t, d, bo) for n, m, bo in items)
@@ -364,7 +411,7 @@ def crystals_per_location(zone, d):
 
 def revive_price(z, d):
     """DeathScreen.Price for the middle of zone z (location tier z*10+5), first revive of a visit."""
-    return round([7, 9, 11][d] * B["RevivePriceGrowth"] ** ((z * 10 + 5) / 10))
+    return round(7 * REWARD[d] * B["RevivePriceGrowth"] ** ((z * 10 + 5) / 10))
 
 
 def crystals():
@@ -389,16 +436,12 @@ def gap():
 
 
 def levels():
-    """Hero level against monster level, one pass, location by location."""
-    level, xp, out = 1, 0.0, []
-    for t in range(100):
-        out.append((t + 1, level))
-        xp += xp_for(t, t % 10 == 9)
-        while level < MAX_LEVEL and xp >= xp_to_next(level):
-            xp -= xp_to_next(level)
-            level += 1
-    print("monster level : hero level on arrival (Normal, one pass)")
-    print("  ".join(f"{m}:{l}" for m, l in out if m in (2, 3, 5, 7, 10, 15) or m % 10 == 0))
+    """Monster level, hero level on arrival and passes, location by location (walk)."""
+    w, end = walk()
+    print(f"location: monster level / hero on arrival / passes (Normal; replays while more than {LAG} under the next location)")
+    for z in range(10):
+        print(f"{ZONES[z]:4} " + "  ".join(f"{ml:3}/{lv:3}/{p}" for _, ml, lv, p in w[z * 10:z * 10 + 10]))
+    print(f"passes {sum(p for *_, p in w)} for 100 locations, most on one {max(p for *_, p in w)}; hero level at the end {end}")
 
 
 def main():
@@ -417,7 +460,7 @@ def main():
     fit = len(sys.argv) > 1 and sys.argv[1] == "fit"
     print("hero: invested (forge, enchant, gems)  |  plain / max boss time and boss hits for contrast")
     print("diff      zone  mlvl  lvl  gear      | grunt  elite   boss  | hits: grunt elite boss | plain boss s/hits | max boss s/hits")
-    for stage, (d, z, t, level) in enumerate(checkpoints()):
+    for d, z, t, level, stage in checkpoints():
         a, p, m = (row(k, d, z, t, level, stage) for k in ("invested", "plain", "max"))
         print(f"{NAMES[d]:9} {ZONES[z]:5} {monster_level(t):4} {level:4}  {a['q']}{a['il']:>3}+{a['up']:<2}  |"
               f" {a['grunt_ttk']:5.2f}s {a['elite_ttk']:5.2f}s {a['boss_ttk']:5.1f}s |"
@@ -426,8 +469,9 @@ def main():
               + f"  | hit {a['hit']:>7,.0f}  hp {a['hp']:>9,.0f}  boss {BOSS_HP * monster_hp(t, d, True):>12,.0f}"
               + (f"   fit hp x{TARGET_BOSS_S / a['boss_ttk']:.2f} dmg x{a['boss_hits'] / TARGET_BOSS_HITS:.2f}" if fit else ""))
     need = sum(xp_to_next(l) for l in range(1, MAX_LEVEL))
-    total = sum(xp_for(t, loc == 10) for t in range(100) for loc in [t % 10 + 1])
-    print(f"\nXP: one Normal clear {total:,.0f}; level 1->{MAX_LEVEL} needs {need:,.0f}")
+    total = sum(xp_for(t, t % 10 == 9) for t in range(100))
+    w, end = walk()
+    print(f"\nXP: one Normal clear {total:,.0f}; level 1->{MAX_LEVEL} needs {need:,.0f}; the walk takes {sum(p for *_, p in w)} passes, ends at {end}")
 
 
 if __name__ == "__main__":

@@ -8,13 +8,16 @@ namespace Uncrowned.Enemies
 {
     /// <summary>
     /// King Aurelian, the final boss (stage 3-3). Rides on an <see cref="Enemy"/> (health, hits, HUD bar) but runs
-    /// his own fight. Frames: Resources/Art/Bosses/KingAurelian (Tools/ArtGen/king_anims.py), 164x116, feet at the bottom.
+    /// his own fight. Frames: Resources/Art/Bosses/KingAurelian (Tools/ArtGen/boss_anims.py, art in king_art.py), 232x150,
+    /// feet on the bottom row, frame times in its timings.txt.
     ///
     /// Phase 1, the old king in his mantle, barely moves:
     ///   Sceptre Smash (close), Edict of the Eye (a crimson eye opens under the hero, then a pillar of light),
     ///   Call the Guard (two halberdiers, at most two alive).
     /// At half health: Off with the Mantle (invulnerable), then phase 2, the old soldier, faster:
     ///   Sceptre Smash, Royal Charge (dash across the arena), Crimson Sweep (swing + a wave along the floor: jump it).
+    ///   In his armour he takes Balance.KingArmourTaken of every hit (20% less).
+    /// Between moves he plays idle / walk (idle_p2 / walk_p2 in phase 2); on death his own death frames stay behind.
     /// </summary>
     [RequireComponent(typeof(Enemy))]
     public class KingBoss : MonoBehaviour
@@ -22,16 +25,26 @@ namespace Uncrowned.Enemies
         const string Root = "Bosses/KingAurelian/";
         const float Px = 1f / ArtKit.PPU;
 
-        /// <summary>Frame times in ms, as Tools/ArtGen/king_anims.py wrote them (Art/Bosses/KingAurelian/timings.txt).</summary>
-        static readonly Dictionary<string, int[]> Times = new()
+        /// <summary>Frame times in ms, from Art/Bosses/KingAurelian/timings.txt (written by Tools/ArtGen/boss_anims.py).</summary>
+        static Dictionary<string, int[]> times;
+        static Dictionary<string, int[]> Times => times ??= LoadTimes();
+
+        static Dictionary<string, int[]> LoadTimes()
         {
-            ["smash"] = new[] { 300, 70, 160, 160, 200 },
-            ["edict"] = new[] { 160, 160, 180, 420, 70, 220, 140, 120 },
-            ["guard"] = new[] { 220, 90, 140, 160, 160, 300, 600 },
-            ["mantle"] = new[] { 60, 60, 60, 60, 80, 90, 90, 90, 90, 90, 250, 600 },
-            ["charge"] = new[] { 260, 60, 160, 180, 300, 80 },
-            ["sweep"] = new[] { 260, 70, 90, 90, 90, 90, 90 },
-        };
+            var t = new Dictionary<string, int[]>();
+            var txt = Resources.Load<TextAsset>("Art/" + Root + "timings");
+            if (txt == null) return t;
+            foreach (var line in txt.text.Split('\n'))
+            {
+                int c = line.IndexOf(':');
+                if (c <= 0) continue;
+                var ms = line.Substring(c + 1).Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                var a = new int[ms.Length];
+                for (int i = 0; i < ms.Length; i++) a[i] = int.Parse(ms[i]);
+                t[line.Substring(0, c).Trim()] = a;
+            }
+            return t;
+        }
 
         public float maxHealth = 1400f;
 
@@ -42,7 +55,9 @@ namespace Uncrowned.Enemies
         Health target;
         Rigidbody2D rb;
         SpriteRenderer body;
-        Sprite idle;
+        string loopAnim;          // idle or walk (with _p2 in phase 2) between moves
+        int loopFrame;
+        float loopLeft;
 
         int phase = 1;
         bool busy;
@@ -64,9 +79,9 @@ namespace Uncrowned.Enemies
             body = transform.Find("Body").GetComponent<SpriteRenderer>();
             target = enemy.Target;
             hp.SetMax(hp.max * 1.5f);   // the final boss: a boss of its tier (Enemy.ApplyTier), half again as tough
-            idle = ArtKit.Sprite(Root + "idle_p1");
-            body.sprite = idle;
+            body.sprite = ArtKit.Sprite($"{Root}idle/idle_0");
             hp.Died += () => { foreach (var g in guards) if (g != null) g.Health.TakeDamage(g.Health.max * 100f); };
+            hp.Died += LeaveDeath;
             nextAttack = Time.time + 1.2f;
             nextGuard = Time.time + 4f;
         }
@@ -76,6 +91,7 @@ namespace Uncrowned.Enemies
 
         void Update()
         {
+            if (!hp.IsDead && !busy) Loop();
             if (hp.IsDead || busy || !TargetAlive) return;
             Face();
 
@@ -117,6 +133,39 @@ namespace Uncrowned.Enemies
             }
         }
 
+        /// <summary>Idle or walk by speed between moves, looping.</summary>
+        void Loop()
+        {
+            string want = (Mathf.Abs(rb.linearVelocity.x) > 0.1f ? "walk" : "idle") + (phase == 2 ? "_p2" : "");
+            if (!Times.TryGetValue(want, out var t)) return;
+            if (want != loopAnim) { loopAnim = want; loopFrame = 0; loopLeft = t[0] / 1000f; Show(); return; }
+            loopLeft -= Time.deltaTime;
+            if (loopLeft > 0) return;
+            loopFrame = (loopFrame + 1) % t.Length;
+            loopLeft += t[loopFrame] / 1000f;
+            Show();
+        }
+
+        void Show() => body.sprite = ArtKit.Sprite($"{Root}{loopAnim}/{loopAnim}_{loopFrame}");
+
+        /// <summary>The death frames play where the king fell (the burnt-out armour, the bouncing crown), then go.</summary>
+        void LeaveDeath()
+        {
+            if (!Times.TryGetValue("death", out var t)) return;
+            var go = new GameObject("King Aurelian death");
+            go.transform.position = body.transform.position;
+            go.transform.localScale = transform.localScale;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sortingOrder = body.sortingOrder;
+            sr.sortingLayerID = body.sortingLayerID;
+            sr.sharedMaterial = body.sharedMaterial;
+            sr.flipX = body.flipX;
+            var d = go.AddComponent<BossDeath>();
+            d.frames = new Sprite[t.Length];
+            d.times = new float[t.Length];
+            for (int i = 0; i < t.Length; i++) { d.frames[i] = ArtKit.Sprite($"{Root}death/death_{i}"); d.times[i] = t[i] / 1000f; }
+        }
+
         void Face()
         {
             if (Mathf.Abs(ToTarget) > 0.2f) dir = Mathf.Sign(ToTarget);
@@ -132,7 +181,7 @@ namespace Uncrowned.Enemies
             yield return attack;
             busy = false;
             moveX = 0;
-            body.sprite = idle;
+            loopAnim = null;          // back to idle / walk from its first frame
             nextAttack = Time.time + (phase == 1 ? Balance.KingPause : Balance.KingPauseRage);
         }
 
@@ -162,11 +211,11 @@ namespace Uncrowned.Enemies
 
         IEnumerator Smash()
         {
-            yield return Play("smash", i =>
+            yield return Play(phase == 1 ? "smash" : "smash_p2", i =>
             {
                 if (i == 2)
                 {
-                    HitFront(0.5f, 4.4f, (phase == 1 ? 240f : 300f) * DamageScale);
+                    HitFront(0.5f, 4.4f * Balance.BossAoe, (phase == 1 ? 240f : 300f) * DamageScale);
                     GameFeel.Shake(0.3f, 0.3f);
                 }
             });
@@ -178,7 +227,7 @@ namespace Uncrowned.Enemies
             SpriteRenderer eye = null, beam = null;
             yield return Play("edict", i =>
             {
-                if (i == 2) eye = Effect("fx/floor_eye_0", x, 4.5f, 2);
+                if (i == 2) eye = Effect("fx/floor_eye_0", x, 6.5f, 2);
                 if (i == 3) eye.sprite = ArtKit.Sprite(Root + "fx/floor_eye_1");
                 if (i >= 4)
                 {
@@ -188,7 +237,7 @@ namespace Uncrowned.Enemies
                 if (i == 5)
                 {
                     GameFeel.Shake(0.2f, 0.25f);
-                    if (TargetAlive && Mathf.Abs(target.transform.position.x - x) < 0.9f) target.TakeDamage(300f * DamageScale, true);
+                    if (TargetAlive && Mathf.Abs(target.transform.position.x - x) < 0.9f * Balance.BossAoe) target.TakeDamage(300f * DamageScale, true);
                 }
             });
             if (eye != null) Destroy(eye.gameObject);
@@ -230,7 +279,8 @@ namespace Uncrowned.Enemies
                 if (i == 5)
                 {
                     phase = 2;
-                    idle = ArtKit.Sprite(Root + "idle_p2");
+                    var before = hp.incoming;   // the old armour: every hit lands 20% weaker
+                    hp.incoming = (h, a) => (before != null ? before(h, a) : a) * Balance.KingArmourTaken;
                 }
             });
             hp.Invulnerable = false;
@@ -251,7 +301,7 @@ namespace Uncrowned.Enemies
         {
             yield return Play("sweep", i =>
             {
-                if (i == 1) HitFront(0.3f, 3.6f, 220f * DamageScale);
+                if (i == 1) HitFront(0.3f, 3.6f * Balance.BossAoe, 220f * DamageScale);
                 if (i == 2)
                 {
                     var w = Effect("fx/wave", transform.position.x + dir * 2.5f, 0, 6);

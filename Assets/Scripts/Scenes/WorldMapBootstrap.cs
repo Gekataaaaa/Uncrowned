@@ -18,12 +18,23 @@ namespace Uncrowned.Scenes
     /// </summary>
     public class WorldMapBootstrap : MonoBehaviour
     {
-        const float MinZoom = 2f, MaxZoom = 6f;
+        const float MaxZoom = 6f;
+        /// <summary>Screen width the location panel covers on the right (the map's plain art runs on under it).</summary>
+        const float PanelCover = 680f;
+        /// <summary>The zoom at which the whole road of a zone fits left of the panel; the map never zooms out past it.</summary>
+        float FitZoom => Mathf.Max(1f, (viewport.rect.width - PanelCover) / MapLayout.RoadWidth);
+        float lastViewW;
+        /// <summary>Where to centre while the canvas settles to its real size (it may not have it at Start).</summary>
+        MapLoc centreOn;
+        /// <summary>Frames the view keeps re-centring on centreOn; a drag or the wheel ends it at once.</summary>
+        int settleFrames = 15;
 
         RectTransform viewport, content;
-        float zoom = 4f;
+        float zoom = 2f;
         Text regionHeader, infoRegion, infoTitle, infoBody, infoStatus, infoLoot;
-        Button enterButton, riftButton;
+        Button enterButton;
+        /// <summary>Difficulty picked in the location window for the next run (GameState.Enter takes it, and Hell's keys).</summary>
+        readonly Button[] difficultyButtons = new Button[3];
         MapLoc selected;
         RectTransform marker;
         readonly Dictionary<string, Image> nodeImages = new();
@@ -77,8 +88,8 @@ namespace Uncrowned.Scenes
             content.pivot = new Vector2(0, 1);
             mapImg.raycastTarget = false;
 
-            BuildRoads();
             BuildFog();
+            BuildRoads();
             foreach (var n in MapLayout.Nodes) BuildNode(n);
             var markerImg = UiKit.Image(content, "Hero Marker", Color.white, new Vector2(0, 1), Vector2.zero, new Vector2(11, 13), ArtKit.Sprite("WorldMap/Icons/hero_marker"));
             marker = markerImg.rectTransform;
@@ -86,48 +97,22 @@ namespace Uncrowned.Scenes
             markerImg.raycastTarget = false;
 
             // Region name of what is in view, top centre.
-            regionHeader = UiKit.Banner(root, "", new Vector2(0.5f, 1), new Vector2(-300, -205), 640, 28);
+            regionHeader = UiKit.Banner(root, "", new Vector2(0.5f, 1), new Vector2(-PanelCover / 2f, -52), 640, 28);
 
             BuildPanel(root);
-            if (overlay)
-            {
-                UiKit.Button(root, "Back (M)", new Vector2(0, 1), new Vector2(140, -50), new Vector2(220, 56), CloseOverlay, 22);
-                UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), CloseOverlay);
-            }
-            else
-                UiKit.Button(root, "Main Menu", new Vector2(0, 1), new Vector2(140, -50), new Vector2(220, 56),
-                    () => SceneTransition.Load(GameState.MainMenuScene), 22);
-            UiKit.Button(root, "Inventory (I)", new Vector2(0, 1), new Vector2(390, -50), new Vector2(240, 56), () => InventoryUi.Toggle(), 22);
-            UiKit.Button(root, "Passives (K)", new Vector2(0, 1), new Vector2(620, -50), new Vector2(200, 56), () => SkillTreeUi.Toggle(), 22);
-            UiKit.Button(root, "Shop", new Vector2(0, 1), new Vector2(810, -50), new Vector2(160, 56), ShopUi.Open, 22);
-            // Difficulty: its own map progress, stronger monsters, better loot. Opens after the king falls.
-            if (!overlay)
-                for (int d = 0; d < GameState.DifficultyNames.Length; d++)
-                {
-                    int dd = d;
-                    bool open = d <= GameState.MaxDifficulty;
-                    var b = UiKit.Button(root, open ? GameState.DifficultyNames[d] : GameState.DifficultyNames[d] + " (locked)", new Vector2(0.5f, 1),
-                        new Vector2(-330 + d * 190, -130), new Vector2(180, 50), () =>
-                        {
-                            GameState.Difficulty = dd;
-                            SceneTransition.Load(GameState.WorldMapScene);
-                        }, 18);
-                    b.interactable = open && d != GameState.Difficulty;
-                    if (d == GameState.Difficulty) b.GetComponentInChildren<Text>().color = new Color(1f, 0.55f, 0.45f);
-                }
-            // Purse, top-left under the buttons.
-            var purse = UiKit.Inset(root, "Purse", new Vector2(0, 1), new Vector2(260, -120), new Vector2(480, 48));
-            UiKit.Image(purse.transform, "Gold", Color.white, new Vector2(0, 0.5f), new Vector2(30, 0), new Vector2(30, 30), UiKit.Skin("i_gold")).raycastTarget = false;
-            UiKit.Text(purse.transform, GameState.Gold.ToString("N0"), 24, new Vector2(0, 0.5f), new Vector2(130, 0), new Vector2(160, 40), TextAnchor.MiddleLeft, new Color(0.93f, 0.85f, 0.47f));
-            UiKit.Image(purse.transform, "Crystals", Color.white, new Vector2(0, 0.5f), new Vector2(250, 0), new Vector2(30, 30), UiKit.Skin("i_crystal")).raycastTarget = false;
-            UiKit.Text(purse.transform, GameState.Crystals.ToString("N0"), 24, new Vector2(0, 0.5f), new Vector2(350, 0), new Vector2(160, 40), TextAnchor.MiddleLeft, new Color(0.82f, 0.66f, 1f));
-            TextPlate.Add(UiKit.Text(root, "Drag - move the map   |   Wheel - zoom   |   Click - pick a location   |   Enter - play", 20,
-                new Vector2(0.5f, 0), new Vector2(-280, 30), new Vector2(1200, 30), color: UiKit.Muted));
+            // No buttons or purse on the map: Esc (main menu / back), I, K and M work from the keyboard.
+            if (overlay) UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), CloseOverlay);
+            var hint = UiKit.Text(root, "Drag - move the map   |   Wheel - zoom   |   Enter - play   |   I - inventory   |   K - passives   |   " + (overlay ? "M - back" : "Esc - main menu"), 20,
+                new Vector2(0.5f, 0), new Vector2(-PanelCover / 2f, 30), new Vector2(1200, 30), color: UiKit.Muted);
+            hint.horizontalOverflow = HorizontalWrapMode.Overflow;   // one line, at any UI scale step
+            TextPlate.Add(hint);
 
             bool inTown = WorldMapData.Get(GameState.CurrentStageId)?.kind == NodeKind.Town;
             var start = MapLayout.Get(inTown ? GameState.CurrentStageId + "#0" : GameState.CurrentLocationId)
                         ?? MapLayout.Get("1-1#1");
-            ApplyZoom(zoom, null);
+            lastViewW = viewport.rect.width;
+            centreOn = start;
+            ApplyZoom(FitZoom, null);
             CenterOn(start);
             Select(start);
             PlaceMarker(start);
@@ -135,22 +120,31 @@ namespace Uncrowned.Scenes
 
         void BuildPanel(Transform root)
         {
-            var panel = UiKit.Frame(root, "Info", new Vector2(1, 0.5f), new Vector2(-300, 0), new Vector2(560, 1000));
+            var panel = UiKit.Frame(root, "Info", new Vector2(1, 0.5f), new Vector2(-PanelCover / 2f, 0), new Vector2(PanelCover - 40, 1000));
             var p = panel.transform;
-            infoRegion = UiKit.Text(p, "", 22, new Vector2(0.5f, 1), new Vector2(0, -44), new Vector2(500, 36), color: UiKit.Muted);
-            infoTitle = UiKit.Text(p, "", 32, new Vector2(0.5f, 1), new Vector2(0, -110), new Vector2(510, 90), color: UiKit.Gold);
+            // One text column, centred: the body and the loot share its left edge, 15 in from the inset.
+            // Boxes leave room for the next crisp size up (text is 1.5x bigger at the x2/3 UI step).
+            const float Col = PanelCover - 100;
+            infoRegion = UiKit.Text(p, "", 22, new Vector2(0.5f, 1), new Vector2(0, -48), new Vector2(Col, 32), color: UiKit.Muted);
+            infoTitle = UiKit.Text(p, "", 32, new Vector2(0.5f, 1), new Vector2(0, -94), new Vector2(Col, 56), color: UiKit.Accent);
             infoTitle.font = UiKit.TitleFont;
-            UiKit.Divider(p, new Vector2(0.5f, 1), new Vector2(0, -152), 480);
-            UiKit.Inset(p, "Loot Inset", new Vector2(0.5f, 1), new Vector2(0, -520), new Vector2(520, 400));
-            infoBody = UiKit.Text(p, "", 22, new Vector2(0.5f, 1), new Vector2(0, -243), new Vector2(490, 150), TextAnchor.UpperLeft);
-            UiKit.Text(p, "LOOT", 22, new Vector2(0.5f, 1), new Vector2(0, -335), new Vector2(490, 30), TextAnchor.UpperLeft, UiKit.Muted);
-            infoLoot = UiKit.Text(p, "", 20, new Vector2(0.5f, 1), new Vector2(0, -530), new Vector2(490, 360), TextAnchor.UpperLeft);
+            infoTitle.resizeTextForBestFit = true;   // long names shrink to one line instead of running into the divider
+            infoTitle.resizeTextMaxSize = 32;
+            infoTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Divider(p, new Vector2(0.5f, 1), new Vector2(0, -134), Col);
+            infoBody = UiKit.Text(p, "", 22, new Vector2(0.5f, 1), new Vector2(0, -205), new Vector2(Col, 120), TextAnchor.UpperLeft);
+            UiKit.Inset(p, "Loot Inset", new Vector2(0.5f, 1), new Vector2(0, -505), new Vector2(Col + 30, 450));
+            UiKit.Text(p, "LOOT", 22, new Vector2(0.5f, 1), new Vector2(0, -300), new Vector2(Col, 30), TextAnchor.MiddleLeft, UiKit.Muted);
+            infoLoot = UiKit.Text(p, "", 20, new Vector2(0.5f, 1), new Vector2(0, -522), new Vector2(Col, 390), TextAnchor.UpperLeft);
             infoLoot.supportRichText = true;
-            infoStatus = UiKit.Text(p, "", 22, new Vector2(0.5f, 0), new Vector2(0, 170), new Vector2(490, 40), color: UiKit.Muted);
-            enterButton = UiKit.Button(p, "Enter", new Vector2(0.5f, 0), new Vector2(-122, 95), new Vector2(250, 72), Enter);
-            // Abyssal Rift: a timed run of a cleared location with two modifiers (Core/Rift.cs).
-            riftButton = UiKit.Button(p, "Abyssal Rift", new Vector2(0.5f, 0), new Vector2(132, 95), new Vector2(250, 72), EnterRift, 24);
-            riftButton.GetComponent<UnityEngine.UI.Image>().color = new Color(0.85f, 0.7f, 1f);
+            // Bottom block, centred: difficulty, status, Enter.
+            for (int d = 0; d < difficultyButtons.Length; d++)
+            {
+                int dd = d;
+                difficultyButtons[d] = UiKit.Button(p, "", new Vector2(0.5f, 0), new Vector2(-190 + d * 190, 236), new Vector2(180, 48), () => PickDifficulty(dd), 18);
+            }
+            infoStatus = UiKit.Text(p, "", 22, new Vector2(0.5f, 0), new Vector2(0, 176), new Vector2(Col, 40), color: UiKit.Muted);
+            enterButton = UiKit.Button(p, "Enter", new Vector2(0.5f, 0), new Vector2(0, 98), new Vector2(320, 72), Enter);
         }
 
         // ---------------------------------------------------------------- map contents
@@ -187,18 +181,17 @@ namespace Uncrowned.Scenes
                 }
         }
 
-        /// <summary>Dark veil over every region whose first zone is still locked.</summary>
+        /// <summary>
+        /// Zones not open yet are drawn 2x darker (a black veil of 1/2). Built before the roads and the stops,
+        /// so those stay as bright as they are.
+        /// </summary>
         void BuildFog()
         {
-            for (int r = 0; r < WorldMapData.Regions.Length; r++)
+            foreach (var z in WorldMapData.Nodes)
             {
-                MapNode first = null;
-                foreach (var z in WorldMapData.Nodes)
-                    if (z.region == r && z.kind != NodeKind.Town) { first = z; break; }
-                if (first == null || WorldMapData.IsUnlocked(first)) continue;
-                var (y0, y1) = MapLayout.RegionSpan(r);
-                var fog = UiKit.Image(content, "Fog " + r, new Color(0.04f, 0.03f, 0.07f, 0.72f), new Vector2(0, 1),
-                    new Vector2(MapLayout.ArtSize.x / 2f, -(y0 + y1) / 2f), new Vector2(MapLayout.ArtSize.x, y1 - y0));
+                if (z.kind == NodeKind.Town || WorldMapData.IsUnlocked(z) || MapLayout.ZoneSpan(z.id) is not { } span) continue;
+                var fog = UiKit.Image(content, "Fog " + z.id, new Color(0, 0, 0, 1f - 1f / 2f), new Vector2(0, 1),
+                    new Vector2(MapLayout.ArtSize.x / 2f, -(span.y0 + span.y1) / 2f), new Vector2(MapLayout.ArtSize.x, span.y1 - span.y0));
                 fog.raycastTarget = false;
             }
         }
@@ -235,13 +228,15 @@ namespace Uncrowned.Scenes
         public void Pan(Vector2 screenDelta)
         {
             // UI units on the canvas -> content moves by the same amount.
+            settleFrames = 0;
             content.anchoredPosition += screenDelta / RootScale;
             Clamp();
         }
 
         public void ZoomAt(float steps, Vector2 screenPos)
         {
-            float z = Mathf.Clamp(zoom + steps, MinZoom, MaxZoom);
+            settleFrames = 0;
+            float z = Mathf.Clamp(zoom + steps, FitZoom, MaxZoom);
             if (Mathf.Approximately(z, zoom)) return;
             ApplyZoom(z, screenPos);
         }
@@ -266,8 +261,8 @@ namespace Uncrowned.Scenes
         void CenterOn(MapLoc n)
         {
             if (n == null) return;
-            // The info panel covers the right 600 units: centre in what is left.
-            float visibleW = viewport.rect.width - 600f;
+            // The info panel covers the right of the screen: centre in what is left.
+            float visibleW = viewport.rect.width - PanelCover;
             content.anchoredPosition = new Vector2(visibleW / 2f - n.px.x * zoom, -(viewport.rect.height / 2f - n.px.y * zoom));
             Clamp();
         }
@@ -277,15 +272,36 @@ namespace Uncrowned.Scenes
             float w = MapLayout.ArtSize.x * zoom, h = MapLayout.ArtSize.y * zoom;
             float vw = viewport.rect.width, vh = viewport.rect.height;
             var p = content.anchoredPosition;
-            // Leave room for the panel on the right so the right edge of the map can come out from under it.
-            float minX = Mathf.Min(0, vw - 600f - w), maxX = Mathf.Max(0, vw - 600f - w) / 2f;
-            p.x = w + 600f < vw ? (vw - 600f - w) / 2f : Mathf.Clamp(p.x, minX, maxX);
+            // The map's left edge stays at the screen's left edge; its plain right part runs on under the panel.
+            // At the fit zoom the whole road is in view: nothing to pan sideways.
+            p.x = zoom <= FitZoom + 0.001f ? 0 : Mathf.Clamp(p.x, Mathf.Min(0, vw - w), 0);
             p.y = h < vh ? -(vh - h) / 2f : Mathf.Clamp(p.y, 0, h - vh);
             content.anchoredPosition = p;
         }
 
         void Update()
         {
+            // First frames: the canvas may still be getting its size, so stay on the start location.
+            if (settleFrames > 0 && centreOn != null)
+            {
+                settleFrames--;
+                lastViewW = viewport.rect.width;
+                ApplyZoom(FitZoom, null);
+                CenterOn(centreOn);
+            }
+            // Later the window or the UI scale step changed: a map at the fit zoom (or now below it) follows
+            // the new fit, keeping the map point in the middle of the visible part where it is.
+            else if (!Mathf.Approximately(viewport.rect.width, lastViewW))
+            {
+                float oldFit = Mathf.Max(1f, (lastViewW - PanelCover) / MapLayout.RoadWidth);
+                lastViewW = viewport.rect.width;
+                Vector2 mid = new((lastViewW - PanelCover) / 2f, -viewport.rect.height / 2f);
+                Vector2 point = (mid - content.anchoredPosition) / zoom;
+                if (zoom < FitZoom || Mathf.Approximately(zoom, oldFit)) ApplyZoom(FitZoom, null);
+                content.anchoredPosition = mid - point * zoom;
+                Clamp();
+            }
+
             // Region in the middle of the view.
             float centreY = (content.anchoredPosition.y + viewport.rect.height / 2f) / zoom;
             regionHeader.text = WorldMapData.Regions[MapLayout.RegionAt(centreY)].ToUpperInvariant();
@@ -335,9 +351,11 @@ namespace Uncrowned.Scenes
                 infoBody.text = town.description;
                 infoLoot.text = "Town: rest, the forge and the merchant. No monsters.";
                 bool open = Unlocked(n);
-                infoStatus.text = open ? "A safe place to rest" : "Locked - defeat the boss of " + WorldMapData.Get(town.requires)?.title + " first";
+                var gate = MapLayout.Get(WorldMapData.TownGate(town) ?? "");
+                infoStatus.text = open ? "A safe place to rest"
+                    : "Locked - clear " + (gate != null ? WorldMapData.LocationName(WorldMapData.Get(gate.zone), gate.index) : "the road to it") + " first";
                 enterButton.interactable = open;
-                riftButton.interactable = false;
+                ShowDifficulty(false);
                 return;
             }
 
@@ -347,31 +365,45 @@ namespace Uncrowned.Scenes
             infoTitle.text = WorldMapData.LocationName(zone, n.index);
             int tier = WorldMapData.PowerTier(n.zone, n.index);
             infoBody.text = (n.IsBoss ? "Boss lair: " + StageTheme.For(n.zone).bossName + ".\n" : "") + zone.description
-                            + $"\n<color=#b8a8d8>Monster level {LootTable.MonsterLevel(tier)}</color>";
+                            + $"\n<color=#a6c4cc>Monster level {LootTable.MonsterLevel(tier)}</color>";
             infoBody.supportRichText = true;
             infoLoot.text = LootTable.Preview(n.zone, n.index);
 
             if (!WorldMapData.IsUnlocked(zone)) infoStatus.text = "Locked - clear " + WorldMapData.Get(zone.requires)?.title.Replace("  ", " ") + " first";
             else if (!unlocked) infoStatus.text = "Locked - clear a location next to it first";
-            else if (Cleared(n))
-            {
-                float best = Rift.Best(n.zone, n.index);
-                infoStatus.text = n.IsBoss ? "Cleared - farm it again"
-                    : "Cleared  |  best rift time " + (best > 0 ? Rift.Clock(best) : "-");
-            }
-            else infoStatus.text = "Not cleared";
+            else infoStatus.text = Cleared(n) ? (n.IsBoss ? "Cleared - farm it again" : "Cleared") : "Not cleared";
             enterButton.interactable = unlocked && zone.playable;
-            riftButton.interactable = unlocked && zone.playable && !n.IsBoss && Cleared(n);
+            ShowDifficulty(true);
         }
 
-        void EnterRift()
+        void PickDifficulty(int d)
         {
-            if (selected == null || !riftButton.interactable) return;
-            Rift.Begin(selected.zone, selected.index);
-            Time.timeScale = 1f;
-            GameState.CurrentStageId = selected.zone;
-            GameState.CurrentLocation = selected.index;
-            SceneTransition.LoadLocation(WorldMapData.Get(selected.zone), selected.index);
+            GameState.Difficulty = d;   // only the preview: the keys are taken on entry
+            Select(selected);
+        }
+
+        /// <summary>The three buttons: the picked one lit, Hell with the keys it needs; the loot preview follows the pick.</summary>
+        void ShowDifficulty(bool show)
+        {
+            for (int d = 0; d < difficultyButtons.Length; d++)
+            {
+                var b = difficultyButtons[d];
+                b.gameObject.SetActive(show);
+                if (!show) continue;
+                var label = b.GetComponentInChildren<Text>();
+                label.text = d == 2 ? $"{GameState.DifficultyNames[d]} {GameState.Keys}/{GameState.HellKeys}" : GameState.DifficultyNames[d];
+                label.color = d == GameState.Difficulty ? new Color(1f, 0.55f, 0.45f) : d == 2 && GameState.Keys < GameState.HellKeys ? UiKit.Muted : Color.white;
+                b.interactable = d != GameState.Difficulty;
+            }
+        }
+
+        /// <summary>Takes the picked difficulty (Hell's keys); false with a message if the keys are short.</summary>
+        bool PayDifficulty()
+        {
+            if (GameState.Enter(GameState.Difficulty)) return true;
+            infoStatus.text = $"<color=#ff7a7a>Hell needs {GameState.HellKeys} abyss keys, you have {GameState.Keys}. Monsters drop them.</color>";
+            infoStatus.supportRichText = true;
+            return false;
         }
 
         void Enter()
@@ -384,6 +416,7 @@ namespace Uncrowned.Scenes
                 SceneTransition.Load(WorldMapData.Get(selected.zone));
                 return;
             }
+            if (!PayDifficulty()) return;
             GameState.CurrentStageId = selected.zone;
             GameState.CurrentLocation = selected.index;
             SceneTransition.LoadLocation(WorldMapData.Get(selected.zone), selected.index);

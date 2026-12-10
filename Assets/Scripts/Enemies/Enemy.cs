@@ -16,7 +16,7 @@ namespace Uncrowned.Enemies
     {
         public float speed = Balance.GruntSpeed;
         public float damage = Balance.GruntDamage;
-        public float reach = 1.2f;
+        public float reach = Balance.GruntReach;
         public float windup = Balance.GruntWindup;
         public float attackCooldown = Balance.MobCooldown;
         /// <summary>Bosses and brutes resist knockback.</summary>
@@ -136,7 +136,7 @@ namespace Uncrowned.Enemies
             }
             if (kind == EnemyKind.Brute)
             {
-                e.speed = Balance.BruteSpeed; e.damage = Balance.BruteDamage; e.reach = 1.8f; e.windup = Balance.BruteWindup; e.poise = 0.4f;
+                e.speed = Balance.BruteSpeed; e.damage = Balance.BruteDamage; e.reach = Balance.BruteReach; e.windup = Balance.BruteWindup; e.poise = 0.4f;
             }
             else if (kind == EnemyKind.Boss)
             {
@@ -153,10 +153,12 @@ namespace Uncrowned.Enemies
             Tier = tier;
             // The hero's power grows with level, item level and quality, forging, enchanting and gems, which multiply,
             // so monsters grow faster than linearly with the tier. Numbers: Core/Balance.cs, checked by Tools/balance_sim.py.
-            int d = Mathf.Clamp(Core.GameState.Difficulty, 0, 2);
+            // The difficulty keeps the level and multiplies health and damage (Balance.DifficultyHealth, DifficultyDamage).
             float t = tier, lp = Balance.MobLevelPower(Items.LootTable.MonsterLevel(tier));
-            Health.SetMax(Health.max * lp * (1f + Balance.MobHealthA * t + Balance.MobHealthB * t * t) * (Kind == EnemyKind.Boss ? Balance.BossDifficultyHealth : Balance.DifficultyHealth)[d]);
-            damage *= lp * (1f + Balance.MobDamageA * t + Balance.MobDamageB * t * t) * (Kind == EnemyKind.Boss ? Balance.BossDifficultyDamage : Balance.DifficultyDamage)[d];
+            Health.SetMax(Health.max * lp * (1f + Balance.MobHealthA * t + Balance.MobHealthB * t * t) * Balance.Toughness * Balance.MobHealthBoost
+                           * (Kind == EnemyKind.Boss ? Balance.BossBoost(Items.LootTable.MonsterLevel(tier)) : 1f));
+            damage *= lp * (1f + Balance.MobDamageA * t + Balance.MobDamageB * t * t) * Balance.Strength * Balance.MobDamageBoost
+                      * Balance.HighDamageMult(Items.LootTable.MonsterLevel(tier), Kind == EnemyKind.Boss);
         }
 
         /// <summary>Affixes of an empowered monster (empty for ordinary ones). See EliteAffixes.</summary>
@@ -366,11 +368,11 @@ namespace Uncrowned.Enemies
             if (!aggro) return;
             bool inReach = Mathf.Abs(to.x) <= reach && Mathf.Abs(to.y) < 2f;
 
-            // Flyers spit a volley of fireballs in their own colour from a distance, then close in.
+            // Flyers spit a volley of fireballs in their own colour from a distance; near the hero they only bite.
             if (flying && Kind != EnemyKind.Boss && windupTimer < 0 && (shotTimer -= Time.deltaTime) <= 0f)
             {
                 float d = to.magnitude;
-                if (d > 2.5f && d < 11f)
+                if (d > Balance.FlyerShootFrom && d < 11f)
                 {
                     if (shotColor == Color.clear) shotColor = MobLights.ColorOf(look ?? "", bodySr != null ? bodySr.sprite : null);
                     FlyerShot.Volley(transform.position, target, shotColor, damage * Balance.FlyerShotDamage);
@@ -436,7 +438,9 @@ namespace Uncrowned.Enemies
                     float near = Mathf.InverseLerp(5f, 2.5f, Mathf.Abs(target.transform.position.x - rb.position.x));
                     want = Mathf.Lerp(hoverY, target.transform.position.y + 0.7f, near);
                 }
-                vy = Mathf.Lerp(vy, (want - rb.position.y) * 4f, 6f * Time.fixedDeltaTime);
+                // Down slowly and evenly (it dived on the hero before); back up as quick as ever.
+                float wantVy = Mathf.Max((want - rb.position.y) * 4f, -Balance.FlyerSinkSpeed);
+                vy = Mathf.Lerp(vy, wantVy, 6f * Time.fixedDeltaTime);
             }
             if (anim?.Busy == true) knockX = 0;   // stands still while a swing or move is on screen
             rb.linearVelocity = new Vector2(move + knockX, vy);
@@ -584,19 +588,29 @@ namespace Uncrowned.Enemies
         {
             // First: Destroy waits for the end of the frame anyway, and a throw below must not leave a corpse that an ambush counts.
             Destroy(gameObject);
-            // (a boss that plays its own death, BossAnimator, is not hidden under the burst)
-            if (anim == null || !anim.HasDeath)
+            // (a boss that plays its own death, BossAnimator or KingBoss, is not hidden under the burst)
+            if (!Scripted && (anim == null || !anim.HasDeath))   // KingBoss leaves its own death frames too
                 FadeAndDie.Spawn(SpriteFactory.Circle, new Color(1f, 0.5f, 0.3f, 0.8f), transform.position, 0, 1f, 0.3f, Kind == EnemyKind.Boss ? 5f : 2.2f);
             if (Kind == EnemyKind.Boss) { GameFeel.Shake(0.4f, 0.5f); GameFeel.HitStop(0.2f); }
+            // The final boss drops Aurelian's Crown (once per save) and nothing else: no gold, crystals, keys, gear or materials.
+            bool king = Kind == EnemyKind.Boss && GameState.CurrentStageId == Items.ItemCatalog.CrownZone;
+            if (king)
+            {
+                Player.HeroProgress.AddXp(Mathf.RoundToInt(Balance.BossXp * (1f + Tier * Balance.XpPerTier) * (1f + Player.HeroStats.Current.xpBonus) * Balance.Reward));
+                Items.ItemDrop.SpawnCrown(transform.position);
+                Story.Quests.OnKill(GameState.CurrentStageId, Elite);
+                return;
+            }
             // Coins: more of them than before, and each worth 1 + tier / 6 (rewards keep up with the prices of level-150 gear).
-            int gold = Kind switch { EnemyKind.Boss => 40, EnemyKind.Brute => 4, _ => 2 } * (Elite ? 5 : 1);
+            int gold = Mathf.RoundToInt(Kind switch { EnemyKind.Boss => 40, EnemyKind.Brute => 4, _ => 2 } * (Elite ? 5 : 1) * Balance.Reward);
             Coin.Burst(transform.position, gold, value: 1 + Tier / 6);
+            if (Random.value < Balance.KeyMonster * Balance.Reward) Items.ItemDrop.SpawnResource(GameState.KeyId, transform.position);
             if (Has(EliteAffix.Explosive)) EliteBlast.Spawn(transform.position, target, damage * 1.5f);
-            int crystals = Kind == EnemyKind.Boss ? 5 + Random.Range(0, 4) : Elite ? 1 + Random.Range(0, 2) : 0;
+            int crystals = Balance.Crystals(Kind == EnemyKind.Boss ? 5 + Random.Range(0, 4) : Elite ? 1 + Random.Range(0, 2) : 0, Tier);
             if (crystals > 0) Coin.Burst(transform.position, crystals, crystals: true);
             // Experience and loot (see LootTable for the chances).
             float xp = Kind switch { EnemyKind.Boss => Balance.BossXp, EnemyKind.Brute => Balance.BruteXp, _ => Balance.GruntXp } * (Elite ? Balance.EliteXpMult : 1f);
-            Player.HeroProgress.AddXp(Mathf.RoundToInt(xp * (1f + Tier * Balance.XpPerTier) * (1f + Player.HeroStats.Current.xpBonus) * (1f + GameState.Difficulty * Balance.XpPerDifficulty)));
+            Player.HeroProgress.AddXp(Mathf.RoundToInt(xp * (1f + Tier * Balance.XpPerTier) * (1f + Player.HeroStats.Current.xpBonus) * Balance.Reward));
             var source = Kind == EnemyKind.Boss ? Items.DropSource.Boss : Elite ? Items.DropSource.Elite
                        : Kind == EnemyKind.Brute ? Items.DropSource.Brute : Items.DropSource.Monster;
             Items.ItemDrop.Spawn(source, transform.position);

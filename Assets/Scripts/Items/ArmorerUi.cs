@@ -63,7 +63,7 @@ namespace Uncrowned.Items
 
             if (zone == null)
             {
-                UiKit.Text(t, "<color=#a09ab8>Pick a zone's recipe (or its material on the right) and a slot.\nFive of the material, scrap (from the Altar of Salvage) and gold craft an Epic or better item of that zone's level. A boss's relic crafts its unique.</color>",
+                UiKit.Text(t, "<color=#94aab4>Pick a zone's recipe (or its material on the right) and a slot.\nFive of the material, scrap (from the Altar of Salvage) and gold craft an Epic or better item of that zone's level. A boss's relic crafts its unique.</color>",
                     18, new Vector2(0.5f, 1), new Vector2(0, -680), new Vector2(560, 100), TextAnchor.UpperLeft);
             }
             else

@@ -28,7 +28,7 @@ namespace Uncrowned.Items
         }
 
         /// <summary>Levels the item can still gain: up to the hero's own.</summary>
-        public static int RaiseRoom(Item it) => Mathf.Max(0, HeroProgress.Level - it.level);
+        public static int RaiseRoom(Item it) => ItemCatalog.IsCrown(it) ? 0 : Mathf.Max(0, HeroProgress.Level - it.level);   // the crown stays at -100
 
         public static string Raise(Item it, int levels)
         {
@@ -48,6 +48,7 @@ namespace Uncrowned.Items
 
         public static string Upgrade(Item it)
         {
+            if (ItemCatalog.IsCrown(it)) return "The crown takes no enchantment";
             if (it.upgrade >= MaxUpgrade) return "Already at +10";
             if (!GameState.Pay(UpgradeGold(it), UpgradeCrystals(it))) return "Not enough gold or crystals";
             if (Random.value > UpgradeChance(it)) { Inventory.Touched(); return "The enchantment did not hold. Try again."; }
@@ -103,6 +104,7 @@ namespace Uncrowned.Items
         public static string Salvage(Item it)
         {
             if (Inventory.IsShopRelic(it)) return "A Crown Shop relic can't be broken";
+            if (ItemCatalog.IsCrown(it)) return "The crown can't be broken";
             if (!Inventory.Take(it)) return "";
             GameState.Crystals += SalvageCrystals(it);
             GameState.Gold += SalvageGold(it);

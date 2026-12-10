@@ -2,8 +2,8 @@
 Status and potion icons (16x16), in the UI skin's palette:
 
   Assets/Resources/Art/UI/s_<kind>.png      status effects shown by the portrait (HUD): burn, poison, slow,
-                                            warcry, and the potion buffs: rage, stoneskin, swift, regen
-  Assets/Resources/Art/UI/p_<kind>.png      potion flasks for the belt: heal, mana, rage, stoneskin, swift, regen
+                                            warcry, stoneskin (Iron Will)
+  Assets/Resources/Art/UI/p_<kind>.png      potion flasks for the belt: heal, mana
   Assets/Resources/Art/UI/round_slot.png    round cell for an effect: light rim (tinted green / red in game), dark well
   Assets/Resources/Art/UI/round_fill.png    solid disc for the cooldown sweep over it
   Art/Previews/status_icons.png
@@ -16,8 +16,8 @@ from pixel import hexc
 from ui_skin import OUT_DIR, ROOT, OUTL, GOLD, GOLD_MID, img
 
 FLASK = {   # liquid, highlight
-    "heal": ("#c8303c", "#ff7a7a"), "mana": ("#2f6ad8", "#82d7f0"), "rage": ("#e0602a", "#ffc070"),
-    "stoneskin": ("#7a7e8c", "#c8ccd8"), "swift": ("#3aa850", "#a0f0a0"), "regen": ("#c84aa0", "#ffa0e0"),
+    "heal": ("#c8303c", "#ff7a7a"), "mana": ("#2f6ad8", "#82d7f0"),
+    "stoneskin": ("#7a7e8c", "#c8ccd8"),   # status icon only (Iron Will), no belt flask
 }
 
 
@@ -55,7 +55,7 @@ def status(kind):
         d.rectangle([8, 2, 10, 13], fill=GOLD, outline=OUTL)
         for y in (3, 7, 11):
             d.line([(12, y + (1 if y == 7 else 0)), (14, y - 1 if y < 7 else y + 1 if y > 7 else y + 1)], fill=hexc("#ff6a6a"))
-    else:   # potion buffs show their flask
+    else:   # stoneskin shows a grey flask
         return flask(kind)
     return im
 
@@ -79,9 +79,9 @@ def round_fill():
 
 def main():
     parts = {"round_slot": round_slot(), "round_fill": round_fill()}
-    for k in FLASK:
+    for k in ("heal", "mana"):
         parts["p_" + k] = flask(k)
-    for k in ("burn", "poison", "slow", "warcry", "rage", "stoneskin", "swift", "regen"):
+    for k in ("burn", "poison", "slow", "warcry", "stoneskin"):
         parts["s_" + k] = status(k)
     for n, im in parts.items():
         im.save(os.path.join(OUT_DIR, n + ".png"))

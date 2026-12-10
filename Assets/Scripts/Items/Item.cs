@@ -102,7 +102,7 @@ namespace Uncrowned.Items
 
         /// <summary>The hero wears nothing above his own level.</summary>
         public int RequiredLevel => Mathf.Clamp(level, 1, Player.HeroProgress.MaxLevel);
-        public string IconPath => $"Items/{slot.ToString().ToLowerInvariant()}_{variant}_{tier}" + (Look > 0 ? "_" + Look : "");
+        public string IconPath => ItemCatalog.IsCrown(this) ? ItemCatalog.CrownIcon : $"Items/{slot.ToString().ToLowerInvariant()}_{variant}_{tier}" + (Look > 0 ? "_" + Look : "");
 
         /// <summary>Swords and armor come in three looks, told apart by the item's name and the level it dropped at, so an item keeps its look for life. Named uniques keep the first.</summary>
         int Look => (slot is Slot.Weapon or Slot.Armor) && string.IsNullOrEmpty(unique) ? NameHash % 3 : 0;
@@ -196,17 +196,17 @@ namespace Uncrowned.Items
         {
             var sb = new StringBuilder();
             sb.Append($"<color={Hex(rarity)}>{DisplayName}</color>\n");
-            sb.Append($"<color=#a09ab8>{RarityName(rarity)} {SlotName(slot)}  |  item level {level}</color>\n");
+            sb.Append($"<color=#94aab4>{RarityName(rarity)} {SlotName(slot)}  |  item level {level}</color>\n");
             for (int i = 0; i < stats.Count; i++)
                 sb.Append(i == 0 ? $"{StatText(stats[i].stat, stats[i].value * UpgradeMult)}\n" : $"<color=#8fb4ff>{StatText(stats[i].stat, stats[i].value * UpgradeMult)}</color>\n");
             foreach (var p in ItemPrefixes.Stats(this)) sb.Append($"<color={(p.value < 0 ? "#ff7a7a" : "#ffb45a")}>{StatText(p.stat, p.value)} ({prefix})</color>\n");
             if (!string.IsNullOrEmpty(unique)) sb.Append($"<color=#7fe8c0><i>{unique}</i></color>\n");
             if (gems == null) gems = new List<GemStone>();
             for (int i = 0; i < sockets; i++)
-                sb.Append(i < gems.Count ? $"<color={Gems.Hex(gems[i])}>* {Gems.Name(gems[i])}: {Gems.Bonus(gems[i])}</color>\n" : "<color=#6a6478>- empty socket</color>\n");
-            sb.Append(heroLevel >= RequiredLevel ? $"<color=#a09ab8>Requires level {RequiredLevel}</color>" : $"<color=#ff5a5a>Requires level {RequiredLevel}</color>");
+                sb.Append(i < gems.Count ? $"<color={Gems.Hex(gems[i])}>* {Gems.Name(gems[i])}: {Gems.Bonus(gems[i])}</color>\n" : "<color=#5f6f76>- empty socket</color>\n");
+            sb.Append(heroLevel >= RequiredLevel ? $"<color=#94aab4>Requires level {RequiredLevel}</color>" : $"<color=#ff5a5a>Requires level {RequiredLevel}</color>");
             if (!price) return sb.ToString();   // the town windows show their own costs
-            sb.Append($"\n\n<color=#a09ab8>PRICE</color>\n<color=#d8c070>Selling price: {SellPrice} ¤</color>");
+            sb.Append($"\n\n<color=#94aab4>PRICE</color>\n<color=#d8c070>Selling price: {SellPrice} ¤</color>");
             sb.Append($"\n<color=#b8a0e0>Salvage: {TownServices.SalvageScrap(this)} scrap, {TownServices.SalvageGold(this)} ¤</color>");
             return sb.ToString();
         }

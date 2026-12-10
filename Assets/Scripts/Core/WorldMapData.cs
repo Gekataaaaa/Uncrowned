@@ -35,7 +35,8 @@ namespace Uncrowned.Core
 
         public static readonly MapNode[] Nodes =
         {
-            // Towns: Lastlight where the climb starts, then one at each crossing between regions.
+            // Towns: Lastlight where the climb starts, then one inside each later region, off the road between two
+            // of its levels. Which level opens a town is the map's road (TownGate); requires is only the fallback.
             new() { id = "town", region = 0, title = "Lastlight", kind = NodeKind.Town, pos = new(0.03f, 0.06f), playable = true,
                 description = "A hidden refuge at the bottom of the Abyss. A fire, a forge, and people who don't ask about your eyes." },
             new() { id = "town2", region = 1, title = "Gallows Rest", kind = NodeKind.Town, pos = new(0.95f, 0.3f), requires = "1-3", playable = true,
@@ -72,11 +73,25 @@ namespace Uncrowned.Core
             return null;
         }
 
-        /// <summary>The town that clearing this stage opens, if any: the hero walks straight there.</summary>
-        public static MapNode TownAfter(string stageId)
+        /// <summary>The location whose clearing opens this town: its road on the big map (MapLayout), else requires.</summary>
+        public static string TownGate(MapNode town)
         {
-            foreach (var n in Nodes) if (n.kind == NodeKind.Town && n.requires == stageId) return n;
+            var loc = MapLayout.Get(town.id, 0);
+            return loc != null && loc.parents.Length > 0 ? loc.parents[0] : town.requires;
+        }
+
+        /// <summary>The town that clearing this location ("1-4#6") opens, if any: the hero walks straight there.</summary>
+        public static MapNode TownAfter(string locationId)
+        {
+            foreach (var n in Nodes) if (n.kind == NodeKind.Town && TownGate(n) == locationId) return n;
             return null;
+        }
+
+        /// <summary>Climb order of a location id "zone#index" (or a zone id: its first location).</summary>
+        static int TierOf(string id)
+        {
+            int h = id.IndexOf('#');
+            return h < 0 ? Tier(id, 1) : Tier(id.Substring(0, h), int.TryParse(id.Substring(h + 1), out var i) ? i : 1);
         }
 
         /// <summary>Where a fallen hero goes back to: the open town that lies furthest along the climb but not
@@ -85,17 +100,22 @@ namespace Uncrowned.Core
         {
             MapNode best = Get("town");
             var node = Get(zone);
-            int here = node != null && node.kind != NodeKind.Town ? Tier(zone, 1) : int.MaxValue, bestTier = -1;
+            int here = node != null && node.kind != NodeKind.Town ? Tier(zone, LocationsPerZone) : int.MaxValue, bestTier = -1;
             foreach (var n in Nodes)
             {
-                if (n.kind != NodeKind.Town || n.requires == null || !IsUnlocked(n)) continue;
-                int t = Tier(n.requires, 1);
+                var gate = n.kind == NodeKind.Town ? TownGate(n) : null;
+                if (gate == null || !IsUnlocked(n)) continue;
+                int t = TierOf(gate);
                 if (t <= here && t > bestTier) { best = n; bestTier = t; }
             }
             return best;
         }
 
-        public static bool IsUnlocked(MapNode n) => n.requires == null || GameState.IsCleared(n.requires);
+        public static bool IsUnlocked(MapNode n)
+        {
+            var need = n.kind == NodeKind.Town ? TownGate(n) : n.requires;
+            return need == null || GameState.IsCleared(need);
+        }
 
         // ---- Locations inside a zone
 
@@ -135,8 +155,9 @@ namespace Uncrowned.Core
             bool Open(MapLoc n)
             {
                 var z = Get(n.zone);
-                if (z == null || !ZoneOpen(z)) return false;
-                if (n.IsTown) return true;
+                if (z == null) return false;
+                if (n.IsTown) { var g = TownGate(z); return g == null || cleared.Contains(g); }
+                if (!ZoneOpen(z)) return false;
                 bool inside = false;
                 foreach (var p in n.parents)
                 {
@@ -164,9 +185,16 @@ namespace Uncrowned.Core
             return missing;
         }
 
-        /// <summary>How strong a location is on the current difficulty: its tier + 50 per difficulty step (0..199).
-        /// Sets monster stats, monster and item level. The layout always comes from the plain tier.</summary>
-        public static int PowerTier(string zone, int index) => GameState.Difficulty <= 0 ? Tier(zone, index) : 50 + 50 * GameState.Difficulty + Tier(zone, index) / 2;
+        /// <summary>
+        /// How strong a location's monsters are (0..198), the same on every difficulty: the tier of its monster level
+        /// (Balance.MapLevel, 1..150 over the map) on the curves the monsters, experience and coins were tuned on
+        /// (levels 1..100 one tier each, above 100 two tiers per level; LootTable.MonsterLevel turns it back).
+        /// The difficulty multiplies on top (Enemy.ApplyTier); the layout comes from the plain tier.
+        /// </summary>
+        public static int PowerTier(string zone, int index)
+        {
+            return Balance.TierOfLevel(Balance.MapLevel(Tier(zone, index)));
+        }
 
         /// <summary>0..99 across the whole world: sets enemy level and how complex the location's layout is.</summary>
         public static int Tier(string zone, int index)

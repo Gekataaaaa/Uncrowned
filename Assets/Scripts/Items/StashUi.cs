@@ -31,8 +31,8 @@ namespace Uncrowned.Items
             {
                 var (tb, label) = tabs[i];
                 var b = UiKit.Button(t, label, new Vector2(0.5f, 1), new Vector2((i - 1) * 196, -40), new Vector2(188, 52), () => { chestTab = tb; Say(""); Rebuild(); }, 20);
-                b.GetComponentInChildren<UnityEngine.UI.Text>().color = chestTab == tb ? UiKit.Gold : new Color(0.55f, 0.5f, 0.62f);
-                b.GetComponent<UnityEngine.UI.Image>().color = chestTab == tb ? Color.white : new Color(0.6f, 0.55f, 0.65f);
+                b.GetComponentInChildren<UnityEngine.UI.Text>().color = chestTab == tb ? UiKit.Accent : UiKit.Dim;
+                b.GetComponent<UnityEngine.UI.Image>().color = chestTab == tb ? Color.white : new Color(0.52f, 0.62f, 0.66f);
             }
             UiKit.Inset(t, "Inset", new Vector2(0.5f, 1), new Vector2(0, -382), new Vector2(596, 584));
             const float cell = 72, step = 80, x0 = -240, y0 = -126;

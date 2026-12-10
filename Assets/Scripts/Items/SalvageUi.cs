@@ -31,7 +31,7 @@ namespace Uncrowned.Items
                 ItemHeader(t, item);
                 Stats(t, item, -222, 260);
                 var gives = $"Gives  <color=#eed878>{TownServices.SalvageScrap(item)} scrap, {TownServices.SalvageCrystals(item)} crystals, {TownServices.SalvageGold(item)} ¤</color>" +
-                            (item.gems.Count > 0 ? $"\n<color=#a09ab8>Its {item.gems.Count} gem(s) come back.</color>" : "");
+                            (item.gems.Count > 0 ? $"\n<color=#94aab4>Its {item.gems.Count} gem(s) come back.</color>" : "");
                 UiKit_Note(t, gives, -520);
                 bool valuable = item.rarity >= Rarity.Rare || item.upgrade >= 5;
                 if (valuable && asked)

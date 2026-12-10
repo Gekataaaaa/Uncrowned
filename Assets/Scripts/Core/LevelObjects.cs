@@ -35,6 +35,7 @@ namespace Uncrowned.Core
         {
             var sr = ArtKit.Place(parent, "Backgrounds/Props/chest_closed", feet, secret ? -14 : 3);
             var c = sr.gameObject.AddComponent<Chest>();
+            Grounding.Track(sr.transform, feet);   // on the near edge, where the hero walks
             c.sr = sr;
             c.secret = secret;
             return c;
@@ -71,6 +72,7 @@ namespace Uncrowned.Core
                 if (c.secret && FalseWall.Hides(c.transform.position)) continue;   // find the room first
                 Vector2 to = (Vector2)c.transform.position + Vector2.up * 0.5f - origin;
                 if (to.sqrMagnitude > (range + 0.6f) * (range + 0.6f)) continue;
+                if (!CombatUtil.Clear(origin, origin + to)) continue;   // not through a wall
                 if (arc < 360f && to.sqrMagnitude > 0.36f && Vector2.Angle(dir, to) > arc * 0.5f) continue;
                 c.TakeHit(Mathf.Sign(to.x == 0 ? 1 : to.x));
                 any = true;
@@ -110,8 +112,12 @@ namespace Uncrowned.Core
             opened = true;
             sr.sprite = ArtKit.Sprite("Backgrounds/Props/chest_open");
             WoodChips((Vector2)transform.position + Vector2.up * 0.5f, side);
-            Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? 16 : 8, value: 1 + WorldMapData.PowerTier(GameState.CurrentStageId, GameState.CurrentLocation) / 6);
-            if (secret || Random.value < 0.3f) Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, secret ? Balance.SecretChestCrystals : 1, crystals: true);
+            Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, Mathf.RoundToInt((secret ? 16 : 8) * Balance.Reward), value: 1 + WorldMapData.PowerTier(GameState.CurrentStageId, GameState.CurrentLocation) / 6);
+            if (secret || Random.value < 0.3f)
+            {
+                int n = Balance.Crystals(secret ? Balance.SecretChestCrystals : 1, WorldMapData.PowerTier(GameState.CurrentStageId, GameState.CurrentLocation));
+                if (n > 0) Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, n, crystals: true);
+            }
             Items.ItemDrop.Spawn(secret ? Items.DropSource.SecretChest : Items.DropSource.Chest, (Vector2)transform.position + Vector2.up * 0.6f);
             if (secret) Items.ItemDrop.MaybeGem(Enemies.EnemyKind.Boss, false, (Vector2)transform.position + Vector2.up * 0.6f);
             if (secret && Random.value < 0.3f) Items.ItemDrop.SpawnResource(Player.SkillBooks.TomeId(0), (Vector2)transform.position + Vector2.up * 0.6f);
@@ -195,7 +201,12 @@ namespace Uncrowned.Core
             }
             var p = LevelHero.Pos;
             bool inside = p.x > area.xMin - 0.3f && p.x < area.xMax + 0.3f && p.y < area.yMax + 0.5f;
-            if (inside && !revealed) { revealed = true; Hud.Toast("A hidden passage!"); }
+            if (inside && !revealed)
+            {
+                revealed = true;
+                Hud.Toast("A hidden passage!");
+                if (body != null) body.enabled = false;   // found: monsters may follow the hero in now
+            }
             float goal = inside ? 0.25f : revealed ? 0.6f : 1f;
             alpha = Mathf.MoveTowards(alpha, goal, Time.deltaTime * 3f);
             foreach (var sr in parts) sr.color = new Color(1, 1, 1, alpha);
@@ -206,8 +217,8 @@ namespace Uncrowned.Core
     public class Coin : MonoBehaviour
     {
         Vector2 vel;
-        float floor, age;
-        bool crystal;
+        float age;
+        bool crystal, landed;
         int value = 1;
 
         /// <param name="value">Gold each coin is worth (coins grow with the monster's tier).</param>
@@ -225,8 +236,6 @@ namespace Uncrowned.Core
                 c.crystal = crystals;
                 c.value = value;
                 c.vel = new Vector2(Random.Range(-3f, 3f), Random.Range(5f, 9f));
-                var hit = Physics2D.Raycast(pos, Vector2.down, 30f, 1 << 0);
-                c.floor = hit.collider != null ? hit.point.y : Arena.GroundY;
             }
         }
 
@@ -239,6 +248,7 @@ namespace Uncrowned.Core
             if (age > 0.5f && (hero - p).sqrMagnitude < reach * reach)
             {
                 p = Vector2.MoveTowards(p, hero, (6f + age * 6f) * Time.deltaTime);
+                landed = false;   // let go mid-flight (the hero ran off), it falls again
                 if ((hero - p).sqrMagnitude < 0.2f)
                 {
                     if (crystal)
@@ -256,12 +266,8 @@ namespace Uncrowned.Core
                     return;
                 }
             }
-            else if (p.y > floor || vel.y > 0)
-            {
-                vel.y -= 25f * Time.deltaTime;
-                p += vel * Time.deltaTime;
-                if (p.y < floor) { p.y = floor; vel = Vector2.zero; }
-            }
+            else if (!landed && (landed = Grounding.Fall(ref p, ref vel, Time.deltaTime)))
+                Grounding.Track(transform, p);
             transform.position = p;
             if (age > 30f) Destroy(gameObject);
         }

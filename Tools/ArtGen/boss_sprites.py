@@ -251,6 +251,13 @@ def halvard_posed():
     return hal_still()
 
 
+def seer_posed():
+    """The game's still sprite is idle frame 0 of the High Seer: the user's own drawing snapped to the pixel grid
+    (boss_src/high_seer_base.png, animated in boss_anims.py); seer() is the old drawing."""
+    from boss_anims import seer_still
+    return seer_still()
+
+
 def sovereign_posed():
     """The game's still sprite is idle frame 0 of the posable Sovereign (concept C, the hooded seer-king) in
     boss_anims.py; sovereign_a() is the old drawing."""
@@ -377,7 +384,7 @@ def sovereign_a():
 
 BOSSES = [("grave_gnawer", gnawer_posed), ("mother_of_murmurs", mother_posed), ("echo_wyrm", wyrm_posed), ("the_jailer", jailer_posed),
           ("eyeless_sovereign", sovereign_posed), ("ashen_stag", stag_posed), ("iron_marshal", marshal),
-          ("ser_halvard", halvard_posed), ("high_seer", seer)]
+          ("ser_halvard", halvard_posed), ("high_seer", seer_posed)]
 
 
 def old_sprite(look):

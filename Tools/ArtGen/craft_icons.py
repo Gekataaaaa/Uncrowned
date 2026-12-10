@@ -3,7 +3,7 @@ Crafting resources, 14x14: one material per zone (dropped there), one relic per 
 needed for that boss's unique recipe) and scrap (metal shavings from salvaged gear). Order matches
 Crafting.cs (zones 1-1 .. etheraion).
 
-  Assets/Resources/Art/Craft/mat_<zone>.png, relic_<zone>.png, scrap.png
+  Assets/Resources/Art/Craft/mat_<zone>.png, relic_<zone>.png, scrap.png, abyss_key.png
   Art/Previews/craft_icons.png
 
 Run:  python Tools/ArtGen/craft_icons.py
@@ -95,6 +95,19 @@ def tome(t):
     return im
 
 
+def key():
+    """Abyss key (dropped by monsters, 10 open one run on the third difficulty): dark iron, violet glowing bit."""
+    im, d = canvas()
+    glow = hexc("#b46bff")
+    d.ellipse([1, 1, 7, 7], fill=hexc("#4a4458"), outline=OUT)      # the bow
+    d.ellipse([3, 3, 5, 5], fill=hexc("#231b36"))
+    d.point((4, 4), fill=glow)
+    d.line([(6, 6), (12, 12)], fill=OUT, width=3)                     # the shank
+    d.line([(6, 6), (12, 12)], fill=hexc("#9a9cab"))
+    d.line([(9, 11), (10, 12)], fill=glow); d.line([(11, 9), (12, 10)], fill=glow)   # the bit
+    return im
+
+
 def main():
     out = os.path.join(ROOT, "Assets", "Resources", "Art", "Craft")
     os.makedirs(out, exist_ok=True)
@@ -109,6 +122,7 @@ def main():
         tome(t).save(os.path.join(out, f"tome_{t + 1}.png"))
     s = scrap()
     s.save(os.path.join(out, "scrap.png"))
+    key().save(os.path.join(out, "abyss_key.png"))
     sheet.alpha_composite(s, (10 * 16 + 1, 1))
     p = os.path.join(ROOT, "Art", "Previews", "craft_icons.png")
     sheet.resize((sheet.width * 6, sheet.height * 6), Image.NEAREST).save(p)

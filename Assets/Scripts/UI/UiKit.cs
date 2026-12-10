@@ -46,7 +46,25 @@ namespace Uncrowned.UI
         /// It has ASCII only; its importer falls back to system fonts for the rest. Else rpg_body, a system serif,
         /// Unity's default.
         /// </summary>
-        public static Font Font => font ??= Resources.Load<Font>("Fonts/alagard") ?? LoadFont("Fonts/rpg_body");
+        public static Font Font
+        {
+            get
+            {
+                if (font != null) return font;
+                font = Resources.Load<Font>("Fonts/alagard") ?? LoadFont("Fonts/rpg_body");
+                // The glyphs are rastered without smoothing (the importer's Hinted Raster); sampling the atlas
+                // bilinear would still blur them, so point, and again each time Unity rebuilds the atlas.
+                Crisp(font);
+                UnityEngine.Font.textureRebuilt -= Crisp;
+                UnityEngine.Font.textureRebuilt += Crisp;
+                return font;
+            }
+        }
+
+        static void Crisp(Font f)
+        {
+            if (f != null && f == font && f.material != null && f.material.mainTexture != null) f.material.mainTexture.filterMode = FilterMode.Point;
+        }
         /// <summary>Titles and buttons use the same face (the player asked for one font everywhere).</summary>
         public static Font TitleFont => titleFont ??= Font;
         static Font titleFont;
@@ -65,7 +83,17 @@ namespace Uncrowned.UI
 
         /// <summary>Screen units per art pixel of the skin: 4 (on the 1920x1080 reference canvas).</summary>
         public const float UiPixel = 4f;
-        public static Sprite Skin(string name) => ArtKit.Sprite("UI/" + name);
+        public static Sprite Skin(string name) =>
+            SkinFolder != null && ArtKit.Sprite(SkinFolder + name, warnIfMissing: false) is { } own ? own : ArtKit.Sprite("UI/" + name);
+
+        /// <summary>The slate-and-teal skin of the Weeping Hollows (Tools/ArtGen/menu_skin.py): the whole game's UI.</summary>
+        public const string Hollows = "UI/Hollows/";
+
+        /// <summary>
+        /// Folder of the skin in use: a piece found there wins, any other comes from the game's own gold-and-violet
+        /// skin in UI/. Null is that original skin.
+        /// </summary>
+        public static string SkinFolder = Hollows;
 
         /// <summary>Makes an image a 9-sliced skin piece drawn at UiPixel units per art pixel.</summary>
         public static Image Sliced(Image img, string skin)
@@ -99,12 +127,14 @@ namespace Uncrowned.UI
         {
             var r = Sliced(Image(parent, "Banner", Color.white, anchor, pos, new Vector2(width, 76)), "ribbon_9s10");
             r.raycastTarget = false;
-            var t = Text(r.transform, text, fontSize, new Vector2(0.5f, 0.5f), new Vector2(0, 4), new Vector2(width - 80, 60), color: Gold);
+            var t = Text(r.transform, text, fontSize, new Vector2(0.5f, 0.5f), new Vector2(0, 4), new Vector2(width - 80, 60), color: Accent);
             t.font = TitleFont;
             // Long titles ("The Pit of Exiles I · Nightmare · 40%") shrink to fit instead of wrapping off.
             t.resizeTextForBestFit = true;
             t.resizeTextMaxSize = fontSize;
             t.resizeTextMinSize = Mathf.Max(12, fontSize * 3 / 5);
+            // A ribbon holds one line: CrispText steps the size down until the line fits, it never wraps.
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
             return t;
         }
 
@@ -138,7 +168,7 @@ namespace Uncrowned.UI
 
         public static Image CellFill(Transform cell, Color quality, float size)
         {
-            var dark = new Color(0.06f, 0.05f, 0.08f);
+            var dark = new Color(0.038f, 0.07f, 0.086f);
             var top = UnityEngine.Color.Lerp(dark, quality, 0.28f);
             var bottom = UnityEngine.Color.Lerp(dark, quality, 0.55f);
             var fill = Image(cell, "Fill", top, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size - 16, size - 16));
@@ -159,8 +189,13 @@ namespace Uncrowned.UI
         public const char CoinChar = '¤';
 
         public static readonly Color Gold = new(1f, 0.82f, 0.35f);
-        public static readonly Color Panel = new(0.07f, 0.05f, 0.1f, 0.92f);
-        public static readonly Color Muted = new(0.72f, 0.68f, 0.8f);
+        public static readonly Color Panel = new(0.04f, 0.07f, 0.09f, 0.92f);
+        public static readonly Color Muted = new(0.66f, 0.76f, 0.8f);
+        /// <summary>Light crystal teal: titles, button labels, active tabs (gold stays for money and item marks).</summary>
+        public static readonly Color Teal = new(0.62f, 0.88f, 0.91f);
+        public static Color Accent => Teal;
+        /// <summary>An unselected tab's label.</summary>
+        public static readonly Color Dim = new(0.48f, 0.57f, 0.61f);
 
         public static Transform Canvas(string name, int order = 0)
         {
@@ -168,10 +203,9 @@ namespace Uncrowned.UI
             var canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = order;
-            var scaler = go.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
+            canvas.pixelPerfect = true;   // letters and skin pixels on whole screen pixels, not smeared across two
+            go.AddComponent<CanvasScaler>();
+            go.AddComponent<StepScaler>();   // the 1920x1080 layout in fixed steps of scale, so text keeps its fit
             go.AddComponent<GraphicRaycaster>();
             EnsureEventSystem();
             return go.transform;
@@ -236,6 +270,7 @@ namespace Uncrowned.UI
             sh.effectDistance = new Vector2(2, -2);
             t.gameObject.AddComponent<InlineCoins>();
             t.gameObject.AddComponent<MythicShimmer>();
+            t.gameObject.AddComponent<CrispText>();   // whole multiples of the font's pixel grid on the screen
             return t;
         }
 
@@ -257,7 +292,10 @@ namespace Uncrowned.UI
             // The decorative title face only on big buttons; small ones (sort, filters) get the plain bold
             // face so short words don't wrap or clip.
             if (fontSize >= 24 && size.x >= 180) t.font = TitleFont;
-            t.color = Gold;
+            t.color = Accent;
+            t.resizeTextForBestFit = true;   // CrispText: the biggest crisp size that fits the plate
+            t.resizeTextMaxSize = fontSize;
+            t.resizeTextMinSize = 10;
             return btn;
         }
     }

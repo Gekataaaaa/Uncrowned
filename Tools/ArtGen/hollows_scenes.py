@@ -37,7 +37,7 @@ HOT = hexc("#ffe8a0")
 ITEMS = {}
 SCALE = 0.58
 SIZES = dict(weeping_boulder=0.62, petrified_exile=0.6, sinkhole_rim=0.6, crystal_pillar=0.6, standing_cocoon=0.6,
-             broken_mourner=0.62, mother_mirror=0.6, stone_weir=0.6, lost_belongings=0.6)
+             broken_mourner=0.62, mother_mirror=0.6, stone_weir=0.6, lost_belongings=0.6, menu_pedestal=0.62)
 
 
 def item(w, h):
@@ -647,6 +647,35 @@ def husk(s):
 def tiny_eggs(s):
     for x, y in ((0, 4), (6, 2), (12, 4), (16, 1)):
         s.e(x, y, x + 6, y + 7, SILK)
+
+
+# ------------------------------------------------------------------ the main menu (not placed in a location)
+@item(100, 76)
+def menu_pedestal(s):
+    """The stand the hero waits on in the main menu (MainMenuBootstrap): a rough slab of wet slate, a column of two
+    stones cut square by the exiles, a capstone weeping at both ends, a crystal grown into a niche, a druse at the foot."""
+    s.p([(0, 75), (3, 66), (12, 60), (40, 58), (70, 59), (88, 61), (97, 67), (100, 75)], DARK)          # the rough foot
+    s.p([(22, 61), (23, 44), (77, 44), (78, 61)], SLATE)                                                 # lower stone
+    s.p([(26, 45), (25, 24), (75, 24), (74, 45)], SLATE)                                                 # upper stone
+    s.p([(10, 18), (14, 11), (86, 11), (90, 17), (88, 25), (12, 25)], SLATE)                             # capstone
+    s.d.line([(16, 13), (84, 13)], fill=hexc("#8aa6ae"))                                              # its wet lit lip
+    s.d.line([(24, 44), (76, 44)], fill=OUT)
+    # the niche and the crystal grown in it
+    s.p([(42, 28), (58, 28), (58, 41), (42, 41)], hexc("#0e1a20"))
+    crystal(s, 47, 41, 11, 3, 1)
+    crystal(s, 53, 41, 8, 2, 2)
+    # the stone weeps off both ends of the capstone and down the column
+    tears(s, 14, 25, 62)
+    tears(s, 86, 25, 63)
+    tears(s, 31, 26, 58)
+    tears(s, 69, 26, 56)
+    puddle(s, 6, 34, 70)
+    puddle(s, 72, 96, 71)
+    # a druse growing at the foot, moss in the joints
+    for x, h, w, lean in ((6, 14, 3, -2), (11, 20, 3, -1), (16, 11, 2, 2)):
+        crystal(s, x, 66, h, w, lean)
+    s.d.line([(26, 61), (36, 61)], fill=hexc("#4e6a4a"))
+    s.d.line([(64, 61), (72, 61)], fill=hexc("#4e6a4a"))
 
 
 STANDS = {}

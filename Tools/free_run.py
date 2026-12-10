@@ -45,10 +45,10 @@ REROLL = "reroll" in sys.argv
 
 # ---------------------------------------------------------------- items
 def rarity_weights(src, tier, d):   # LootTable.RarityWeights (magic find 0)
-    w = bs.BASE_RARITY[:]
-    better = {"elite": 2.5, "boss": 6, "secret": 3, "chest": 1.5}.get(src, 1) * (1 + d)
+    w = bs.base_rarity(tier)
+    better = {"elite": 2.5, "boss": 6, "secret": 3, "chest": 1.5}.get(src, 1) * bs.REWARD[d]
     for r in range(1, 6):
-        w[r] *= better * ((1 + tier * 0.02) if r >= 3 else 1)
+        w[r] *= better
     if src == "boss":
         w[0] = w[1] = 0
     return w
@@ -153,7 +153,7 @@ class Run:
         zone = bs.ZONES[z]
         c = bs.COUNTS[z * 10 + loc]
         boss = loc == 9
-        dm = 1 + B["DropPerDifficulty"] * d
+        dm = bs.REWARD[d]
         r = self.rng
         mobs = int(c["grunts"] + c["ambush"] + c["portal"])
         elites, brutes = int(round(c["elites"])), int(round(c["brutes"]))
@@ -162,6 +162,8 @@ class Run:
         self.gold += value * (8 * int(round(c["chests"])) + 16 * int(round(c["secrets"])))
         ce, cb = sum(1 + r.randrange(2) for _ in range(elites)), (5 + r.randrange(4) if boss else 0)
         cc, cs = sum(r.random() < .3 for _ in range(int(round(c["chests"])))), int(B["SecretChestCrystals"]) * int(round(c["secrets"]))
+        cm = bs.crystal_mult(t, d)                                    # Balance.Crystals
+        ce, cb, cc, cs = (int(v * cm + r.random()) for v in (ce, cb, cc, cs))
         self.crystals += ce + cb + cc + cs
         for k, v in (("elite", ce), ("boss", cb), ("chest", cc), ("secret", cs)):
             self.cry[k] += v
@@ -170,7 +172,7 @@ class Run:
                             ("elite", elites, B["DropElite"]), ("chest", int(round(c["chests"])), B["DropChest"]),
                             ("secret", int(round(c["secrets"])), 1.0)):
             for _ in range(cnt):
-                if r.random() < min(1, p * dm):
+                if r.random() < min(1, p * dm * (B["EarlyDropMult"] if z * 10 + loc < B["EarlyDropLocations"] else 1)):   # LootTable.DropChance
                     self.drop(src, zone, t, d)
         if boss:
             self.drop("boss", zone, t, d)
@@ -184,7 +186,8 @@ class Run:
             self.mats, self.zone_seen = 0, z                        # each zone has its own material
         self.mats += sum(r.random() < B["MaterialMonster"] for _ in range(mobs - elites)) + sum(r.random() < B["MaterialBrute"] for _ in range(brutes))
         self.mats += sum(2 + r.randrange(2) for _ in range(elites)) + (5 if boss else 0)
-        self.tome_pts += sum(r.random() < B["TomeMonster"] for _ in range(mobs - elites)) + sum(r.random() < .15 for _ in range(elites))
+        kind = lambda: r.choices((1, 3, 8), B["TomeKind"])[0]          # SkillBooks.RollKind: Minor / Greater / Ancient
+        self.tome_pts += sum(kind() for _ in range(mobs - elites) if r.random() < B["TomeMonster"]) + sum(kind() for _ in range(elites) if r.random() < .15)
         self.tome_pts += sum(r.random() < .3 for _ in range(int(round(c["secrets"]))))
         if boss:
             self.tome_pts += 8 if r.random() < .3 else 3
@@ -311,20 +314,29 @@ def wall(f):
 
 
 def play(seed):
+    """One way over the map on Normal: a location is played again while the hero is more than bs.LAG levels under the
+    next one (at most bs.MAX_PASSES times), and the zone's last location before a boss that is a wall. Rows: each zone
+    boss as he meets it on Normal, Hard and Hell."""
     run = Run(seed)
     rows = []
-    for d in range(3):
-        for z in range(10):
-            for loc in range(9):
-                run.location(d, z, loc)
-            farmed = 0
-            while wall(run.fight(d, z)) and farmed < MAX_FARM:
-                run.location(d, z, 8)
-                farmed += 1
+    for z in range(10):
+        replays = 0
+        for loc in range(9):
+            run.location(0, z, loc)
+            nxt, passes = bs.map_level(z * 10 + loc + 1), 1
+            while run.level < nxt - bs.LAG and passes < bs.MAX_PASSES:
+                run.location(0, z, loc)
+                passes += 1
+                replays += 1
+        farmed = 0
+        while wall(run.fight(0, z)) and farmed < MAX_FARM:
+            run.location(0, z, 8)
+            farmed += 1
+        for d in range(3):
             f = run.fight(d, z)
-            f["farm"] = farmed
+            f["farm"], f["replays"] = farmed, replays
             rows.append(f)
-            run.location(d, z, 9)
+        run.location(0, z, 9)
     return rows, run
 
 
@@ -335,7 +347,7 @@ def main():
           f"  farm = repeats of the zone's last location needed (wall: boss > {WALL_S:.0f} s or < {WALL_HITS:.0f} hits)")
     print("diff      zone mlvl  lvl  slots  q   +up  skill | grunt s  hits | boss s          hits        | farm        | ok")
     for i in range(30):
-        d, z = divmod(i, 10)
+        z, d = divmod(i, 3)
         fs = [r[0][i] for r in runs]
 
         def med(k):
@@ -350,7 +362,7 @@ def main():
         print(f"{bs.NAMES[d]:9} {bs.ZONES[z]:4} {fs[0]['ml']:4} {med('level'):4.0f}  {statistics.median(x['slots'] for x in g):4.0f}"
               f" {statistics.median(x['q'] for x in g):4.1f} {statistics.median(x['up'] for x in g):4.1f}  {med('skill'):4.0f} |"
               f" {med('grunt_ttk'):6.2f} {med('grunt_hits'):5.1f} | {med('boss_ttk'):6.1f} ({p('boss_ttk', True):6.1f}) {med('boss_hits'):4.1f} ({p('boss_hits', False):4.1f}) |"
-              f" {med('farm'):4.0f} ({p('farm', True):3.0f})  | {mark}")
+              f" {med('farm'):4.0f} ({p('farm', True):3.0f})  | {mark}" + (f"   replays {med('replays'):.0f}" if d == 0 else ""))
     last = [r[1] for r in runs]
     sp = {k: statistics.median(r.spent[k] for r in last) for k in last[0].spent}
     print("\nmedian gold spent over the game: " + ", ".join(f"{k.rstrip('_')} {v:,.0f}" for k, v in sp.items())

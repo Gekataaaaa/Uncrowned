@@ -56,7 +56,7 @@ namespace Uncrowned.Enemies
             "echo_wyrm" => K(new Color(0.7f, 0.6f, 1f), null,
                 (Move.SoundLance, "Sound Lance", F), (Move.CaveIn, "Cave-in", F), (Move.Coil, "Coil Strike", N), (Move.Shriek, "Deafening Shriek", N)),
             "the_jailer" => K(new Color(1f, 0.55f, 0.3f), "chainbound_ghoul",
-                (Move.Hook, "Hook and Chain", F), (Move.Grates, "Falling Grates", F), (Move.Flail, "Key-ring Flail", N), (Move.Shackle, "Shackle Quake", N), (Move.Summon, "Release the Prisoners", A)),
+                (Move.Hook, "Hook and Chain", F), (Move.Grates, "Falling Grates", F), (Move.Flail, "Hook Flail", N), (Move.Shackle, "Shackle Quake", N), (Move.Summon, "Release the Prisoners", A)),
             "eyeless_sovereign" => K(new Color(0.85f, 0.35f, 1f), "lidless_eye",
                 (Move.StolenGaze, "Stolen Gaze", F), (Move.Rain, "Gaze of the Blind", F), (Move.Grasp, "Grasp of the Blind", N), (Move.Crown, "Crown of Whispers", N), (Move.Summon, "Open Eyes", A)),
             "ashen_stag" => Half(K(new Color(1f, 0.5f, 0.2f), null,
@@ -592,7 +592,7 @@ namespace Uncrowned.Enemies
             if (!hp.IsDead) Hit(x0, x1, Balance.BossHitMid, false);
         }
 
-        /// <summary>The Jailer: two turns of the key ring all around him.</summary>
+        /// <summary>The Jailer: two turns of the hook on its chain all around him.</summary>
         IEnumerator Flail()
         {
             const float r = 3.2f;

@@ -20,7 +20,8 @@ namespace Uncrowned.Enemies
         static readonly Dictionary<string, string> Folders = new()
         {
             ["grave_gnawer"] = "GraveGnawer", ["iron_marshal"] = "IronMarshal", ["mother_of_murmurs"] = "MotherOfMurmurs",
-            ["echo_wyrm"] = "EchoWyrm",
+            ["echo_wyrm"] = "EchoWyrm", ["the_jailer"] = "TheJailer", ["eyeless_sovereign"] = "EyelessSovereign",
+            ["ashen_stag"] = "AshenStag", ["ser_halvard"] = "SerHalvard",
         };
 
         /// <summary>Hold frames (first, last) of each swing and move: looped while it is telegraphed. A move with
@@ -42,6 +43,20 @@ namespace Uncrowned.Enemies
             // Echo Wyrm
             ["lance"] = new Vector2Int[] { new(2, 3) }, ["cave"] = new Vector2Int[] { new(2, 2) },
             ["coil"] = new Vector2Int[] { new(2, 2) }, ["shriek"] = new Vector2Int[] { new(2, 2) },
+            // The Jailer
+            ["hook"] = new Vector2Int[] { new(2, 3) }, ["grates"] = new Vector2Int[] { new(2, 2) },
+            ["flail"] = new Vector2Int[] { new(2, 3) }, ["shackle"] = new Vector2Int[] { new(2, 2) },
+            ["release"] = new Vector2Int[] { new(2, 3) },
+            // Eyeless Sovereign
+            ["gaze"] = new Vector2Int[] { new(2, 3) }, ["blind"] = new Vector2Int[] { new(2, 3) },
+            ["grasp"] = new Vector2Int[] { new(2, 2) }, ["whispers"] = new Vector2Int[] { new(2, 3) },
+            ["eyes"] = new Vector2Int[] { new(2, 4) },
+            // Ashen Stag (charge_start shares the Marshal's hold)
+            ["embers"] = new Vector2Int[] { new(2, 3) }, ["toss"] = new Vector2Int[] { new(2, 2) },
+            ["stomp"] = new Vector2Int[] { new(2, 3) },
+            // Ser Halvard (strike and charge_start share the Marshal's holds)
+            ["sweep"] = new Vector2Int[] { new(2, 3) }, ["arc"] = new Vector2Int[] { new(2, 3) },
+            ["guard"] = new Vector2Int[] { new(2, 3) },
         };
 
         /// <summary>The animation of each boss's moves (by folder); a move without one plays on the idle loop.</summary>
@@ -66,6 +81,26 @@ namespace Uncrowned.Enemies
             {
                 [BossMoves.Move.SoundLance] = "lance", [BossMoves.Move.CaveIn] = "cave", [BossMoves.Move.Coil] = "coil",
                 [BossMoves.Move.Shriek] = "shriek",
+            },
+            ["AshenStag"] = new()
+            {
+                [BossMoves.Move.FireCharge] = "charge_start", [BossMoves.Move.Rain] = "embers", [BossMoves.Move.Toss] = "toss",
+                [BossMoves.Move.Slam] = "stomp",
+            },
+            ["SerHalvard"] = new()
+            {
+                [BossMoves.Move.HalfLunge] = "charge_start", [BossMoves.Move.Wave] = "sweep", [BossMoves.Move.Arc] = "arc",
+                [BossMoves.Move.Guard] = "guard",
+            },
+            ["TheJailer"] = new()
+            {
+                [BossMoves.Move.Hook] = "hook", [BossMoves.Move.Grates] = "grates", [BossMoves.Move.Flail] = "flail",
+                [BossMoves.Move.Shackle] = "shackle", [BossMoves.Move.Summon] = "release",
+            },
+            ["EyelessSovereign"] = new()
+            {
+                [BossMoves.Move.StolenGaze] = "gaze", [BossMoves.Move.Rain] = "blind", [BossMoves.Move.Grasp] = "grasp",
+                [BossMoves.Move.Crown] = "whispers", [BossMoves.Move.Summon] = "eyes",
             },
         };
 

@@ -237,6 +237,34 @@ def wyrm_posed():
     return wyrm_still()
 
 
+def stag_posed():
+    """The game's still sprite is idle frame 0 of the posable Ashen Stag (concept B, charred, profile left) in
+    boss_anims.py; stag() is the old drawing."""
+    from boss_anims import stag_still
+    return stag_still()
+
+
+def halvard_posed():
+    """The game's still sprite is idle frame 0 of the posable Ser Halvard (concept C, the old knight, profile left)
+    in boss_anims.py; halvard() is the old drawing."""
+    from boss_anims import hal_still
+    return hal_still()
+
+
+def sovereign_posed():
+    """The game's still sprite is idle frame 0 of the posable Sovereign (concept C, the hooded seer-king) in
+    boss_anims.py; sovereign_a() is the old drawing."""
+    from boss_anims import sov_still
+    return sov_still()
+
+
+def jailer_posed():
+    """The game's still sprite is idle frame 0 of the posable Jailer (profile) in boss_anims.py; jailer() is the old
+    drawing."""
+    from boss_anims import jailer_still
+    return jailer_still()
+
+
 def mother_posed():
     """The game's still sprite is idle frame 0 of the posable Mother in boss_anims.py, so the two never drift apart.
     mother() above is the drawing she was built from."""
@@ -347,9 +375,9 @@ def sovereign_a():
     return c
 
 
-BOSSES = [("grave_gnawer", gnawer_posed), ("mother_of_murmurs", mother_posed), ("echo_wyrm", wyrm_posed), ("the_jailer", jailer),
-          ("eyeless_sovereign", sovereign_a), ("ashen_stag", stag), ("iron_marshal", marshal),
-          ("ser_halvard", halvard), ("high_seer", seer)]
+BOSSES = [("grave_gnawer", gnawer_posed), ("mother_of_murmurs", mother_posed), ("echo_wyrm", wyrm_posed), ("the_jailer", jailer_posed),
+          ("eyeless_sovereign", sovereign_posed), ("ashen_stag", stag_posed), ("iron_marshal", marshal),
+          ("ser_halvard", halvard_posed), ("high_seer", seer)]
 
 
 def old_sprite(look):

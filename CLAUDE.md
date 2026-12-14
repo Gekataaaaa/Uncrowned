@@ -22,6 +22,21 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
 - Commit messages say what changed and why, so the other Claude can tell what each side meant during a merge.
 - Before working on bosses or backdrops, read the newest `Docs/Handoff_*.md` if one exists.
 
+## Getting work into main (when the user asks)
+
+`main` is protected on GitHub: no direct push, no force push, changes only through a PR whose branch is up to date with
+`main`; no approval is needed. Do these steps only when the user asks. "влей в main" means all five; "закоммить",
+"синхронизируйся с main", "открой PR" mean the matching step.
+
+1. Commit the work on the user's own branch. If the working tree holds things that may not belong in this commit, ask
+   which files to include.
+2. `git fetch origin` and `git merge origin/main` into that branch. Resolve conflicts by the rules below; a design
+   conflict stops here with a question to the user.
+3. Check the result: Unity compiles with a clean console; if `Balance.cs` changed, rerun `python Tools/balance_sim.py`.
+4. `git push` the branch and `gh pr create --base main`, listing what is in it and what is left out.
+5. `gh pr merge <n> --merge` (a merge commit; never squash or rebase, or the branch's next merge conflicts with itself).
+   If GitHub says the branch is out of date, the other developer merged first: repeat from step 2.
+
 ## Resolving merge conflicts
 
 - Read the base section of each zdiff3 conflict (`|||||||`) to see what each side changed. Keep both changes when they

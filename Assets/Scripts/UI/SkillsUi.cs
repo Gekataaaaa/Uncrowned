@@ -55,11 +55,11 @@ namespace Uncrowned.UI
         {
             var root = UiKit.Canvas("Skills Canvas", 510);
             root.SetParent(transform, false);
-            UiKit.Fill(root, "Dim", new Color(0.03f, 0.025f, 0.05f, 0.975f)).raycastTarget = true;
+            UiKit.Fill(root, "Dim", new Color(0.019f, 0.039f, 0.047f, 0.975f)).raycastTarget = true;
 
-            var bar = UiKit.Image(root, "Top Bar", new Color(0.09f, 0.075f, 0.12f, 0.96f), new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(1920, 120));
+            var bar = UiKit.Image(root, "Top Bar", new Color(0.056f, 0.104f, 0.128f, 0.96f), new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(1920, 120));
             bar.raycastTarget = true;
-            UiKit.Image(bar.transform, "Rule", new Color(0.79f, 0.65f, 0.25f, 0.6f), new Vector2(0.5f, 0), new Vector2(0, 1), new Vector2(1920, 3));
+            UiKit.Image(bar.transform, "Rule", new Color(0.31f, 0.77f, 0.78f, 0.6f), new Vector2(0.5f, 0), new Vector2(0, 1), new Vector2(1920, 3));
             UiKit.Image(bar.transform, "Icon", Color.white, new Vector2(0, 0.5f), new Vector2(70, 0), new Vector2(68, 68), IconFactory.Icon(Ability.Ultimate)).raycastTarget = false;
             var title = UiKit.Text(bar.transform, "SKILLS", 40, new Vector2(0, 0.5f), new Vector2(300, 0), new Vector2(360, 60), TextAnchor.MiddleLeft, new Color(0.92f, 0.88f, 0.8f));
             title.font = UiKit.TitleFont;
@@ -72,10 +72,10 @@ namespace Uncrowned.UI
 
             // Left: the skills and the tomes.
             var left = UiKit.Frame(root, "Active", new Vector2(0.5f, 0.5f), new Vector2(-400, -60), new Vector2(1020, 800)).transform;
-            var head = UiKit.Image(left, "Header", new Color(0.13f, 0.11f, 0.18f, 1f), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(940, 70));
+            var head = UiKit.Image(left, "Header", new Color(0.083f, 0.154f, 0.189f, 1f), new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(940, 70));
             head.raycastTarget = false;
             UiKit.Text(head.transform, "ACTIVE SKILLS", 32, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(900, 60), color: new Color(0.9f, 0.88f, 0.85f)).font = UiKit.TitleFont;
-            UiKit.Image(head.transform, "Rule", new Color(0.45f, 0.5f, 0.7f, 0.7f), new Vector2(0.5f, 0), Vector2.zero, new Vector2(940, 3)).raycastTarget = false;
+            UiKit.Image(head.transform, "Rule", new Color(0.3f, 0.6f, 0.66f, 0.7f), new Vector2(0.5f, 0), Vector2.zero, new Vector2(940, 3)).raycastTarget = false;
             grid = UiKit.Rect(left, "Grid", new Vector2(0.5f, 1), new Vector2(0, -260), new Vector2(940, 260));
             UiKit.Divider(left, new Vector2(0.5f, 1), new Vector2(0, -430), 800);
             UiKit.Text(left, "TOMES  |  read them for skill points", 22, new Vector2(0.5f, 1), new Vector2(0, -470), new Vector2(900, 32), color: UiKit.Muted);
@@ -146,7 +146,7 @@ namespace Uncrowned.UI
             UiKit.Image(well.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size * 0.62f, size * 0.62f), IconFactory.Icon(a)).raycastTarget = false;
             UiKit.Image(well.transform, "Ring", RingColor(lvl), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, size), UiKit.Skin("round_ring")).raycastTarget = false;
             var badge = UiKit.Pill(well.transform, new Vector2(0.5f, 0), new Vector2(0, 4), new Vector2(size * 0.42f, size * 0.24f));
-            var t = UiKit.Text(badge.transform, Roman[Mathf.Clamp(lvl - 1, 0, 9)], Mathf.Max(16, Mathf.RoundToInt(size * 0.15f / 8f) * 8), new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(size * 0.42f, size * 0.24f), color: UiKit.Gold);
+            var t = UiKit.Text(badge.transform, Roman[Mathf.Clamp(lvl - 1, 0, 9)], Mathf.Max(16, Mathf.RoundToInt(size * 0.15f / 8f) * 8), new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(size * 0.42f, size * 0.24f), color: UiKit.Accent);
             t.font = UiKit.TitleFont;
             return well;
         }
@@ -168,7 +168,7 @@ namespace Uncrowned.UI
                 // The stage levels (IV, X) are bigger gold diamonds.
                 bool stageMark = i + 1 == SkillBooks.StageOne || i + 1 == SkillBooks.StageTwo;
                 var on = stageMark ? UiKit.Gold : new Color(0.35f, 0.95f, 0.9f);
-                var off = stageMark ? new Color(0.55f, 0.45f, 0.25f) : new Color(0.32f, 0.3f, 0.38f);
+                var off = stageMark ? new Color(0.55f, 0.45f, 0.25f) : new Color(0.26f, 0.33f, 0.37f);
                 float sz = stageMark ? 36 : 26;
                 var dmd = UiKit.Image(detail, "Rank", i < lvl ? on : off, new Vector2(0.5f, 0.5f), new Vector2(-96 + i * 38, 208), new Vector2(sz, sz), UiKit.Skin("tree_diamond"));
                 dmd.raycastTarget = false;
@@ -177,7 +177,7 @@ namespace Uncrowned.UI
             var lore = UiKit.Text(detail, Lore[pick], 19, new Vector2(0.5f, 0.5f), new Vector2(0, 126), new Vector2(660, 52), TextAnchor.UpperLeft, UiKit.Muted);
             lore.raycastTarget = false;
             string next = lvl >= SkillBooks.MaxLevel ? "<color=#eed878>Mastered</color>"
-                : $"<color=#a09ab8>At level {Roman[lvl]}:</color> {SkillBooks.Describe(a, lvl + 1)}";
+                : $"<color=#94aab4>At level {Roman[lvl]}:</color> {SkillBooks.Describe(a, lvl + 1)}";
             var body = UiKit.Text(detail, Numbers(a, lvl) + "\n" + next, 22, new Vector2(0.5f, 0.5f), new Vector2(0, 18), new Vector2(660, 150), TextAnchor.UpperLeft, new Color(0.88f, 0.86f, 0.82f));
             body.lineSpacing = 1.05f;
 
@@ -188,9 +188,9 @@ namespace Uncrowned.UI
                 int at = st == 0 ? SkillBooks.StageOne : SkillBooks.StageTwo;
                 bool have = lvl >= at;
                 var box = UiKit.Inset(detail, "Stage " + st, new Vector2(0.5f, 0.5f), new Vector2(0, -118 - st * 106), new Vector2(680, 98));
-                UiKit.Image(box.transform, "Mark", have ? UiKit.Gold : new Color(0.45f, 0.4f, 0.5f), new Vector2(0, 0.5f), new Vector2(36, 0), new Vector2(34, 34), UiKit.Skin("tree_diamond")).raycastTarget = false;
-                string head = have ? $"<color=#eed878>{Roman[at - 1]}  |  {sn}</color>" : $"<color=#9a90b0>{Roman[at - 1]}  |  {sn}</color>  <color=#ff9a7a>(level {Roman[at - 1]})</color>";
-                var t = UiKit.Text(box.transform, head + "\n" + (have ? sd : $"<color=#8a8498>{sd}</color>"), 18, new Vector2(0.5f, 0.5f), new Vector2(28, 0), new Vector2(600, 90), TextAnchor.MiddleLeft);
+                UiKit.Image(box.transform, "Mark", have ? UiKit.Gold : new Color(0.36f, 0.45f, 0.5f), new Vector2(0, 0.5f), new Vector2(36, 0), new Vector2(34, 34), UiKit.Skin("tree_diamond")).raycastTarget = false;
+                string head = have ? $"<color=#eed878>{Roman[at - 1]}  |  {sn}</color>" : $"<color=#8ea4ae>{Roman[at - 1]}  |  {sn}</color>  <color=#ff9a7a>(level {Roman[at - 1]})</color>";
+                var t = UiKit.Text(box.transform, head + "\n" + (have ? sd : $"<color=#7f9199>{sd}</color>"), 18, new Vector2(0.5f, 0.5f), new Vector2(28, 0), new Vector2(600, 90), TextAnchor.MiddleLeft);
                 t.raycastTarget = false;
             }
 
@@ -209,7 +209,7 @@ namespace Uncrowned.UI
             float l = lvl - 1, m = s.SkillMult;
             float cd(float b) => b * s.cooldownMult;
             float mana(float b) => b * (1f - s.manaCost);
-            string Line(string k, string v) => $"<color=#a09ab8>{k}:</color> {v}";
+            string Line(string k, string v) => $"<color=#94aab4>{k}:</color> {v}";
             string N(float v) => UiKit.Num(v);
             float k = 1 + 0.08f * l, ku = 1 + 0.1f * l;
             return a switch

@@ -68,13 +68,13 @@ namespace Uncrowned.Player
             {
                 M("Sharpened Blade", "+2% damage", "i_damage", s => s.damageMult += 0.02f),
                 M("Quick Hands", "+2% attack speed", "i_speed", s => s.attackSpeed += 0.02f),
-                M("Chain Mastery", "+4% Sword Chain damage", "i_damage", s => s.basicDamage += 0.04f),
+                M("Chain Mastery", "+3% Sword Chain damage", "i_damage", s => s.basicDamage += 0.03f),
             },
             new[]   // PRECISION
             {
                 M("Precise Strikes", "+0.8% critical chance", "i_crit", s => s.critChance += 0.008f),
-                M("Cruel Edge", "+5% critical damage", "i_crit", s => s.critMult += 0.05f),
-                M("Big Game", "+4% damage to elites and bosses", "i_skull", s => { s.eliteDamage += 0.04f; s.bossDamage += 0.04f; }),
+                M("Cruel Edge", "+4% critical damage", "i_crit", s => s.critMult += 0.04f),
+                M("Big Game", "+2% damage to elites and bosses", "i_skull", s => { s.eliteDamage += 0.02f; s.bossDamage += 0.02f; }),
             },
             new[]   // CROWN
             {
@@ -132,7 +132,7 @@ namespace Uncrowned.Player
                 M("Keen Eye", "+2% critical chance", "i_crit", s => s.critChance += 0.02f),
                 M("Lethal Precision", "+2% critical chance, +10% critical damage", "i_crit", s => { s.critChance += 0.02f; s.critMult += 0.10f; }),
                 M("Hunter's Mark", "+14% damage to elites", "i_skull", s => s.eliteDamage += 0.14f),
-                M("Kingslayer", "+14% damage to bosses", "i_skull", s => s.bossDamage += 0.14f),
+                M("Kingslayer", "+10% damage to bosses", "i_skull", s => s.bossDamage += 0.10f),
                 M("Exploit Weakness", "+18% critical damage", "i_crit", s => s.critMult += 0.18f),
                 M("Sharpened Senses", "+2.5% critical chance, +2% attack speed", "i_crit", s => { s.critChance += 0.025f; s.attackSpeed += 0.02f; }),
             },
@@ -180,12 +180,12 @@ namespace Uncrowned.Player
             new[]
             {
                 ("executioner", M("Executioner", "Enemies below 30% health take +50% damage from you.", "i_skull", s => s.executeBonus += 0.5f)),
-                ("thousand_cuts", M("Thousand Cuts", "The third hit of Sword Chain deals double damage and always crits.", "i_damage", s => { s.finisherMult *= 2f; s.finisherCrit = true; })),
+                ("thousand_cuts", M("Thousand Cuts", "The third hit of Sword Chain deals 50% more damage and always crits.", "i_damage", s => { s.finisherMult *= 1.5f; s.finisherCrit = true; })),
             },
             new[]
             {
-                ("giant_slayer", M("Giant Slayer", "+35% damage to elites and bosses, but 10% less to ordinary monsters.", "i_skull", s => { s.eliteDamage += 0.35f; s.bossDamage += 0.35f; s.commonDamageMult *= 0.9f; })),
-                ("deadeye", M("Deadeye", "+80% critical damage, but hits that do not crit deal 20% less.", "i_crit", s => { s.critMult += 0.8f; s.nonCritMult *= 0.8f; })),
+                ("giant_slayer", M("Giant Slayer", "+25% damage to elites and bosses, but 10% less to ordinary monsters.", "i_skull", s => { s.eliteDamage += 0.25f; s.bossDamage += 0.25f; s.commonDamageMult *= 0.9f; })),
+                ("deadeye", M("Deadeye", "+60% critical damage, but hits that do not crit deal 20% less.", "i_crit", s => { s.critMult += 0.6f; s.nonCritMult *= 0.8f; })),
             },
             new[]
             {
@@ -195,7 +195,7 @@ namespace Uncrowned.Player
             new[]
             {
                 ("unbroken", M("Unbroken", "Below 35% health: take 40% less damage and deal 20% more.", "i_armor", s => s.unbroken = true)),
-                ("iron_fortress", M("Iron Fortress", "+50% armor, but 8% slower movement.", "i_armor", s => { s.armorMult += 0.5f; s.moveSpeed -= 0.08f; })),
+                ("iron_fortress", M("Iron Fortress", "+35% armor, but 8% slower movement.", "i_armor", s => { s.armorMult += 0.35f; s.moveSpeed -= 0.08f; })),
             },
             new[]
             {

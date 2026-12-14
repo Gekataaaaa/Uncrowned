@@ -1,0 +1,88 @@
+# Uncrowned: rules for every Claude session
+
+Two people work on this repo, each with their own Claude. Neither Claude sees the other's memory, so the decisions both
+must follow live here and in `Docs/`. When the user makes a lasting decision, add it to this file (or the right doc in
+`Docs/`) in the same commit as the change.
+
+Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scripts in `Tools/ArtGen` and written into
+`Assets/Resources/Art`. Answer the user in Russian; code, comments, docs and commit messages in English.
+
+## Working together
+
+- New machine: follow `Docs/ClaudeKit/README.md` (skills, plugins, tools). Its script runs `Tools/setup-git.ps1`, which
+  sets the merge drivers that `.gitattributes` names (mergiraf for code, UnityYAMLMerge for scenes and assets),
+  `merge.conflictStyle zdiff3` and `rerere`. Without it git falls back to line merges and scene conflicts become
+  unreadable.
+- Each person works on their own branch; work reaches `main` only through a PR (`gh pr create`). Keep branches short,
+  and at the start of each session `git fetch` and merge `origin/main` into your branch (merge, not rebase, once the
+  branch is pushed).
+- Never force-push `main` or a branch the other person has pulled. Commit or push only when the user asks.
+- One scene (`*.unity`) is edited by one person at a time. Say in the PR or commit which scene you changed.
+- Commit a `.meta` together with its asset. Never delete and recreate a `.meta`: its GUID is what scenes reference.
+- Commit messages say what changed and why, so the other Claude can tell what each side meant during a merge.
+- Before working on bosses or backdrops, read the newest `Docs/Handoff_*.md` if one exists.
+
+## Resolving merge conflicts
+
+- Read the base section of each zdiff3 conflict (`|||||||`) to see what each side changed. Keep both changes when they
+  touch different things; never take `--ours`/`--theirs` for a whole code file.
+- Both sides changed the same number in `Assets/Scripts/Core/Balance.cs`, or the same design point: that is a design
+  conflict. Stop and ask the user which value wins; do not average or pick one.
+- PNG conflicts: never merge images. Merge the generating script in `Tools/ArtGen`, then rerun it. If the image has no
+  script (a user drawing, files under `boss_src/` or `hero_src/`), ask the user which version to keep.
+- `.meta` conflicts: keep the GUID that `main` already has; other fields can come from either side.
+- Scenes and assets: UnityYAMLMerge merges changes to different objects by itself. When both sides changed the same
+  field it reports a conflict and leaves no markers: ask the user which side wins, take it with
+  `git checkout --ours/--theirs <file>`, and redo the other side's change in the editor. Do not hand-edit scene YAML.
+- After a merge: let Unity recompile and check the console is clean. If `Balance.cs` changed, rerun
+  `python Tools/balance_sim.py` and report any change in the results.
+
+## Process rules from the user
+
+- A big new idea or a change of design: interview the user first, code after. Clear requests in the user's own words
+  are not such cases.
+- Do not rewrite working parts "while at it". If the player clearly lacks something (a hint, a button, a livelier
+  picture), propose it or add it and say so in the report.
+- All balance numbers live in `Assets/Scripts/Core/Balance.cs`. `Tools/balance_sim.py` parses it and `Tools/free_run.py`
+  simulates a free player. After editing level plans (`Core/Levels/*.cs`) re-dump `Tools/layout_counts.csv`.
+- Generators can overwrite newer art. Back up `Assets/Resources/Art` before running an ArtGen script you did not just
+  edit, and diff after. Do not run `Tools/ArtGen/sync_art.py`, `act2.py`, `kingdom.py` or `hero_roll.py` unless asked.
+- Play mode writes into the save. Before Play, `reg export HKCU\Software\Unity\UnityEditor\DefaultCompany\Uncrowned`;
+  after, restore every `uncrowned.*` value and delete new ones. Recompiling stops the user's Play session: say so.
+- Show visual work to the user (x4 previews, gifs from the test room) before wiring it in.
+
+## Art rules
+
+- The game's own assets are the style reference. Put new art beside the in-game bosses and mobs at every stage: mid
+  values, no near-black masses, broad cel planes with clear highlights, large readable heads, coloured dark outline.
+  Do not reuse another boss's palette.
+- Sprites: silhouette, then masses, then light, then details. The base frame is approved by the user before animating.
+  When the user draws the target, snap their drawing to the grid and use it as is.
+- Bosses and large mobs: rules in `Docs/BossAnimation.md` (layers, far limbs darker and drawn first, joints visible,
+  hands over the prop, key poses, held impact frame, no boiling).
+- Boss animation frames hold no projectiles, waves or bolts: those are separate fx sprites. Boss tells: melee has no
+  floor mark (only the boss's wind-up glow); rings around the boss show a shockwave; thrown things are told by their
+  flight; things falling from above cast a growing shadow (magic ones a magic circle); casts use magic circles.
+- No painted glow in sprites (except skies and the world map). Glowing things get a Light2D in code
+  (`Ambience`, `Enemies/MobLights.cs`).
+- Backdrops and scenery: each location has its own backdrop; scenery comes from the zone's lore (`Docs/Act1.md` etc.)
+  and palette; human scale (hero about 30 px); nothing floats: objects are set into the floor, wall things only on
+  walls, far-edge things use `ArtKit.FarEdge`. Scenery is drawn 1.3x darker (`ZoneScenery.Dim`). Trees need tapering
+  trunks and branching crowns. No long 1 px solid lines (they read as render bugs).
+- Each biome has its own 5 mobs (4 regular + 1 heavy); a mob shared today stays in the first biome it appears in.
+  Mob attacks live in `Enemies/MobMoves.cs`, frames in `Assets/Resources/Art/Mobs/Anim/<mob>/`. Test room: menu
+  Uncrowned > Test Room, see `Docs/MobTestRoom.md`.
+
+## Game decisions
+
+- Difficulty: one map of 100 locations, monster level 1..150. Normal / Hard / Hell is picked per location on the map;
+  Hard and Hell multiply monster health, damage and all rewards. Hell costs 10 abyss keys per entry.
+- Item qualities show to the player as Common / Rare / Epic / Legendary / Mythic / Unique while the enum is
+  Common / Magic / Rare / Epic / Legendary / Unique. Use `Item.RarityName` in UI text, never the enum name.
+- Town services (Forge, Enchanter, Salvage, Merchant, Stash, Artisan, Armorer) all use `Items/TownWindow.cs`: service
+  panel, gear doll, hero inventory. The inventory only shows; no crafting in it.
+- UI: Alagard font only at 16 px steps (`CrispText`), UI scale in fixed steps (`StepScaler`). Game windows use the
+  slate + teal Hollows skin (`menu_skin.py`, `UiKit.SkinFolder`); gold only for money and item marks.
+- Hero: Ctrl rolls (0.36 s, 4.8 units, invulnerable, 4 s cooldown), Space jumps. Ask before moving keys.
+- Abyssal Rifts were removed; do not bring back timed rift runs unless the user asks.
+- King Aurelian drops only Aurelian's Crown, once per save, cursed (item level -100).

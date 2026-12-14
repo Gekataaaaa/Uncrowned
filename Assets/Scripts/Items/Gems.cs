@@ -105,7 +105,7 @@ namespace Uncrowned.Items
             return new GemStone((GemKind)rng.Next(Enum.GetValues(typeof(GemKind)).Length), tier);
         }
 
-        public static float GemDropChance(Enemies.EnemyKind kind, bool elite) => kind == Enemies.EnemyKind.Boss ? 1f : elite ? Core.Balance.GemElite : kind == Enemies.EnemyKind.Brute ? Core.Balance.GemBrute : Core.Balance.GemMonster;
+        public static float GemDropChance(Enemies.EnemyKind kind, bool elite) => kind == Enemies.EnemyKind.Boss ? 1f : Core.Balance.Reward * (elite ? Core.Balance.GemElite : kind == Enemies.EnemyKind.Brute ? Core.Balance.GemBrute : Core.Balance.GemMonster);
 
         // ---------------------------------------------------------------- the Artisan's work
 

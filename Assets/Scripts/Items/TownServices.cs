@@ -28,7 +28,7 @@ namespace Uncrowned.Items
         }
 
         /// <summary>Levels the item can still gain: up to the hero's own.</summary>
-        public static int RaiseRoom(Item it) => Mathf.Max(0, HeroProgress.Level - it.level);
+        public static int RaiseRoom(Item it) => ItemCatalog.IsCrown(it) ? 0 : Mathf.Max(0, HeroProgress.Level - it.level);   // the crown stays at -100
 
         public static string Raise(Item it, int levels)
         {
@@ -41,13 +41,14 @@ namespace Uncrowned.Items
         }
 
         // ---------------------------------------------------------------- enchanter: +1..+10
-        public static int UpgradeGold(Item it) => Mathf.RoundToInt(15 * (it.level + 5) * (it.upgrade + 1) * (1 + (int)it.rarity * 0.3f));
+        public static int UpgradeGold(Item it) => Mathf.RoundToInt(Balance.UpgradeGold * (it.level + 5) * (it.upgrade + 1) * (1 + (int)it.rarity * 0.3f));
         public static int UpgradeCrystals(Item it) => it.upgrade < 4 ? 0 : it.upgrade - 2;
         /// <summary>Sure up to +5, then 80, 65, 50, 35, 25%. A failed try costs the price but never breaks the item.</summary>
         public static float UpgradeChance(Item it) => it.upgrade < 5 ? 1f : new[] { 0.8f, 0.65f, 0.5f, 0.35f, 0.25f }[Mathf.Min(it.upgrade - 5, 4)];
 
         public static string Upgrade(Item it)
         {
+            if (ItemCatalog.IsCrown(it)) return "The crown takes no enchantment";
             if (it.upgrade >= MaxUpgrade) return "Already at +10";
             if (!GameState.Pay(UpgradeGold(it), UpgradeCrystals(it))) return "Not enough gold or crystals";
             if (Random.value > UpgradeChance(it)) { Inventory.Touched(); return "The enchantment did not hold. Try again."; }
@@ -95,10 +96,7 @@ namespace Uncrowned.Items
         }
 
         // ---------------------------------------------------------------- salvage
-        public static int SalvageCrystals(Item it) => it.rarity switch
-        {
-            Rarity.Magic => 1, Rarity.Rare => 2, Rarity.Epic => 4, Rarity.Legendary => 8, Rarity.Unique => 12, _ => 0,
-        } + it.upgrade / 2;
+        public static int SalvageCrystals(Item it) => Balance.SalvageCrystals[(int)it.rarity] + it.upgrade / 2;
         public static int SalvageGold(Item it) => 2 + it.level / 2;
         /// <summary>Scrap for the Armorer's crafting: more from higher, better and forged items.</summary>
         public static int SalvageScrap(Item it) => 3 + it.level / 3 + (int)it.rarity * 2 + it.upgrade;
@@ -106,6 +104,7 @@ namespace Uncrowned.Items
         public static string Salvage(Item it)
         {
             if (Inventory.IsShopRelic(it)) return "A Crown Shop relic can't be broken";
+            if (ItemCatalog.IsCrown(it)) return "The crown can't be broken";
             if (!Inventory.Take(it)) return "";
             GameState.Crystals += SalvageCrystals(it);
             GameState.Gold += SalvageGold(it);

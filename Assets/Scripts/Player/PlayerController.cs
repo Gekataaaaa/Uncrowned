@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace Uncrowned.Player
 {
     /// <summary>
-    /// Side-view movement: A/D to walk, Space to jump, S to drop through a one-way platform. The warrior always faces the mouse
+    /// Side-view movement: A/D to walk, Space (or W) to jump, S to drop through a one-way platform (Ctrl rolls, see WarriorCombat). The warrior always faces the mouse
     /// and skills are aimed at the cursor; walking never turns him around.
     /// </summary>
     [RequireComponent(typeof(Rigidbody2D), typeof(Health))]
@@ -30,12 +30,14 @@ namespace Uncrowned.Player
         public float SpeedMultiplier { get; set; } = 1f;
         /// <summary>Walk speed from status effects (frost from empowered monsters), 1 = normal.</summary>
         public float StatusSlow { get; set; } = 1f;
-        /// <summary>Walk speed from a potion (Quicksilver), 1 = normal.</summary>
-        public float PotionSpeed { get; set; } = 1f;
         /// <summary>When set, overrides input movement (used by dash).</summary>
         public Vector2? ForcedVelocity { get; set; }
         /// <summary>Added to the walk speed (a boss pulling the hero in), 0 = none.</summary>
         public float Push { get; set; }
+        /// <summary>While set, replaces the walk speed (the roll); gravity, ramps and jumps' height work as usual.</summary>
+        public float? RollSpeed { get; set; }
+        /// <summary>A/D held this frame: -1, 0 or +1.</summary>
+        public float MoveInput => moveX;
 
         Rigidbody2D rb;
         Health health;
@@ -69,7 +71,7 @@ namespace Uncrowned.Player
             {
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) moveX -= 1;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) moveX += 1;
-                if ((kb.spaceKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame) && Grounded && SpeedMultiplier > 0 && StatusSlow > 0) jumpQueued = true;
+                if ((kb.spaceKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame) && Grounded && !RollSpeed.HasValue && SpeedMultiplier > 0 && StatusSlow > 0) jumpQueued = true;
                 if ((kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) && Grounded) dropQueued = true;
             }
 
@@ -87,6 +89,13 @@ namespace Uncrowned.Player
 
         /// <summary>While true the warrior keeps his current facing (set by combat for the length of an action animation).</summary>
         public bool FacingLocked { get; set; }
+
+        /// <summary>Turns the warrior to `side` (+1 right, -1 left) right now, ignoring the lock.</summary>
+        public void Face(int side)
+        {
+            Facing = side >= 0 ? 1 : -1;
+            if (visual != null) visual.localScale = new Vector3(Facing, 1, 1);
+        }
 
         /// <summary>Turns the warrior toward the cursor right now, ignoring the lock.</summary>
         public void FaceAim()
@@ -136,7 +145,7 @@ namespace Uncrowned.Player
             {
                 float vy = rb.linearVelocity.y;
                 if (jumpQueued) { vy = jumpSpeed * Arena.LaunchScale; jumpQueued = false; jumped = true; sinceJump = 0f; Grounded = false; }   // same height under the heavier gravity
-                float vx = moveX * speed * SpeedMultiplier * StatusSlow * PotionSpeed + Push;
+                float vx = (RollSpeed ?? moveX * speed * SpeedMultiplier * StatusSlow) + Push;
                 // On a ramp: walk along it and stand still on it (no gravity pulling him down the slope, no hop off
                 // its top when walking down).
                 var n = hit.normal;

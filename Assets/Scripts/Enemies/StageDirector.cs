@@ -58,7 +58,6 @@ namespace Uncrowned.Enemies
         void Start()
         {
             if (Layout == null) Init();
-            if (Rift.IsHere(stageId, locationIndex)) Rift.Start(Layout);
             var rng = new System.Random(Tier * 31 + 7);
             foreach (var g in Layout.spawns)
             {
@@ -67,7 +66,7 @@ namespace Uncrowned.Enemies
                 float step = n > 1 ? Mathf.Min(1.4f, (g.x1 - g.x0) / (n - 1)) : 0;
                 float x = n > 1 ? (g.x0 + g.x1) / 2f - step * (n - 1) / 2f : (g.x0 + g.x1) / 2f;
                 // Harder difficulties empower more groups.
-                bool eliteDone = !(g.elite || rng.NextDouble() < 0.15 * GameState.Difficulty || Rift.Has(RiftMod.Empowered) && rng.NextDouble() < 0.33);
+                bool eliteDone = !(g.elite || rng.NextDouble() < 0.15 * GameState.Difficulty);
                 for (int i = 0; i < n; i++, x += step)
                 {
                     var e = SpawnOne(i >= g.grunts, x, g.floor, rng);
@@ -88,7 +87,6 @@ namespace Uncrowned.Enemies
                 e = Enemy.Create(EnemyKind.Grunt, new Vector2(x, floor + (flies ? 2.4f : 1.5f)), player, look, flies);
             }
             e.ApplyTier(Tier);
-            Rift.Apply(e);
             return e;
         }
 
@@ -96,7 +94,6 @@ namespace Uncrowned.Enemies
         {
             if (player == null || player.IsDead || Layout == null) return;
             float px = player.transform.position.x;
-            if (Current != State.Cleared) Rift.Tick(Time.deltaTime);
 
             switch (Current)
             {
@@ -138,7 +135,6 @@ namespace Uncrowned.Enemies
         {
             Current = State.Cleared;
             GameState.MarkCleared(WorldMapData.LocationId(stageId, locationIndex));
-            if (Rift.Active && !Rift.Collapsed) { Rift.Finish(Tier, player.transform.position); GameFeel.Shake(0.2f, 0.3f); }
         }
 
         /// <summary>A portal opens on the floor at x and lets out `count` enemies that already know where the hero is.</summary>
@@ -170,6 +166,7 @@ namespace Uncrowned.Enemies
             var alive = new List<Enemy>();
             for (int w = 0; w < a.waves; w++)
             {
+                while (player.IsDead) yield return null;   // no new wave over a body
                 int left = a.perWave / 2, right = a.perWave - left;
                 StartCoroutine(PortalSpawn(a.x0 + 3f, Layout.FloorAt(a.x0 + 3f), left, alive));
                 yield return PortalSpawn(a.x1 - 3f, Layout.FloorAt(a.x1 - 3f), right, alive);
@@ -179,7 +176,10 @@ namespace Uncrowned.Enemies
                 {
                     // Dead counts as gone even if its object was not destroyed (a throw in the death handler left it).
                     alive.RemoveAll(e => e == null || e.Health == null || e.Health.IsDead);
-                    if (alive.Count == 0 || player.IsDead) break;
+                    if (alive.Count == 0) break;
+                    // The hero fell: the fight waits for a revive (DeathScreen revives in place) instead of ending
+                    // with the camera still locked; without a revive the scene is left anyway.
+                    if (player.IsDead) { sinceKill = 0f; yield return null; continue; }
                     if (alive.Count != lastCount) { lastCount = alive.Count; sinceKill = 0f; }
                     sinceKill += Time.deltaTime;
                     // Never a soft-lock. A mob that left the arena (fell through the ground, knocked past a barrier)
@@ -193,7 +193,6 @@ namespace Uncrowned.Enemies
                     if (sinceKill > 12f) sinceKill = 6f;   // and again every 6 s
                     yield return null;
                 }
-                if (player.IsDead) yield break;
                 yield return new WaitForSeconds(0.6f);
             }
 

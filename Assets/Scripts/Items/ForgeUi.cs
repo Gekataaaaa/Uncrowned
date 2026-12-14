@@ -32,7 +32,7 @@ namespace Uncrowned.Items
             int room = TownServices.RaiseRoom(item);
             if (room == 0)
             {
-                Note(t, "<color=#eed878>It is as high as you are.</color>\n<color=#a09ab8>Come back when you have grown.</color>");
+                Note(t, "<color=#eed878>It is as high as you are.</color>\n<color=#94aab4>Come back when you have grown.</color>");
                 return;
             }
             // The slider keeps its place while the window redraws, until another item or a raise.
@@ -51,7 +51,7 @@ namespace Uncrowned.Items
                 label.text = target > item.level ? $"Raise for {gold:N0} ¤" : "Pick a level";
                 pay.interactable = target > item.level && GameState.Gold >= gold;
             }
-            InventoryUi.Slider(t, new Vector2(0, -640), 420, item.level, HeroProgress.Level, target, UiKit.Gold, true, v => { target = v; Show(); });
+            InventoryUi.Slider(t, new Vector2(0, -640), 420, item.level, HeroProgress.Level, target, UiKit.Accent, true, v => { target = v; Show(); });
             Show();
         }
     }

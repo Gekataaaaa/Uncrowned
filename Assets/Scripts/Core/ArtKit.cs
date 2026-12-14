@@ -32,6 +32,12 @@ namespace Uncrowned.Core
         /// chests and pickups walk on its near edge, the ground line itself (the colliders don't change).
         /// </summary>
         public const float RoadDepth = 12 / PPU;
+        /// <summary>
+        /// Where things on the far edge stand in a level: the road band's top 3 rows are a dark kerb that melts into
+        /// the cave behind, so a foot on RoadDepth itself hung 3 px over the stone everyone sees as the edge. Two rows
+        /// further in, so a foot that is one pixel wide (a stalagmite's tip, a chair leg) is set into the stone, not touching it.
+        /// </summary>
+        public const float FarEdge = RoadDepth - 5 / PPU;
         /// <summary>Sorting order of the road band: behind houses (-30) and props (-28), in front of far walls and gates.</summary>
         public const int RoadOrder = -40;
         /// <summary>

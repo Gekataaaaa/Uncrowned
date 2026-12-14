@@ -12,7 +12,7 @@ namespace Uncrowned.Player
     public static class HeroProgress
     {
         public const int MaxLevel = 150;
-        const string Key = "uncrowned.hero";
+        static string Key => Core.SaveSlots.K("uncrowned.hero");
 
         [Serializable]
         class Save
@@ -128,6 +128,9 @@ namespace Uncrowned.Player
             }
             return gained;
         }
+
+        /// <summary>Drops the cached hero so the next read loads him from the current save slot.</summary>
+        public static void Forget() { data = null; TreeWasReset = false; }
 
         public static void Reset()
         {

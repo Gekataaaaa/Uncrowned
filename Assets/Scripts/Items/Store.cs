@@ -28,7 +28,7 @@ namespace Uncrowned.Items
     {
         public static readonly List<ShopProduct> Products = new()
         {
-            // Abyss crystals: a revive costs about one location's crystals (7 at the start, ~37 at the end of Hell).
+            // Abyss crystals: a revive costs about two locations' crystals (7 at the start, 17 at the end of Hell, doubling per revive in a visit).
             new() { id = "crystals_60", kind = ProductKind.Crystals, title = "Pouch of Crystals", amount = 60, priceCents = 99, icon = "UI/i_crystal" },
             new() { id = "crystals_330", kind = ProductKind.Crystals, title = "Sack of Crystals", amount = 330, priceCents = 499, icon = "UI/i_crystal", blurb = "+10% bonus" },
             new() { id = "crystals_720", kind = ProductKind.Crystals, title = "Chest of Crystals", amount = 720, priceCents = 999, icon = "UI/i_crystal", blurb = "+20% bonus" },

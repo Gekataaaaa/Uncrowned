@@ -11,7 +11,7 @@ namespace Uncrowned.Player
         public bool debuff;
     }
 
-    /// <summary>A component on the hero that has timed effects to show (HeroStatus, WarriorCombat, PotionBelt).</summary>
+    /// <summary>A component on the hero that has timed effects to show (HeroStatus, WarriorCombat).</summary>
     public interface IStatusSource
     {
         void CollectStatus(List<StatusEntry> into);

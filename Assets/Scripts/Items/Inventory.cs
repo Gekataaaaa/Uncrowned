@@ -11,7 +11,7 @@ namespace Uncrowned.Items
     public static class Inventory
     {
         public const int BagSize = 48;
-        const string Key = "uncrowned.inventory";
+        static string Key => Core.SaveSlots.K("uncrowned.inventory");
 
         [Serializable]
         class Save
@@ -226,6 +226,10 @@ namespace Uncrowned.Items
                     if (data.skipGems) data.gemMinTier = GemOff;
                     data.skipGems = data.skipEquipment = false;
                 }
+                // Removed elixirs (potion_2..5) never belong in the bag or the stash.
+                bool OldElixir(ResStack r) => r.id != null && r.id.StartsWith(Player.PotionBelt.DropPrefix) && !Player.PotionBelt.IsDrop(r.id, out _);
+                data.resources?.RemoveAll(OldElixir);
+                data.stashRes?.RemoveAll(OldElixir);
                 return data;
             }
         }
@@ -314,7 +318,7 @@ namespace Uncrowned.Items
 
         public static int Sell(Item it)
         {
-            if (it == null || IsShopRelic(it) || !D.bag.Remove(it)) return 0;
+            if (it == null || IsShopRelic(it) || ItemCatalog.IsCrown(it) || !D.bag.Remove(it)) return 0;
             foreach (var g in it.gems) AddGem(g, save: false);   // set gems come back, as at the Altar
             Core.GameState.Gold += it.SellPrice;
             Commit();
@@ -326,7 +330,7 @@ namespace Uncrowned.Items
         {
             int gold = 0;
             for (int i = D.bag.Count - 1; i >= 0; i--)
-                if (D.bag[i].rarity <= r && D.bag[i].upgrade < 5)   // forged +5 and up: only one by one
+                if (D.bag[i].rarity <= r && D.bag[i].upgrade < 5 && !ItemCatalog.IsCrown(D.bag[i]))   // forged +5 and up: only one by one
                 {
                     gold += D.bag[i].SellPrice;
                     foreach (var g in D.bag[i].gems) AddGem(g, save: false);
@@ -336,6 +340,9 @@ namespace Uncrowned.Items
             Commit();
             return gold;
         }
+
+        /// <summary>Drops the cached bag so the next read loads it from the current save slot.</summary>
+        public static void Forget() { data = null; Changed?.Invoke(); }
 
         public static void Reset()
         {

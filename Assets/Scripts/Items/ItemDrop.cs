@@ -17,7 +17,8 @@ namespace Uncrowned.Items
         UnityEngine.Rendering.Universal.Light2D glow;
         float sparkTimer;
         Vector2 vel;
-        float floor, age;
+        float age;
+        bool landed;
         // E goes to one drop in reach: resources and gems first, then the rarest item, then the closest.
         // Every drop bids each frame; last frame's winner shows the prompt and takes E.
         static ItemDrop bidNow, bidPrev;
@@ -113,6 +114,21 @@ namespace Uncrowned.Items
             d.icon.sprite = ArtKit.Sprite(Crafting.Icon(id));
         }
 
+        const string CrownKey = "uncrowned.crown";
+        /// <summary>The hero has picked up Aurelian's Crown in this save: the king never drops it again.</summary>
+        public static bool CrownTaken
+        {
+            get => PlayerPrefs.GetInt(SaveSlots.K(CrownKey), 0) == 1;
+            set { PlayerPrefs.SetInt(SaveSlots.K(CrownKey), value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+        public static void ForgetCrown() => PlayerPrefs.DeleteKey(SaveSlots.K(CrownKey));
+
+        /// <summary>The final boss's only drop: Aurelian's Crown, until the hero picks it up once.</summary>
+        public static void SpawnCrown(Vector2 pos)
+        {
+            if (!CrownTaken) Create(ItemGen.MakeCrown(), pos, 0f);
+        }
+
         /// <summary>Rolls the loot of a source at a spot and throws whatever drops on the floor.</summary>
         public static void Spawn(DropSource source, Vector2 pos)
         {
@@ -156,8 +172,6 @@ namespace Uncrowned.Items
             d.icon.sortingOrder = 16;
 
             d.vel = new Vector2(side + Random.Range(-1f, 1f), Random.Range(7f, 10f));
-            var hit = Physics2D.Raycast(pos, Vector2.down, 30f, 1 << 0);
-            d.floor = hit.collider != null ? hit.point.y : Arena.GroundY;
             return d;
         }
 
@@ -165,12 +179,13 @@ namespace Uncrowned.Items
         {
             age += Time.deltaTime;
             Vector2 p = transform.position;
-            if (p.y > floor || vel.y > 0)
+            // Lands on the floor under where it flies now: the floor under the spot it was thrown from left drops
+            // that flew off a ledge hanging in the air at the ledge's height.
+            if (!landed)
             {
-                vel.y -= 25f * Time.deltaTime;
-                p += vel * Time.deltaTime;
-                if (p.y <= floor) { p.y = floor; vel = Vector2.zero; }
+                landed = Grounding.Fall(ref p, ref vel, Time.deltaTime);
                 transform.position = p;
+                if (landed) Grounding.Track(transform, p);
             }
             // Its bottom edge on the floor whatever the sprite's pivot: potion icons come from UI/ and pivot at their centre,
             // which sank them halfway into the ground.
@@ -207,7 +222,7 @@ namespace Uncrowned.Items
             string name = gem.HasValue ? item.name : item.DisplayName;
             // Equipment shows its level (red while the hero is too low to wear it); gems and resources have none.
             if (!gem.HasValue && resource == null)
-                name += Player.HeroProgress.Level >= item.RequiredLevel ? $"  <color=#c8c0d8>lv {item.level}</color>" : $"  <color=#ff6a6a>lv {item.level}</color>";
+                name += Player.HeroProgress.Level >= item.RequiredLevel ? $"  <color=#bccdd4>lv {item.level}</color>" : $"  <color=#ff6a6a>lv {item.level}</color>";
             InteractPrompt.Show(transform.position + Vector3.up * 2.1f, $"Pick up <color={Item.Hex(item.rarity)}>{name}</color>", false);
             var kb = Keyboard.current;
             if (kb != null && kb.eKey.wasPressedThisFrame) TryPick();
@@ -248,6 +263,7 @@ namespace Uncrowned.Items
                 }
                 return;
             }
+            if (ItemCatalog.IsCrown(item)) CrownTaken = true;
             Hud.Toast($"<color={Item.Hex(item.rarity)}>{item.DisplayName}</color>");
             Destroy(gameObject);
         }

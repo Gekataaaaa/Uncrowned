@@ -62,6 +62,13 @@ namespace Uncrowned.Player
         public float dashHitRadius = 1.35f;
         public float dashMana = 19f;
 
+        [Header("Roll (Ctrl)")]
+        [Tooltip("Distance of one roll on flat ground, in units.")]
+        public float rollDistance = 4.8f;
+        [Tooltip("Length of the roll; the frames are spread over it.")]
+        public float rollTime = 0.36f;   // the hero takes no damage for the whole roll
+        public float rollCooldown = 4f;
+
         [Header("Wide Swing (RMB)")]
         [Tooltip("Base damage of each cut; the swing cuts wideCuts times.")]
         public float wideDamage = 7f;
@@ -101,6 +108,9 @@ namespace Uncrowned.Player
         // Spin: a full 360 of the blade around the waist (hand-drawn spin0..7).
         static readonly string[] Spin = { "spin0", "spin1", "spin2", "spin3", "spin4", "spin5", "spin6", "spin7" };
         static readonly string[] DashPose = { "dash0", "dash1", "dash0", "dash1" };
+        // Roll (Tools/ArtGen/hero_roll.py), in 30 ms ticks: crouch, push-off face down, ball upside down, ball on
+        // its back, rising. Stretched over rollTime.
+        static readonly string[] RollFrames = Ticks(("roll0", 3), ("roll1", 2), ("roll2", 2), ("roll3", 2), ("roll4", 3));
         static readonly string[] Shout = { "cry0", "cry1", "cry2", "cry1", "cry2" };
         static readonly Color BerserkDark = new(1f, 0.32f, 0.3f);
         static readonly Color BerserkBright = new(1f, 0.55f, 0.45f);
@@ -130,10 +140,18 @@ namespace Uncrowned.Player
         float comboTimer;
         float warCryTimer;
         bool ulting;
+        bool spinning, dashing, rolling;   // Sweeping Arc and Dash cannot be cut by a roll; a roll cannot start a roll
+        float rollReady;
+        float rollFreeAt, rollLock;   // the HUD's roll slot: when the next roll can start, and the wait it sweeps over
+
+        /// <summary>For the HUD: 0 = a roll can start, 1 = one just started (the roll itself, then its cooldown).</summary>
+        public float RollCooldownFraction => rollLock > 0 ? Mathf.Clamp01((rollFreeAt - Time.time) / rollLock) : 0f;
+        /// <summary>False while rooted, stunned, mid-dash or mid-spin: the HUD dims the roll slot.</summary>
+        public bool RollAllowed => !spinning && !dashing && controller.SpeedMultiplier > 0 && controller.StatusSlow > 0 && !controller.ForcedVelocity.HasValue;
 
         static HeroStats Stats => HeroStats.Current;
-        float AttackSpeed => (WarCryActive ? warCryAttackSpeed : 1f) * Stats.attackSpeed * (PotionBelt.Live != null ? PotionBelt.Live.AttackSpeedMult : 1f);
-        float DamageMult => (WarCryActive ? warCryDamage : 1f) * Stats.SkillMult * (PotionBelt.Live != null ? PotionBelt.Live.DamageMult : 1f)
+        float AttackSpeed => (WarCryActive ? warCryAttackSpeed : 1f) * Stats.attackSpeed;
+        float DamageMult => (WarCryActive ? warCryDamage : 1f) * Stats.SkillMult
                             * (Stats.unbroken && health != null && health.Current < health.max * 0.35f ? 1.2f : 1f);
 
         void OnEnable() => Live = this;
@@ -227,12 +245,16 @@ namespace Uncrowned.Player
 
             controller.FacingLocked = (actionLock > 0 && !tempest) || ulting;
             if (!ulting) controller.SpeedMultiplier = busy > 0 && !tempest ? attackMoveSpeed : 1f;
-            if (health.IsDead || ulting || actionLock > 0) return;
+            if (health.IsDead || ulting) return;
             if (UI.GameMenus.AnyOpen || UI.SceneTransition.Busy) return;   // towns do not pause under their windows
 
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (kb == null || mouse == null) return;
+
+            // The roll cuts the sword chain and War Cry's shout; not the ult, the Sweeping Arc or a dash.
+            if ((kb.leftCtrlKey.wasPressedThisFrame || kb.rightCtrlKey.wasPressedThisFrame) && CanRoll()) { StartCoroutine(Roll()); return; }
+            if (actionLock > 0) return;
 
             if (kb.rKey.wasPressedThisFrame && Use(Ability.Ultimate)) { StartCoroutine(Ultimate()); return; }
             if ((kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame) && Use(Ability.Dash)) { StartCoroutine(Dash()); return; }
@@ -311,6 +333,7 @@ namespace Uncrowned.Player
             float duration = (storm ? 0.8f : 0.4f) / AttackSpeed;
             busy = duration;
             tempest = storm;
+            spinning = true;
             Animate(Spin, duration);
             if (Stage(Ability.WideSwing, 0)) Pull(wideRange * 1.5f);   // Vortex
 
@@ -320,7 +343,7 @@ namespace Uncrowned.Player
             {
                 float at = duration * (i + 0.5f) / wideCuts;
                 if (at > elapsed) { yield return new WaitForSeconds(at - elapsed); elapsed = at; }
-                if (health.IsDead) yield break;
+                if (health.IsDead) { spinning = tempest = false; yield break; }
 
                 bool last = i == wideCuts - 1;
                 var side = new Vector2(i % 2 == 1 ? -controller.Facing : controller.Facing, 0f);
@@ -330,6 +353,7 @@ namespace Uncrowned.Player
                 if (storm && i % 3 == 2 && Stage(Ability.WideSwing, 0)) Pull(wideRange * 1.5f);
             }
             tempest = false;
+            spinning = false;
         }
 
         /// <summary>Vortex: drags enemies within `radius` toward the hero.</summary>
@@ -349,6 +373,7 @@ namespace Uncrowned.Player
             // The only horizontal-only skill: dashes toward the side the mouse is on.
             Vector2 dir = new Vector2(controller.Facing, 0);
             Vector2 start = transform.position;
+            dashing = true;
             float gravity = rb.gravityScale;
             rb.gravityScale = 0f;
             health.Invulnerable = true;
@@ -377,8 +402,46 @@ namespace Uncrowned.Player
             rb.linearVelocity = new Vector2(dir.x * 2f, 0f);
             rb.gravityScale = gravity;
             health.Invulnerable = false;
+            dashing = false;
             if (hitSet.Count > 0) GameFeel.Shake(0.08f, 0.08f);
             if (Stage(Ability.Dash, 1)) StartCoroutine(PhantomRush(start, dir));
+        }
+
+        bool CanRoll() => !rolling && !spinning && !dashing && Time.time >= rollReady
+                          && controller.SpeedMultiplier > 0 && controller.StatusSlow > 0 && !controller.ForcedVelocity.HasValue;
+
+        /// <summary>
+        /// Roll toward the held A/D key (forward if none), on the ground or in the air: passes through monsters
+        /// (characters never collide), no damage taken for the whole roll.
+        /// </summary>
+        IEnumerator Roll()
+        {
+            rolling = true;
+            rollReady = Time.time + rollCooldown;
+            rollLock = Mathf.Max(rollTime, rollCooldown);
+            rollFreeAt = Time.time + rollLock;
+            int side = controller.MoveInput != 0 ? (controller.MoveInput > 0 ? 1 : -1) : controller.Facing;
+
+            // Cut whatever swing is running.
+            busy = 0f;
+            actionLock = 0f;
+            comboIndex = 0;
+            controller.FacingLocked = true;   // (so Animate does not turn him back to the cursor)
+            controller.Face(side);
+            Animate(RollFrames, rollTime);   // holds the facing and blocks skills for the roll
+
+            controller.RollSpeed = side * rollDistance / rollTime;
+            health.Invulnerable = true;
+            float t = 0f;
+            while (t < rollTime && !health.IsDead && !ulting)
+            {
+                t += Time.deltaTime;
+                yield return null;
+            }
+            health.Invulnerable = false;
+            controller.RollSpeed = null;
+            rolling = false;
+            rollFreeAt = Mathf.Max(rollReady, Time.time);   // cut short (ult, death): free as soon as the cooldown allows
         }
 
         /// <summary>Phantom Rush: an echo runs the dash again and cuts everyone in its path; Sword Chain goes to its third hit.</summary>
@@ -426,14 +489,16 @@ namespace Uncrowned.Player
         IEnumerator Ultimate()
         {
             ulting = true;
+            health.Invulnerable = true;   // untouchable for the whole ult animation
             controller.SpeedMultiplier = 0f;
             Animate(UltWindup, UltWindup.Length * UltTick);
             yield return new WaitForSeconds(UltLaunchAt);
 
             // Phase 1: circular swing that launches enemies.
             Core.Chest.HitInArc(transform.position, Vector2.right, ultLaunchRadius, 360f);
-            foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, ultLaunchRadius, 360f))
+            foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, ultLaunchRadius, 360f).ToArray())
             {
+                if (!InUltBand(transform.position, e, ultLaunchRadius)) continue;
                 Deal(e, ultLaunchDamage * DamageMult);
                 e.KnockUp(12f, 0.9f);
             }
@@ -446,8 +511,9 @@ namespace Uncrowned.Player
             // Phase 2: slam them back into the ground for fixed damage.
             int slammed = 0;
             Core.Chest.HitInArc(transform.position, Vector2.right, ultSlamRadius, 360f);
-            foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, ultSlamRadius, 360f))
+            foreach (var e in CombatUtil.EnemiesInArc(transform.position, Vector2.right, ultSlamRadius, 360f).ToArray())
             {
+                if (!InUltBand(transform.position, e, ultSlamRadius)) continue;
                 slammed++;
                 Deal(e, ultSlamDamage * DamageMult, big: true);
                 float side = Mathf.Sign(e.transform.position.x - transform.position.x);
@@ -463,6 +529,7 @@ namespace Uncrowned.Player
             if (Stage(Ability.Ultimate, 1)) StartCoroutine(Aftershocks(transform.position));
 
             yield return new WaitForSeconds(UltSlam.Length * UltTick); // locked until the whole cleave animation has played
+            health.Invulnerable = false;
             ulting = false;
         }
 
@@ -476,6 +543,7 @@ namespace Uncrowned.Player
                 Core.Chest.HitInArc(at, Vector2.right, ultSlamRadius, 360f);
                 foreach (var e in CombatUtil.EnemiesInArc(at, Vector2.right, ultSlamRadius, 360f).ToArray())
                 {
+                    if (!InUltBand(at, e, ultSlamRadius)) continue;
                     Deal(e, ultSlamDamage * 0.4f * DamageMult);
                     e.Stun(0.8f);
                 }
@@ -486,6 +554,14 @@ namespace Uncrowned.Player
         }
 
         // ---------- Helpers ----------
+
+        /// <summary>The ult hits its full radius ahead, behind and up; down only UltBelow (the floor is there).</summary>
+        const float UltBelow = 1.5f;
+        static bool InUltBand(Vector2 from, Enemy e, float radius)
+        {
+            Vector2 to = (Vector2)e.transform.position - from;
+            return Mathf.Abs(to.x) <= radius && to.y <= radius && to.y >= -UltBelow;
+        }
 
         /// <param name="lockAction">Skills hold their facing and block other actions until the animation ends;
         /// basic attacks (lockAction false) leave the hero free to turn and act.</param>

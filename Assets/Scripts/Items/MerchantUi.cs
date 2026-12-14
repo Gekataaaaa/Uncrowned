@@ -30,7 +30,7 @@ namespace Uncrowned.Items
             ItemGrid(t, TownServices.Stock, 8, 4, -186, -120, 104, 124, w => { ware = ware == w ? null : w; item = null; potion = null; Say(""); Rebuild(); }, ware);
 
             // The potion shelf: a click buys one onto the belt.
-            UiKit.Text(t, "POTIONS  |  click to buy one for the belt (keys 1-6)", 18, new Vector2(0.5f, 1), new Vector2(0, -320), new Vector2(580, 26), color: UiKit.Muted);
+            UiKit.Text(t, "POTIONS  |  click to buy one for the belt (keys 1-2)", 18, new Vector2(0.5f, 1), new Vector2(0, -320), new Vector2(580, 26), color: UiKit.Muted);
             for (int i = 0; i < PotionBelt.Count; i++)
             {
                 var p = (Potion)i;
@@ -61,7 +61,7 @@ namespace Uncrowned.Items
             else if (potion.HasValue)
             {
                 var pi = PotionBelt.All[(int)potion.Value];
-                UiKit.Text(t, $"{pi.name}  |  {PotionBelt.Price(potion.Value)} ¤\n{pi.desc}\n<color=#a09ab8>Cooldown {pi.cooldown:0} s  |  the belt holds {pi.stack}</color>",
+                UiKit.Text(t, $"{pi.name}  |  {PotionBelt.Price(potion.Value)} ¤\n{pi.desc}\n<color=#94aab4>Cooldown {pi.cooldown:0} s  |  the belt holds {pi.stack}</color>",
                     19, new Vector2(0.5f, 1), new Vector2(0, -545), new Vector2(560, 170), TextAnchor.UpperLeft);
             }
             else Hint(t, "Click a ware to look at it,\nor an item of yours to sell it.", -150);
@@ -71,7 +71,7 @@ namespace Uncrowned.Items
                     GameState.Gold >= TownServices.BuyPrice(ware) && !Inventory.BagFull, 250, 232);
             else
                 Action(t, item != null ? $"Sell  {item.SellPrice:N0} ¤" : "Sell", -140, () => { var it = item; item = null; Run(() => $"Sold for {Inventory.Sell(it)} ¤"); },
-                    item != null && !Worn(item) && !Inventory.IsShopRelic(item), 250, 232);
+                    item != null && !Worn(item) && !Inventory.IsShopRelic(item) && !ItemCatalog.IsCrown(item), 250, 232);
             Action(t, $"New wares ({TownServices.RefreshPrice} ¤)", 140, () => { ware = null; Run(TownServices.PaidRestock); }, GameState.Gold >= TownServices.RefreshPrice, 250, 232);
             Action(t, "Sell all Common", -140, () => Run(() => { int g = Inventory.SellUpTo(Rarity.Common); return g > 0 ? $"Sold for {g} ¤" : "Nothing to sell"; }), true, 250);
             Action(t, "Sell Rare and lower", 140, () => Run(() => { int g = Inventory.SellUpTo(Rarity.Magic); return g > 0 ? $"Sold for {g} ¤" : "Nothing to sell"; }), true, 250);

@@ -28,6 +28,7 @@ namespace Uncrowned.Items
             if (id.StartsWith("mat_") && i >= 0) return MatNames[i];
             if (id.StartsWith("relic_") && i >= 0) return RelicNames[i];
             if (id.StartsWith("tome_")) return Player.SkillBooks.TomeName(id);
+            if (id == GameState.KeyId) return "Abyss Key";
             return id;
         }
 
@@ -44,7 +45,7 @@ namespace Uncrowned.Items
             string zone = GameState.CurrentStageId;
             if (System.Array.IndexOf(Zones, zone) < 0) return;
             int mats = kind == Enemies.EnemyKind.Boss ? 5 : elite ? 2 + Rng.Next(0, 2)
-                     : Rng.NextDouble() < (kind == Enemies.EnemyKind.Brute ? Balance.MaterialBrute : Balance.MaterialMonster) ? 1 : 0;
+                     : Rng.NextDouble() < (kind == Enemies.EnemyKind.Brute ? Balance.MaterialBrute : Balance.MaterialMonster) * Balance.Reward ? 1 : 0;
             for (int i = 0; i < mats; i++) ItemDrop.SpawnResource(Mat(zone), pos);
             if (kind == Enemies.EnemyKind.Boss && Rng.NextDouble() < 0.2) ItemDrop.SpawnResource(Relic(zone), pos);
             Player.SkillBooks.MaybeDrop(kind, elite, pos);

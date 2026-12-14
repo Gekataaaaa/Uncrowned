@@ -40,7 +40,7 @@ namespace Uncrowned.UI
         {
             root = UiKit.Canvas("Shop Canvas", 520);
             root.SetParent(transform, false);
-            UiKit.Fill(root, "Dim", new Color(0.02f, 0.01f, 0.04f, 1f)).raycastTarget = true;
+            UiKit.Fill(root, "Dim", new Color(0.007f, 0.026f, 0.032f, 1f)).raycastTarget = true;
             UiKit.Banner(root, "CROWN SHOP", new Vector2(0.5f, 1), new Vector2(0, -52), 520);
             UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), Close);
 
@@ -92,12 +92,12 @@ namespace Uncrowned.UI
 
             var b = Store.Backend;
             if (string.IsNullOrEmpty(status.text))
-                status.text = b.Available ? $"<color=#a09ab8>Payments: {b.Name}</color>" : $"<color=#ff9a7a>{b.UnavailableReason}</color>";
+                status.text = b.Available ? $"<color=#94aab4>Payments: {b.Name}</color>" : $"<color=#ff9a7a>{b.UnavailableReason}</color>";
         }
 
         static void Heading(Transform parent, string text, float y)
         {
-            var t = UiKit.Text(parent, text, 26, new Vector2(0.5f, 1), new Vector2(0, y), new Vector2(820, 36), color: UiKit.Gold);
+            var t = UiKit.Text(parent, text, 26, new Vector2(0.5f, 1), new Vector2(0, y), new Vector2(820, 36), color: UiKit.Accent);
             t.font = UiKit.TitleFont;
         }
 

@@ -36,12 +36,16 @@ namespace Uncrowned.UI
                 laidSize = -Vector2.one;
             }
             var size = text.rectTransform.rect.size;
-            if (size != laidSize) Lay(size);
+            // CrispText may change the size after the first layout: the icon follows it
+            if (size != laidSize || text.fontSize != laidFont) Lay(size);
         }
+
+        int laidFont;
 
         void Lay(Vector2 size)
         {
             laidSize = size;
+            laidFont = text.fontSize;
             marks.Clear();
             if (shown != null && shown.Contains(Spacer))
                 for (int i = shown.IndexOf(Spacer); i >= 0; i = shown.IndexOf(Spacer, i + Spacer.Length))
@@ -73,7 +77,7 @@ namespace Uncrowned.UI
                 var rt = icons[k].rectTransform;
                 rt.anchorMin = rt.anchorMax = text.rectTransform.pivot;
                 rt.sizeDelta = new Vector2(icon, icon);
-                rt.anchoredPosition = new Vector2((ch.cursorPos.x + ch.charWidth / 2f) / ppu, (line.topY - line.height * 0.55f) / ppu);
+                rt.anchoredPosition = new Vector2((ch.cursorPos.x + ch.charWidth / 2f) / ppu, (line.topY - line.height * 0.45f) / ppu);
                 var c = text.color;
                 icons[k].color = new Color(1, 1, 1, c.a);
             }

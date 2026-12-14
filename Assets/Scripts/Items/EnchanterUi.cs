@@ -24,7 +24,8 @@ namespace Uncrowned.Items
             ItemHeader(t, item);
             Stats(t, item, -222, 280);
 
-            if (item.upgrade >= TownServices.MaxUpgrade) Work(t, 350, "<color=#eed878>Fully enchanted</color>", null, "+10", false, null);
+            if (ItemCatalog.IsCrown(item)) Work(t, 350, "<color=#94aab4>The crown takes no enchantment</color>", null, "Enchant", false, null);
+            else if (item.upgrade >= TownServices.MaxUpgrade) Work(t, 350, "<color=#eed878>Fully enchanted</color>", null, "+10", false, null);
             else
             {
                 float chance = TownServices.UpgradeChance(item);
@@ -33,19 +34,19 @@ namespace Uncrowned.Items
                     $"Enchant  +{item.upgrade + 1}", CanPay(gold, crystals), () => TownServices.Upgrade(item));
             }
 
-            if (!TownServices.CanEnchant(item)) Work(t, 278, "<color=#a09ab8>No random stats</color>", null, "Re-roll stats", false, null);
+            if (!TownServices.CanEnchant(item)) Work(t, 278, "<color=#94aab4>No random stats</color>", null, "Re-roll stats", false, null);
             else
             {
                 int gold = TownServices.EnchantGold(item), crystals = TownServices.EnchantCrystals(item);
-                Work(t, 278, Price(gold, crystals), "<color=#a09ab8>the main stat stays</color>", "Re-roll stats", CanPay(gold, crystals), () => TownServices.Enchant(item));
+                Work(t, 278, Price(gold, crystals), "<color=#94aab4>the main stat stays</color>", "Re-roll stats", CanPay(gold, crystals), () => TownServices.Enchant(item));
             }
 
-            if (!TownServices.CanPrefix(item)) Work(t, 206, "<color=#a09ab8>Uniques take no prefix</color>", null, "Roll prefix", false, null);
+            if (!TownServices.CanPrefix(item)) Work(t, 206, "<color=#94aab4>Uniques take no prefix</color>", null, "Roll prefix", false, null);
             else
             {
                 int gold = TownServices.PrefixGold(item), crystals = TownServices.PrefixCrystals(item);
                 string now = string.IsNullOrEmpty(item.prefix) ? "no prefix yet" : $"replaces {item.prefix}";
-                Work(t, 206, Price(gold, crystals), $"<color=#a09ab8>{now}</color>", "Roll prefix", CanPay(gold, crystals), () => TownServices.RollPrefix(item));
+                Work(t, 206, Price(gold, crystals), $"<color=#94aab4>{now}</color>", "Roll prefix", CanPay(gold, crystals), () => TownServices.RollPrefix(item));
             }
         }
 

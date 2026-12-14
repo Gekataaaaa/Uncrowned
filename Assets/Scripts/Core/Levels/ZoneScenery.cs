@@ -536,7 +536,10 @@ namespace Uncrowned.Core.Levels
                 foreach (var (a, b) in taken) hit |= x + half + gap > a && x - half - gap < b;
                 if (hit) continue;
                 float y = Top(L, x);
-                for (float q = -half - 0.4f; q <= half + 0.41f && !hit; q += 0.4f) hit = !Mathf.Approximately(Top(L, x + q), y);
+                // Level ground under all of it and a little past both ends: a step's collider ramps 0.3-0.6 before its edge, and
+                // a 0.4 stride that never looked at the far end let small things stand over that ramp, hanging off the step.
+                const float Clear = 0.7f;
+                for (float q = -half - Clear; q < half + Clear + 0.1f && !hit; q += 0.2f) hit = !Mathf.Approximately(Top(L, x + Mathf.Min(q, half + Clear)), y);
                 if (hit) continue;
                 float cost = d + (low && y > L.FloorAt(x) + 0.1f ? 14f : 0f);   // a tall thing on a post: down on the floor, not up a terrace into the wall's hangings
                 foreach (var b in L.blocks)
@@ -545,7 +548,7 @@ namespace Uncrowned.Core.Levels
                     if (b.kind == BlockKind.Ceiling && b.y < y + tall + 1f) cost += 100f;
                     if (b.kind == BlockKind.Platform && b.y > y && b.y - 0.6f < y + tall + ArtKit.RoadDepth) cost += 18f;
                 }
-                if (cost < bestCost) { bestCost = cost; best = new Vector2(x, y + ArtKit.RoadDepth); }
+                if (cost < bestCost) { bestCost = cost; best = new Vector2(x, y + ArtKit.FarEdge); }
             }
             if (best is Vector2 v) taken.Add((v.x - half, v.x + half));
             return best;
@@ -566,6 +569,7 @@ namespace Uncrowned.Core.Levels
         static SpriteRenderer Place(Transform level, string name, Vector2 foot, int order, Color wash)
         {
             var sr = ArtKit.Place(level, Art + name, foot, order);
+            if (order is -24 or -22) Grounding.Track(sr.transform, foot, ArtKit.FarEdge + 0.01f);   // set into the far edge of the road, not hanging over its dark kerb
             float k = order == -11 || name.EndsWith("_stand") ? 0.82f : name is "great_oven" or "great_hearth" ? 0.72f : Depth.Prop;
             Depth.Push(sr, k);
             sr.color *= wash * Dim;

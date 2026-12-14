@@ -30,7 +30,11 @@ namespace Uncrowned.Player
             rb.interpolation = RigidbodyInterpolation2D.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             var col = go.AddComponent<BoxCollider2D>();
-            col.size = new Vector2(0.9f, HalfHeight * 2f);
+            // Rounded corners, same outer size: a sharp corner caught on the seam where two colliders meet at the
+            // same height (a slab against a rock block) and stopped the hero dead; a round one slides over it.
+            const float round = 0.1f;
+            col.size = new Vector2(0.9f - 2f * round, HalfHeight * 2f - 2f * round);
+            col.edgeRadius = round;
             col.sharedMaterial = LevelKit.Slippery;
 
             var hp = go.AddComponent<Health>();

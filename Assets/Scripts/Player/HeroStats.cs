@@ -158,6 +158,7 @@ namespace Uncrowned.Player
             s.armor = Mathf.Max(s.armor, 0f);
             s.attackSpeed = Mathf.Max(s.attackSpeed, 0.5f);
             s.healthRegen = Mathf.Max(s.healthRegen, 0f);
+            s.maxHealth = Mathf.Max(s.maxHealth, 0.1f * Core.Balance.HeroHealth);   // Aurelian's Crown takes 1.9K: never to zero
             float lp = Core.Balance.LevelPower(s.level);
             s.attack *= lp;
             s.lifeOnKill *= lp;
@@ -206,7 +207,6 @@ namespace Uncrowned.Player
             if (Random.value < block) { amount *= 0.5f; DamageText(hp, "Block"); }
             amount *= (1f - ArmorReduction) * damageTaken * (1f - damageReduction);
             if (unbroken && hp.Current < hp.max * 0.35f) amount *= 0.6f;
-            if (PotionBelt.Live != null) amount *= PotionBelt.Live.DamageTakenMult;   // Stoneskin Tonic
             if (WarriorCombat.Live != null) amount = WarriorCombat.Live.Absorb(amount);   // War Cry, Iron Will
             if (abyssalWard > 0 && hp.TryGetComponent<Mana>(out var mana)) mana.Restore(amount * abyssalWard);
             return amount;

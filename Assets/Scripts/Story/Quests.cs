@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Uncrowned.Story
 {
-    public enum QuestKind { Boss, Kills, Elites, Rifts }
+    public enum QuestKind { Boss, Kills, Elites }
     public enum QuestState { Locked, Available, Active, Ready, Done }
 
     /// <summary>One quest: who gives it, what to do, what it pays, and the giver's lines.</summary>
@@ -14,7 +14,7 @@ namespace Uncrowned.Story
         public bool main;
         public QuestKind kind;
         public string zone;          // Boss: the zone whose boss must fall; Kills: where the monsters count ("" anywhere)
-        public int need = 1;         // Kills / Elites / Rifts
+        public int need = 1;         // Kills / Elites
         public string requires;      // quest that must be turned in first
         public int gold, crystals, xp;
         public string offer;         // the giver asks
@@ -25,15 +25,14 @@ namespace Uncrowned.Story
         {
             QuestKind.Boss => "Defeat " + StageTheme.For(zone).bossName,
             QuestKind.Kills => $"Slay {need} monsters" + (zone == "" ? "" : " in " + WorldMapData.Get(zone)?.title.Substring(5).Trim()),
-            QuestKind.Elites => $"Slay {need} empowered monsters",
-            _ => $"Close {need} Abyssal Rifts",
+            _ => $"Slay {need} empowered monsters",
         };
     }
 
     /// <summary>
     /// The story (ten chapters, one per zone boss, told by the four town elders) and the side bounties.
     /// A quest is taken and turned in by talking to its giver (DialogueUi). States and counters are saved in
-    /// PlayerPrefs ("uncrowned.quest.&lt;id&gt;"). Monster kills and closed rifts are counted by OnKill / OnRift.
+    /// PlayerPrefs ("uncrowned.quest.&lt;id&gt;"). Monster kills are counted by OnKill.
     /// </summary>
     public static class Quests
     {
@@ -84,9 +83,6 @@ namespace Uncrowned.Story
             new() { id = "s3", title = "Embers", giver = "Brann", town = "town3", kind = QuestKind.Kills, zone = "2-1", need = 40, requires = "m6", gold = 420, crystals = 10, xp = 600,
                 offer = "The Wilds crawl with burning things. Forty fewer would let my scouts through.", accept = "Your scouts will pass.",
                 waiting = "My scouts are still waiting.", thanks = "The scouts are through. You fight like a soldier, lad." },
-            new() { id = "s4", title = "Walker of Rifts", giver = "Ilse", town = "town4", kind = QuestKind.Rifts, zone = "", need = 3, requires = "m8", gold = 600, crystals = 20, xp = 900,
-                offer = "Rifts of the Abyss open on the old roads - places you have walked before, but darker and hungrier. Close three before they spread.", accept = "I'll close them.",
-                waiting = "The rifts are still open. Pick a cleared place on the map and enter its rift.", thanks = "Three closed. The Abyss knows your name now, child." },
         };
 
         /// <summary>"Maren the Elder in Lastlight".</summary>
@@ -94,8 +90,8 @@ namespace Uncrowned.Story
 
         public static Quest Get(string id) { foreach (var q in All) if (q.id == id) return q; return null; }
 
-        static string Key(Quest q) => "uncrowned.quest." + q.id;
-        static string CountKey(Quest q) => "uncrowned.quest." + q.id + ".n";
+        static string Key(Quest q) => Core.SaveSlots.K("uncrowned.quest." + q.id);
+        static string CountKey(Quest q) => Core.SaveSlots.K("uncrowned.quest." + q.id + ".n");
 
         public static int Count(Quest q) => q.kind == QuestKind.Boss ? (GameState.IsClearedAny(q.zone) ? 1 : 0) : PlayerPrefs.GetInt(CountKey(q), 0);
         public static int Need(Quest q) => q.kind == QuestKind.Boss ? 1 : q.need;
@@ -146,14 +142,6 @@ namespace Uncrowned.Story
                 if (q.kind == QuestKind.Kills && (q.zone == "" || q.zone == zone) || q.kind == QuestKind.Elites && elite) { Bump(q); any = true; }
             }
             if (any) PlayerPrefs.Save();
-        }
-
-        /// <summary>An Abyssal Rift was closed in time (Rift.Finish).</summary>
-        public static void OnRift()
-        {
-            foreach (var q in All)
-                if (q.kind == QuestKind.Rifts && PlayerPrefs.GetInt(Key(q), 0) == 1) Bump(q);
-            PlayerPrefs.Save();
         }
 
         /// <summary>The quests a giver has to talk about now, in order: ready ones first, then new ones, then active.</summary>

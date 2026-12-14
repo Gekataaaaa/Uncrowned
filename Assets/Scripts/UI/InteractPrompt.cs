@@ -37,7 +37,7 @@ namespace Uncrowned.UI
         {
             root = (RectTransform)UiKit.Canvas("Interact Prompt Canvas", 450);
             root.SetParent(transform, false);
-            var img = UiKit.Sliced(UiKit.Image(root, "Plate", new Color(0.03f, 0.02f, 0.05f, 0.78f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(200, 50)), "inset_9s4");
+            var img = UiKit.Sliced(UiKit.Image(root, "Plate", new Color(0.015f, 0.037f, 0.045f, 0.78f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(200, 50)), "inset_9s4");
             img.raycastTarget = false;
             plate = img.rectTransform;
             plate.pivot = new Vector2(0.5f, 1f);
@@ -100,7 +100,7 @@ namespace Uncrowned.UI
             p.plate.sprite = UiKit.Skin("inset_9s4");
             p.plate.type = Image.Type.Sliced;
             p.plate.pixelsPerUnitMultiplier = 100f / (Core.ArtKit.PPU * 2f);
-            p.plate.color = new Color(0.03f, 0.02f, 0.05f, alpha);
+            p.plate.color = new Color(0.015f, 0.037f, 0.045f, alpha);
             p.plate.raycastTarget = false;
             p.rt = (RectTransform)go.transform;
             p.textRt = t.rectTransform;

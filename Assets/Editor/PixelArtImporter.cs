@@ -41,7 +41,7 @@ namespace Uncrowned.EditorTools
                 settings.spriteAlignment = (int)SpriteAlignment.Custom;
                 settings.spritePivot = new Vector2(54f / 112f, 8f / 64f);
             }
-            else if (assetPath.Contains("/UI/"))
+            else if (assetPath.Contains("/UI/") || assetPath.Contains("/Bosses/Fx/"))   // boss projectiles and circles turn round their middle
             {
                 settings.spriteAlignment = (int)SpriteAlignment.Center;
             }

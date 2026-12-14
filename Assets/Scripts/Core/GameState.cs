@@ -10,27 +10,42 @@ namespace Uncrowned.Core
         public const string TownScene = "Town";
         public const string StageScene = "Stage";
 
-        const string SaveKey = "uncrowned.save";
+        internal const string SaveKey = "uncrowned.save";
         const string ClearedPrefix = "uncrowned.cleared.";
+        static string K(string key) => SaveSlots.K(key);
 
         // ---------------------------------------------------------------- difficulty
 
-        public static readonly string[] DifficultyNames = { "Normal", "Nightmare", "Hell" };
+        public static readonly string[] DifficultyNames = { "Normal", "Hard", "Hell" };
 
         /// <summary>
-        /// 0 Normal, 1 Nightmare, 2 Hell. Each has its own map progress; monsters are 50 tiers stronger per step,
-        /// loot is higher level, drops more often and better. Beating the king opens the next one.
+        /// 0 Normal, 1 Hard, 2 Hell: picked in the location window on the map for each run, any location,
+        /// cleared or not. One map and one progress; the monsters keep their level and only grow stronger
+        /// (Balance.DifficultyHealth, DifficultyDamage), the rewards grow with them (Balance.DifficultyReward). Hell costs HellKeys
+        /// abyss keys per run.
         /// </summary>
         public static int Difficulty
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt("uncrowned.difficulty", 0), 0, MaxDifficulty);
-            set { PlayerPrefs.SetInt("uncrowned.difficulty", Mathf.Clamp(value, 0, MaxDifficulty)); PlayerPrefs.Save(); }
+            get => Mathf.Clamp(PlayerPrefs.GetInt(K("uncrowned.difficulty"), 0), 0, DifficultyNames.Length - 1);
+            set => PlayerPrefs.SetInt(K("uncrowned.difficulty"), Mathf.Clamp(value, 0, DifficultyNames.Length - 1));
         }
 
-        /// <summary>Highest difficulty opened so far.</summary>
-        public static int MaxDifficulty => PlayerPrefs.GetInt("uncrowned.maxdifficulty", 0);
+        /// <summary>Abyss keys (a resource in the pouch, Inventory): monsters drop them, Hell takes this many per run.</summary>
+        public const string KeyId = "abyss_key";
+        public const int HellKeys = 10;
+        public static int Keys => Items.Inventory.ResCount(KeyId);
 
-        static string Key(string id, int d) => ClearedPrefix + (d > 0 ? $"d{d}." : "") + id;
+        /// <summary>Sets the difficulty for the next run; Hell takes its keys now (false and nothing taken if short).</summary>
+        public static bool Enter(int difficulty)
+        {
+            if (difficulty >= 2 && !Items.Inventory.TakeRes(KeyId, HellKeys)) return false;
+            Difficulty = difficulty;
+            return true;
+        }
+
+        // Old saves kept a progress per difficulty under "d1." / "d2."; those still count as cleared.
+        internal static string ClearedKey(string id, int d) => ClearedPrefix + (d > 0 ? $"d{d}." : "") + id;
+        static string Key(string id, int d) => K(ClearedKey(id, d));
 
         const string GoldKey = "uncrowned.gold";
         const string CrystalKey = "uncrowned.crystals";
@@ -45,28 +60,28 @@ namespace Uncrowned.Core
         /// <summary>Abyss crystals: the rarer currency (elites, bosses, chests), for the forge later.</summary>
         public static int Crystals
         {
-            get => PlayerPrefs.GetInt(CrystalKey, 0);
-            set => PlayerPrefs.SetInt(CrystalKey, value);
+            get => PlayerPrefs.GetInt(K(CrystalKey), 0);
+            set => PlayerPrefs.SetInt(K(CrystalKey), value);
         }
 
         /// <summary>Scrap: metal shavings from salvaged gear, for crafting at the Armorer.</summary>
         public static int Scrap
         {
-            get => PlayerPrefs.GetInt("uncrowned.scrap", 0);
-            set => PlayerPrefs.SetInt("uncrowned.scrap", value);
+            get => PlayerPrefs.GetInt(K("uncrowned.scrap"), 0);
+            set => PlayerPrefs.SetInt(K("uncrowned.scrap"), value);
         }
 
         /// <summary>Gem dust: from shattered gems, for cutting new ones at the Artisan.</summary>
         public static int Dust
         {
-            get => PlayerPrefs.GetInt("uncrowned.dust", 0);
-            set => PlayerPrefs.SetInt("uncrowned.dust", value);
+            get => PlayerPrefs.GetInt(K("uncrowned.dust"), 0);
+            set => PlayerPrefs.SetInt(K("uncrowned.dust"), value);
         }
 
         public static int Gold
         {
-            get => PlayerPrefs.GetInt(GoldKey, 0);
-            set => PlayerPrefs.SetInt(GoldKey, value);
+            get => PlayerPrefs.GetInt(K(GoldKey), 0);
+            set => PlayerPrefs.SetInt(K(GoldKey), value);
         }
 
         /// <summary>Takes gold and crystals if there are enough of both; false (nothing taken) if not.</summary>
@@ -81,52 +96,48 @@ namespace Uncrowned.Core
         // Currency, bag and hero setters only write PlayerPrefs in memory (a coin shower would hit the disk dozens of
         // times); the disk write happens on every scene change (SceneTransition), on focus loss and on quit (Unity).
         [RuntimeInitializeOnLoadMethod]
-        static void SaveOnFocusLoss() => Application.focusChanged += focused => { if (!focused) PlayerPrefs.Save(); };
+        static void SaveOnFocusLoss() => Application.focusChanged += focused => { if (!focused) { SaveSlots.Touch(); PlayerPrefs.Save(); } };
 
-        public static bool HasSave => PlayerPrefs.GetInt(SaveKey, 0) == 1;
+        /// <summary>Any save in any slot (the menu's Continue).</summary>
+        public static bool HasSave => SaveSlots.Any;
 
-        public static void NewGame()
+        /// <summary>Starts a new game in `slot` (SaveSlots.FirstFree()); the other saves are left alone.</summary>
+        public static void NewGame(int slot)
         {
+            SaveSlots.Select(slot);
             foreach (var node in WorldMapData.Nodes)
             {
                 for (int d = 0; d < DifficultyNames.Length; d++)
                 {
                     PlayerPrefs.DeleteKey(Key(node.id, d));
                     for (int i = 1; i <= WorldMapData.LocationsPerZone; i++)
-                    {
                         PlayerPrefs.DeleteKey(Key(WorldMapData.LocationId(node.id, i), d));
-                        PlayerPrefs.DeleteKey(Rift.BestKey(node.id, i, d));
-                    }
                 }
             }
-            PlayerPrefs.DeleteKey(GoldKey);
-            PlayerPrefs.DeleteKey(CrystalKey);
-            PlayerPrefs.DeleteKey("uncrowned.dust");
-            PlayerPrefs.DeleteKey("uncrowned.difficulty");
-            PlayerPrefs.DeleteKey("uncrowned.maxdifficulty");
-            PlayerPrefs.DeleteKey("uncrowned.scrap");
+            PlayerPrefs.DeleteKey(K(GoldKey));
+            PlayerPrefs.DeleteKey(K(CrystalKey));
+            PlayerPrefs.DeleteKey(K("uncrowned.dust"));
+            PlayerPrefs.DeleteKey(K("uncrowned.difficulty"));
+            PlayerPrefs.DeleteKey(K("uncrowned.maxdifficulty"));   // (old saves)
+            PlayerPrefs.DeleteKey(K("uncrowned.scrap"));
+            Items.ItemDrop.ForgetCrown();
             Story.Quests.ResetAll();
-            foreach (Player.Potion p in System.Enum.GetValues(typeof(Player.Potion))) PlayerPrefs.DeleteKey("uncrowned.potion." + p.ToString().ToLowerInvariant());
+            foreach (Player.Potion p in System.Enum.GetValues(typeof(Player.Potion))) PlayerPrefs.DeleteKey(K("uncrowned.potion." + p.ToString().ToLowerInvariant()));
             Items.Inventory.Reset();
             Player.HeroProgress.Reset();
-            PlayerPrefs.SetInt(SaveKey, 1);
+            PlayerPrefs.SetInt(K(SaveKey), 1);
+            SaveSlots.Touch(force: true);
             PlayerPrefs.Save();
         }
 
-        /// <summary>Cleared on the current difficulty.</summary>
-        public static bool IsCleared(string id) => PlayerPrefs.GetInt(Key(id, Difficulty), 0) == 1;
+        /// <summary>Cleared on any difficulty: there is one progress.</summary>
+        public static bool IsCleared(string id) => IsClearedAny(id);
         /// <summary>Cleared on any difficulty (the story counts a boss once).</summary>
         public static bool IsClearedAny(string id) => PlayerPrefs.GetInt(Key(id, 0), 0) == 1 || PlayerPrefs.GetInt(Key(id, 1), 0) == 1 || PlayerPrefs.GetInt(Key(id, 2), 0) == 1;
 
         public static void MarkCleared(string id)
         {
-            PlayerPrefs.SetInt(Key(id, Difficulty), 1);
-            // The king falls: the next difficulty opens.
-            if (id == "etheraion" && Difficulty >= MaxDifficulty && MaxDifficulty < DifficultyNames.Length - 1)
-            {
-                PlayerPrefs.SetInt("uncrowned.maxdifficulty", MaxDifficulty + 1);
-                UI.Hud.Toast(DifficultyNames[MaxDifficulty] + " difficulty is open (world map)");
-            }
+            PlayerPrefs.SetInt(Key(id, 0), 1);
             PlayerPrefs.Save();
         }
     }

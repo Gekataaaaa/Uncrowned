@@ -59,7 +59,7 @@ namespace Uncrowned.UI
             var root = UiKit.Canvas("Dialogue Canvas", 506);
             root.SetParent(transform, false);
             // A dark band rising from the bottom keeps the town visible above it.
-            var shade = UiKit.Image(root, "Shade", new Color(0.02f, 0.01f, 0.04f, 0.6f), new Vector2(0.5f, 0), new Vector2(0, 230), new Vector2(1920, 460));
+            var shade = UiKit.Image(root, "Shade", new Color(0.007f, 0.026f, 0.032f, 0.6f), new Vector2(0.5f, 0), new Vector2(0, 230), new Vector2(1920, 460));
             shade.raycastTarget = true;
 
             var panel = UiKit.Frame(root, "Panel", new Vector2(0.5f, 0), new Vector2(0, 200), new Vector2(1560, 340)).transform;
@@ -77,7 +77,7 @@ namespace Uncrowned.UI
             }
             UiKit.Image(well.transform, "Ring", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(230, 230), UiKit.Skin("round_frame")).raycastTarget = false;
 
-            var name = UiKit.Text(panel, speaker.ToUpperInvariant(), 34, new Vector2(0, 1), new Vector2(560, -48), new Vector2(560, 46), TextAnchor.MiddleLeft, UiKit.Gold);
+            var name = UiKit.Text(panel, speaker.ToUpperInvariant(), 34, new Vector2(0, 1), new Vector2(560, -48), new Vector2(560, 46), TextAnchor.MiddleLeft, UiKit.Accent);
             name.font = UiKit.TitleFont;
             UiKit.Divider(panel, new Vector2(0, 1), new Vector2(560, -80), 560);
             body = UiKit.Text(panel, "", 21, new Vector2(0, 1), new Vector2(620, -200), new Vector2(700, 230), TextAnchor.UpperLeft);

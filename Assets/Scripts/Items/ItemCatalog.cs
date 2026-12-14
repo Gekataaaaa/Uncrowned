@@ -64,6 +64,26 @@ namespace Uncrowned.Items
         static void R(Slot s, int variant, string name, string lore, params (Stat, float)[] stats) =>
             Uniques.Add(new UniqueDef { slot = s, variant = variant, minLevel = 1, name = name, lore = lore, stats = stats, bossZone = ShopZone });
 
+        // ---------------------------------------------------------------- Aurelian's Crown
+        /// <summary>The final boss's zone: the king drops this crown once and nothing else (Enemy.Die, ItemDrop.SpawnCrown).</summary>
+        public const string CrownZone = "etheraion";
+        public const int CrownLevel = -100;
+        public const string CrownIcon = "Items/crown_aurelian";
+
+        /// <summary>
+        /// The cursed crown: item level -100, so every stat comes out of the item formulas below zero. Kept out of
+        /// <see cref="Uniques"/>: it never rolls, is never crafted, and its level never changes (TownServices).
+        /// </summary>
+        public static readonly UniqueDef Crown = new()
+        {
+            name = "Aurelian's Crown", slot = Slot.Helmet, variant = 7, minLevel = CrownLevel,
+            lore = "It grew into your father's skull and held him upright long after he was gone. " +
+                   "The Eye in its centre is still open. Every king who wore it grew smaller.",
+            stats = new[] { (Stat.DamagePct, 3f), (Stat.HealthPct, 2f), (Stat.CritChance, 1.5f) },
+        };
+
+        public static bool IsCrown(Item it) => it != null && it.rarity == Rarity.Unique && it.name == Crown.name;
+
         static ItemCatalog()
         {
             // ---------------------------------------------------------------- Crown Shop relics (ShopCatalog)
@@ -215,7 +235,7 @@ namespace Uncrowned.Items
             Boss("2-2", Slot.Armor, 6, "Marshal's Last Banner", "The line holds.", (Stat.HealthPct, 3f), (Stat.Armor, 1.5f));
             Boss("3-1", Slot.Gloves, 7, "Halvard's Oath", "The hands that carried you out.", (Stat.DamagePct, 2.5f), (Stat.Armor, 1.5f));
             Boss("3-2", Slot.Helmet, 6, "Seer's Blindfold", "The law sees. I need not.", (Stat.CritDamage, 3f), (Stat.CritChance, 1.5f));
-            Boss("etheraion", Slot.Helmet, 7, "The Uncrowned Crown", "Yours by blood. Yours by right.", (Stat.DamagePct, 3f), (Stat.HealthPct, 2f), (Stat.CritChance, 1.5f));
+            // (etheraion has no boss unique: the king drops Aurelian's Crown and nothing else, see Crown above)
         }
     }
 }

@@ -16,17 +16,18 @@ namespace Uncrowned.Items
     /// </summary>
     public static class LootTable
     {
-        /// <summary>Monster level: Normal 1..100 (one per location), Nightmare 101..125, Hell 126..150 (one per four locations).</summary>
+        /// <summary>Monster level of a power tier (WorldMapData.PowerTier): tiers 0..99 are levels 1..100, then two tiers a level up to 150.</summary>
         public static int MonsterLevel(int tier) => Mathf.Clamp(tier < 100 ? 1 + tier : 101 + (tier - 100) / 2, 1, Player.HeroProgress.MaxLevel);
 
         /// <summary>Level of what drops in a location: its monsters', but never above the hero's own.</summary>
         public static int DropLevel(int tier) => Mathf.Min(MonsterLevel(tier), HeroProgress.Level);
 
-        static readonly float[] BaseRarity = { 70f, 22f, 6.5f, 1.3f, 0.2f, 0.12f };
         public const float BossUniqueChance = 0.06f;
 
-        /// <summary>Chance to drop anything; each difficulty step adds to it (Balance, "drop chances").</summary>
-        public static float DropChance(DropSource s) => Mathf.Min(1f, DifficultyDrop * s switch
+        /// <summary>Chance to drop anything; each difficulty step adds to it (Balance, "drop chances"), and the map's first
+        /// locations (worldTier = WorldMapData.Tier, 0-based) add Balance.EarlyDropMult.</summary>
+        public static float DropChance(DropSource s, int worldTier = int.MaxValue) => Mathf.Min(1f, DifficultyDrop
+            * (worldTier < Balance.EarlyDropLocations ? Balance.EarlyDropMult : 1f) * s switch
         {
             DropSource.Monster => Balance.DropMonster,
             DropSource.Brute => Balance.DropBrute,
@@ -35,7 +36,7 @@ namespace Uncrowned.Items
             _ => 1f,
         });
 
-        static float DifficultyDrop => 1f + Balance.DropPerDifficulty * GameState.Difficulty;
+        static float DifficultyDrop => Balance.Reward;
 
         static int DropCount(DropSource s, System.Random rng) => s switch
         {
@@ -46,7 +47,11 @@ namespace Uncrowned.Items
         /// <summary>Weights of Common..Unique for this source, location tier and magic find.</summary>
         public static float[] RarityWeights(DropSource s, int tier, float magicFind)
         {
-            var w = (float[])BaseRarity.Clone();
+            // Deeper locations drop fewer Commons and Rares and more of the rest (Balance.RarityFirst / RarityLast),
+            // from the map's first location (level 1) to its last (level 150).
+            float k = Mathf.Clamp01((MonsterLevel(tier) - 1f) / (HeroProgress.MaxLevel - 1f));
+            var w = new float[Balance.RarityFirst.Length];
+            for (int r = 0; r < w.Length; r++) w[r] = Mathf.Lerp(Balance.RarityFirst[r], Balance.RarityLast[r], k);
             float better = (1f + magicFind / 100f) * s switch
             {
                 DropSource.Elite => 2.5f,
@@ -55,8 +60,8 @@ namespace Uncrowned.Items
                 DropSource.Chest => 1.5f,
                 _ => 1f,
             };
-            better *= 1f + GameState.Difficulty;   // Nightmare doubles, Hell triples the better qualities
-            for (int r = 1; r < w.Length; r++) w[r] *= better * (r >= 3 ? 1f + tier * 0.02f : 1f);
+            better *= Balance.Reward;   // the difficulty raises the better qualities as much as the drop chances
+            for (int r = 1; r < w.Length; r++) w[r] *= better;
             if (s == DropSource.Boss) { w[0] = 0; w[1] = 0; }   // bosses drop Rare or better
             return w;
         }
@@ -77,7 +82,7 @@ namespace Uncrowned.Items
         public static List<Item> Roll(DropSource source, string zone, int locationIndex, float magicFind, System.Random rng)
         {
             var list = new List<Item>();
-            if (rng.NextDouble() > DropChance(source)) return list;
+            if (rng.NextDouble() > DropChance(source, WorldMapData.Tier(zone, locationIndex))) return list;
             int tier = WorldMapData.PowerTier(zone, locationIndex);
             int level = DropLevel(tier);
             int n = DropCount(source, rng);
@@ -141,10 +146,14 @@ namespace Uncrowned.Items
             int tier = WorldMapData.PowerTier(zone, index);
             int level = DropLevel(tier);
             bool boss = WorldMapData.IsBossLocation(index);
+            if (boss && zone == ItemCatalog.CrownZone)   // the king drops his crown and nothing else (Enemy.OnDied)
+                return $"<color={Item.Hex(Rarity.Unique)}>{ItemCatalog.Crown.name}</color> ({Item.SlotName(ItemCatalog.Crown.slot)}, item level {ItemCatalog.CrownLevel})"
+                     + (ItemDrop.CrownTaken ? "\n<color=#94aab4>Already yours. The king has nothing more to give.</color>" : "\nThe king drops nothing else.");
+            int world = WorldMapData.Tier(zone, index);
             var sb = new StringBuilder();
-            if (GameState.Difficulty > 0) sb.Append($"<color=#ff7a7a>{GameState.DifficultyNames[GameState.Difficulty]}: drops +{GameState.Difficulty * Balance.DropPerDifficulty * 100:0}%, better quality x{1 + GameState.Difficulty}</color>\n");
+            if (GameState.Difficulty > 0) sb.Append($"<color=#ff7a7a>{GameState.DifficultyNames[GameState.Difficulty]}: monster health x{Balance.Toughness:0.#}, damage x{Balance.Strength:0.#}, drops and rewards x{Balance.Reward:0.#}</color>\n");
             sb.Append($"Item level {level}\n");
-            sb.Append($"Drop chance: monster {DropChance(DropSource.Monster) * 100:0.#}%  |  brute {DropChance(DropSource.Brute) * 100:0}%  |  elite {DropChance(DropSource.Elite) * 100:0}%");
+            sb.Append($"Drop chance: monster {DropChance(DropSource.Monster, world) * 100:0.#}%  |  brute {DropChance(DropSource.Brute, world) * 100:0}%  |  elite {DropChance(DropSource.Elite, world) * 100:0}%");
             if (boss) sb.Append("  |  boss 2-3 items");
             sb.Append("\n\n");
 
@@ -356,6 +365,22 @@ namespace Uncrowned.Items
                 _ => $"{Words[A(0)].adj} {b.name} of {Words[A(1)].of}",
             };
             return item;
+        }
+
+        /// <summary>Aurelian's Crown (ItemCatalog.Crown): built at item level -100, no random spread, no sockets.</summary>
+        public static Item MakeCrown()
+        {
+            var u = ItemCatalog.Crown;
+            int lvl = ItemCatalog.CrownLevel;
+            var it = new Item
+            {
+                id = System.Guid.NewGuid().ToString("N"), slot = u.slot, rarity = Rarity.Unique, level = lvl,
+                tier = 0, variant = u.variant, name = u.name, unique = u.lore,
+            };
+            var main = MainStat(u.slot);
+            it.stats.Add(new StatRoll(main, Round(main, MainValue(u.slot, lvl))));
+            foreach (var (stat, mult) in u.stats) it.stats.Add(new StatRoll(stat, Round(stat, AffixValue(stat, lvl) * mult)));
+            return it;
         }
 
         public static Item MakeUnique(UniqueDef u, int level, System.Random rng)

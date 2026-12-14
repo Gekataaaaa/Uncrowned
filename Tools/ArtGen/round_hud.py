@@ -21,6 +21,10 @@ from pixel import hexc
 from ui_skin import OUT_DIR, ROOT, INK, OUTL, STONE, STONE_HI, STONE_LO, GOLD, GOLD_MID, GOLD_LO, img
 
 S = 48
+# Colours not in ui_skin's named set; menu_skin.py swaps them (and the named ones) for the Hollows HUD.
+FACE = {"up": ("#3a2a44", "#2a1f33"), "hover": ("#4d3858", "#382a44"), "down": ("#22182b", "#2a1f33")}
+HOVER_RIM = "#fff3b0"
+WELL = "#16121c"
 
 
 def disc(d, r0, fill, outline=None, c=S / 2 - 0.5):
@@ -59,7 +63,7 @@ def round_well():
     im = img(S, S)
     d = ImageDraw.Draw(im)
     disc(d, 20.5, STONE_LO)
-    disc(d, 19.5, hexc("#16121c"))
+    disc(d, 19.5, hexc(WELL))
     d.arc([4, 4, 43, 43], 200, 330, fill=INK)                # inner shadow at the top
     d.arc([4, 4, 43, 43], 30, 150, fill=STONE_HI)
     return im
@@ -74,8 +78,8 @@ def round_disc():
 def round_button(state):
     im = img(S, S)
     d = ImageDraw.Draw(im)
-    rim = {"up": (GOLD, GOLD_MID, GOLD_LO), "hover": (hexc("#fff3b0"), GOLD, GOLD_MID), "down": (GOLD_LO, GOLD_MID, GOLD)}[state]
-    face = {"up": (hexc("#3a2a44"), hexc("#2a1f33")), "hover": (hexc("#4d3858"), hexc("#382a44")), "down": (hexc("#22182b"), hexc("#2a1f33"))}[state]
+    rim = {"up": (GOLD, GOLD_MID, GOLD_LO), "hover": (hexc(HOVER_RIM), GOLD, GOLD_MID), "down": (GOLD_LO, GOLD_MID, GOLD)}[state]
+    face = tuple(hexc(c) for c in FACE[state])
     disc(d, 23.5, INK)
     disc(d, 22.5, rim[2])
     disc(d, 21.5, rim[1])
@@ -97,14 +101,18 @@ def pill(fill=None, outline=None, inner=None, w=32, h=16):
     return im
 
 
-def main():
-    parts = {
+def pieces():
+    return {
         "round_frame": round_frame(), "round_ring": round_ring(), "round_well": round_well(), "round_disc": round_disc(),
         "round_button": round_button("up"), "round_button_hover": round_button("hover"), "round_button_down": round_button("down"),
         "pill_9s7": pill(fill=STONE_LO, outline=INK, inner=STONE),
         "pill_frame_9s7": pill(outline=INK, inner=GOLD_MID),
         "pill_mask_9s7": pill(fill=(255, 255, 255, 255)),
     }
+
+
+def main():
+    parts = pieces()
     for n, im in parts.items():
         im.save(os.path.join(OUT_DIR, n + ".png"))
     sheet = Image.new("RGBA", (len(parts) * 52 + 4, 54), hexc("#3a3a44"))

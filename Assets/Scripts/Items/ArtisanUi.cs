@@ -50,14 +50,14 @@ namespace Uncrowned.Items
                 {
                     var f = SocketCell(t, y, Teal, null, "", () => { socket = -1; tab = Tab.Gems; Rebuild(); Say("Drag a gem from the right onto the socket"); });
                     f.gameObject.AddComponent<GemDropTarget>().onDrop = g => Run(() => Gems.Insert(item, g));
-                    UiKit.Text(t, "<color=#5ae6d8>Empty socket</color>\n<color=#a09ab8>drag a gem here</color>",
+                    UiKit.Text(t, "<color=#5ae6d8>Empty socket</color>\n<color=#94aab4>drag a gem here</color>",
                         22, new Vector2(0.5f, 1), new Vector2(60, y), new Vector2(440, 80), TextAnchor.MiddleLeft);
                 }
             }
             if (item.sockets < Gems.MaxSockets)
             {
                 SocketCell(t, y, Teal, null, "+", () => Run(() => Gems.AddSocket(item)));
-                UiKit.Text(t, $"<color=#5ae6d8>Add a socket</color>\n<color=#a09ab8>{Gems.SocketGold(item):N0} ¤, {Gems.SocketCrystals(item)} crystals</color>",
+                UiKit.Text(t, $"<color=#5ae6d8>Add a socket</color>\n<color=#94aab4>{Gems.SocketGold(item):N0} ¤, {Gems.SocketCrystals(item)} crystals</color>",
                     22, new Vector2(0.5f, 1), new Vector2(60, y), new Vector2(440, 80), TextAnchor.MiddleLeft);
             }
 
@@ -81,7 +81,7 @@ namespace Uncrowned.Items
             bool fits = item != null && Gems.Fits(g.kind, item.slot);
             bool room = item != null && item.gems.Count < item.sockets;
             UiKit.Image(t, "Gem", Color.white, new Vector2(0.5f, 0), new Vector2(-240, 255), new Vector2(56, 56), ArtKit.Sprite(Gems.Icon(g))).raycastTarget = false;
-            UiKit.Text(t, $"<color={Gems.Hex(g)}>{Gems.Name(g)}</color>  x{Inventory.GemCount(g)}   <color=#a09ab8>{Item.RarityName(Gems.Quality(g))}</color>\n" +
+            UiKit.Text(t, $"<color={Gems.Hex(g)}>{Gems.Name(g)}</color>  x{Inventory.GemCount(g)}   <color=#94aab4>{Item.RarityName(Gems.Quality(g))}</color>\n" +
                           $"{Gems.Bonus(g)}  |  fits {Gems.FitName(Gems.Info(g.kind).fit)}" +
                           (item != null && !fits ? $"\n<color=#ff8a8a>Doesn't fit a {Item.SlotName(item.slot).ToLowerInvariant()}</color>" : ""),
                 19, new Vector2(0.5f, 0), new Vector2(40, 250), new Vector2(480, 90), TextAnchor.MiddleLeft);

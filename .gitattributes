@@ -1,0 +1,37 @@
+# Line endings: LF in the repo, native in the working tree.
+* text=auto
+
+# Unity YAML (Force Text): merged object by object by UnityYAMLMerge.
+# The "unityyamlmerge" driver is set up by Tools/setup-git.ps1.
+*.unity          merge=unityyamlmerge eol=lf
+*.prefab         merge=unityyamlmerge eol=lf
+*.asset          merge=unityyamlmerge eol=lf
+*.mat            merge=unityyamlmerge eol=lf
+*.anim           merge=unityyamlmerge eol=lf
+*.controller     merge=unityyamlmerge eol=lf
+*.overrideController merge=unityyamlmerge eol=lf
+*.physicsMaterial2D  merge=unityyamlmerge eol=lf
+*.meta           merge=unityyamlmerge eol=lf
+*.scenetemplate  merge=unityyamlmerge eol=lf
+
+# Code and data: syntax-aware merge by mergiraf (also set up by the script).
+*.cs             merge=mergiraf
+*.py             merge=mergiraf
+*.json           merge=mergiraf
+*.inputactions   merge=mergiraf
+*.md             merge=mergiraf
+*.yml            merge=mergiraf
+*.yaml           merge=mergiraf
+
+# Binary: never merged. PNG sprites come from Tools/ArtGen scripts:
+# on a conflict, merge the script and regenerate the image.
+*.png            binary
+*.jpg            binary
+*.gif            binary
+*.webp           binary
+*.ttf            binary
+*.pdf            binary
+*.wav            binary
+*.ogg            binary
+*.mp3            binary
+*.mp4            binary

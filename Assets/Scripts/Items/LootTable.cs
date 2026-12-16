@@ -25,8 +25,9 @@ namespace Uncrowned.Items
         public const float BossUniqueChance = 0.06f;
 
         /// <summary>Chance to drop anything; each difficulty step adds to it (Balance, "drop chances"), and the map's first
-        /// locations (worldTier = WorldMapData.Tier, 0-based) add Balance.EarlyDropMult.</summary>
-        public static float DropChance(DropSource s, int worldTier = int.MaxValue) => Mathf.Min(1f, DifficultyDrop
+        /// locations (worldTier = WorldMapData.Tier, 0-based) add Balance.EarlyDropMult, and Balance.DressDropChance while a slot is empty.</summary>
+        public static float DropChance(DropSource s, int worldTier = int.MaxValue) => Mathf.Max(
+            worldTier < Balance.EarlyDropLocations && EmptySlots().Count > 0 ? Balance.DressDropChance : 0f, Mathf.Min(1f, DifficultyDrop
             * (worldTier < Balance.EarlyDropLocations ? Balance.EarlyDropMult : 1f) * s switch
         {
             DropSource.Monster => Balance.DropMonster,
@@ -34,7 +35,19 @@ namespace Uncrowned.Items
             DropSource.Elite => Balance.DropElite,
             DropSource.Chest => Balance.DropChest,
             _ => 1f,
-        });
+        }));
+
+        /// <summary>Slots the hero has nothing for: not worn, not in the bag, not lying in the location.</summary>
+        static List<Slot> EmptySlots()
+        {
+            var empty = new List<Slot>((Slot[])System.Enum.GetValues(typeof(Slot)));
+            foreach (var it in Inventory.AllEquipped) empty.Remove(it.slot);
+            foreach (var it in Inventory.Bag) empty.Remove(it.slot);
+            if (empty.Count > 0)
+                foreach (var d in Object.FindObjectsByType<ItemDrop>())
+                    if (d.IsGear) empty.Remove(d.item.slot);
+            return empty;
+        }
 
         static float DifficultyDrop => Balance.Reward;
 
@@ -83,6 +96,7 @@ namespace Uncrowned.Items
         {
             var list = new List<Item>();
             if (rng.NextDouble() > DropChance(source, WorldMapData.Tier(zone, locationIndex))) return list;
+            var empty = WorldMapData.Tier(zone, locationIndex) < Balance.EarlyDropLocations ? EmptySlots() : new List<Slot>();
             int tier = WorldMapData.PowerTier(zone, locationIndex);
             int level = DropLevel(tier);
             int n = DropCount(source, rng);
@@ -95,7 +109,7 @@ namespace Uncrowned.Items
                     continue;
                 }
                 var rarity = (Rarity)Pick(RarityWeights(source, tier, magicFind), rng);
-                var slot = PickSlot(zone, rng);
+                var slot = empty.Count > 0 ? empty[rng.Next(empty.Count)] : PickSlot(zone, rng);
                 if (rarity == Rarity.Unique)
                 {
                     var u = PickUnique(slot, level, rng);
@@ -141,57 +155,72 @@ namespace Uncrowned.Items
 
         static string Plural(string s) => s.EndsWith("s") ? s : s + "s";
 
-        public static string Preview(string zone, int index)
+        /// <summary>For the map card, in two short lines: item level and drop chances, then the share of each quality.</summary>
+        public static string Summary(string zone, int index)
         {
-            int tier = WorldMapData.PowerTier(zone, index);
-            int level = DropLevel(tier);
+            int tier = WorldMapData.PowerTier(zone, index), world = WorldMapData.Tier(zone, index);
             bool boss = WorldMapData.IsBossLocation(index);
             if (boss && zone == ItemCatalog.CrownZone)   // the king drops his crown and nothing else (Enemy.OnDied)
-                return $"<color={Item.Hex(Rarity.Unique)}>{ItemCatalog.Crown.name}</color> ({Item.SlotName(ItemCatalog.Crown.slot)}, item level {ItemCatalog.CrownLevel})"
-                     + (ItemDrop.CrownTaken ? "\n<color=#94aab4>Already yours. The king has nothing more to give.</color>" : "\nThe king drops nothing else.");
-            int world = WorldMapData.Tier(zone, index);
-            var sb = new StringBuilder();
-            if (GameState.Difficulty > 0) sb.Append($"<color=#ff7a7a>{GameState.DifficultyNames[GameState.Difficulty]}: monster health x{Balance.Toughness:0.#}, damage x{Balance.Strength:0.#}, drops and rewards x{Balance.Reward:0.#}</color>\n");
-            sb.Append($"Item level {level}\n");
-            sb.Append($"Drop chance: monster {DropChance(DropSource.Monster, world) * 100:0.#}%  |  brute {DropChance(DropSource.Brute, world) * 100:0}%  |  elite {DropChance(DropSource.Elite, world) * 100:0}%");
-            if (boss) sb.Append("  |  boss 2-3 items");
-            sb.Append("\n\n");
-
+                return ItemDrop.CrownTaken ? "Already yours. The king has nothing more to give." : "The king drops nothing else.";
+            var sb = new StringBuilder($"<color=#94aab4>Item level {DropLevel(tier)}  |  drops: monster {DropChance(DropSource.Monster, world) * 100:0.#}%, elite {DropChance(DropSource.Elite, world) * 100:0}%{(boss ? ", boss 2-3 items" : "")}</color>\n");
             var w = RarityWeights(boss ? DropSource.Boss : DropSource.Monster, tier, HeroStats.Current.magicFind);
             float total = 0;
             foreach (var x in w) total += x;
-            sb.Append(boss ? "Boss drops:\n" : "Quality:\n");
-            int shown = 0;
             for (int r = 0; r < w.Length; r++)
             {
                 if (w[r] <= 0) continue;
                 float pct = w[r] / total * 100f;
-                sb.Append($"<color={Item.Hex((Rarity)r)}>{Item.RarityName((Rarity)r)}</color> {(pct >= 1 ? pct.ToString("0") : pct.ToString("0.00"))}%   ");
-                if (++shown == 3) sb.Append('\n');
+                sb.Append($"<color={Item.Hex((Rarity)r)}>{Item.RarityName((Rarity)r)} {(pct >= 1 ? pct.ToString("0") : pct.ToString("0.0#"))}%</color>  ");
             }
-            sb.Append('\n');
+            return sb.ToString().TrimEnd();
+        }
 
-            if (Featured.TryGetValue(zone, out var feat))
-                sb.Append($"\nOften drops: {Plural(Item.SlotName(feat[0]))}, {Plural(Item.SlotName(feat[1]))}");
-            var kinds = ItemCatalog.Bases.FindAll(b => b.minLevel <= level).Count;
-            sb.Append($"\nItem kinds: {kinds} of {ItemCatalog.Bases.Count}");
-
-            // Uniques that can drop here, the zone's favourite slots first.
-            var uniques = UniquesAt(level);
-            if (feat != null) uniques.Sort((a, b) => (System.Array.IndexOf(feat, b.slot) >= 0).CompareTo(System.Array.IndexOf(feat, a.slot) >= 0));
-            if (uniques.Count > 0)
+        /// <summary>Everything the location drops, for the cells of the map card, from the rarest to the most
+        /// common: uniques (the boss's own and its relic first in a lair), the abyss key, tomes, gems, gear (the two kinds the
+        /// zone drops most go first), flasks, the zone's material.</summary>
+        public static List<(string icon, string name, Color color)> Drops(string zone, int index)
+        {
+            var list = new List<(string, string, Color)>();
+            bool boss = WorldMapData.IsBossLocation(index);
+            var unique = Item.RarityColor(Rarity.Unique);
+            if (boss && zone == ItemCatalog.CrownZone)
             {
-                sb.Append($"\n<color={Item.Hex(Rarity.Unique)}>Uniques</color>: ");
-                for (int i = 0; i < Mathf.Min(3, uniques.Count); i++) sb.Append((i > 0 ? ", " : "") + uniques[i].name);
-                if (uniques.Count > 3) sb.Append($" (+{uniques.Count - 3})");
+                list.Add((ItemCatalog.CrownIcon, ItemCatalog.Crown.name, unique));
+                return list;
             }
-
-            var own = ItemCatalog.BossUnique(zone);
-            if (own != null)
-                sb.Append(boss
-                    ? $"\n\n<color={Item.Hex(Rarity.Unique)}>{own.name}</color> ({Item.SlotName(own.slot)}) - {BossUniqueChance * 100:0}%"
-                    : $"\n\nThe boss of this zone keeps <color={Item.Hex(Rarity.Unique)}>{own.name}</color>.");
-            return sb.ToString();
+            int level = DropLevel(WorldMapData.PowerTier(zone, index));
+            string Icon(Slot slot, int variant) => $"Items/{slot.ToString().ToLowerInvariant()}_{variant}_{ItemGen.TierFor(level)}";
+            void Gear(Slot slot, Color color)
+            {
+                var kinds = ItemCatalog.BasesFor(slot).FindAll(b => b.minLevel <= level);
+                if (kinds.Count > 0) list.Add((Icon(slot, kinds[index % kinds.Count].variant), Plural(Item.SlotName(slot)), color));
+            }
+            void Resource(string id, Color color) => list.Add((Crafting.Icon(id), Crafting.Name(id), color));
+            var plain = new Color(0.6f, 0.66f, 0.7f);
+            var keyColor = new Color(0.75f, 0.42f, 1f);
+            Featured.TryGetValue(zone, out var feat);
+            var own = boss ? ItemCatalog.BossUnique(zone) : null;
+            if (own == null)
+            {
+                var pool = UniquesAt(level);
+                var fav = feat == null ? pool : pool.FindAll(u => System.Array.IndexOf(feat, u.slot) >= 0);
+                if (fav.Count > 0) pool = fav;
+                if (pool.Count > 0) own = pool[index % pool.Count];
+            }
+            if (own != null) list.Add((Icon(own.slot, own.variant), own.name, unique));
+            if (boss) Resource(Crafting.Relic(zone), unique);
+            foreach (var u in UniquesAt(level))
+                if (u != own) list.Add((Icon(u.slot, u.variant), u.name, unique));
+            Resource(GameState.KeyId, keyColor);
+            for (int t = 2; t >= 0; t--) Resource(SkillBooks.TomeId(t), Item.RarityColor(Rarity.Rare));
+            list.Add((Gems.Icon(new GemStone((GemKind)(index % System.Enum.GetValues(typeof(GemKind)).Length), 1)), "Gems", Item.RarityColor(Rarity.Magic)));
+            if (feat != null)
+                foreach (var slot in feat) Gear(slot, new Color(0.62f, 0.78f, 0.83f));
+            foreach (Slot slot in System.Enum.GetValues(typeof(Slot)))
+                if (feat == null || System.Array.IndexOf(feat, slot) < 0) Gear(slot, plain);
+            for (int i = 0; i < PotionBelt.Count; i++) Resource(PotionBelt.DropId((Potion)i), new Color(0.61f, 0.91f, 0.61f));
+            Resource(Crafting.Mat(zone), plain);
+            return list;
         }
     }
 
@@ -314,7 +343,6 @@ namespace Uncrowned.Items
                 it.stats[i] = new StatRoll(r.stat, r.stat == Stat.Rebirth ? r.value : r.value * to / from);
             }
             it.level = level;
-            it.tier = TierFor(level);
         }
 
         /// <summary>The kind: one that has opened by this level, the newest ones more often.</summary>
@@ -331,7 +359,7 @@ namespace Uncrowned.Items
             var it = new Item
             {
                 id = System.Guid.NewGuid().ToString("N"), slot = b.slot, rarity = rarity, level = level,
-                tier = TierFor(level), variant = b.variant,
+                variant = b.variant,
                 sockets = Gems.RollSockets(rarity, SocketRng),
             };
             float q = 1f + Mathf.Min((int)rarity, 4) * 0.12f;
@@ -375,7 +403,7 @@ namespace Uncrowned.Items
             var it = new Item
             {
                 id = System.Guid.NewGuid().ToString("N"), slot = u.slot, rarity = Rarity.Unique, level = lvl,
-                tier = 0, variant = u.variant, name = u.name, unique = u.lore,
+                variant = u.variant, name = u.name, unique = u.lore,
             };
             var main = MainStat(u.slot);
             it.stats.Add(new StatRoll(main, Round(main, MainValue(u.slot, lvl))));

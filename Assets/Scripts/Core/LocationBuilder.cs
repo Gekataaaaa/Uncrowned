@@ -35,7 +35,7 @@ namespace Uncrowned.Core
     /// <summary>A portal that opens at `spawnX` (usually behind the hero) once the hero passes `triggerX`.</summary>
     public class PortalPlan { public float triggerX, spawnX, floor; public int count; public bool done; }
 
-    public class ChestPlan { public Vector2 pos; public bool secret; }
+    public class ChestPlan { public Vector2 pos; public bool secret, done; }
 
     public class LocationLayout
     {
@@ -57,6 +57,32 @@ namespace Uncrowned.Core
         {
             foreach (var g in ground) if (x >= g.x0 && x < g.x1) return g.y;
             return 0f;
+        }
+
+        /// <summary>
+        /// Where something `half` wide each way can appear near x at height `floor` or above, never inside the rock:
+        /// a spot inside a ledge, a wall or a secret room moves up onto its top, and x moves away from higher rock
+        /// beside it. Returns the height to stand at.
+        /// </summary>
+        public float Stand(ref float x, float floor, float half)
+        {
+            const float Eps = 0.05f;
+            floor = Mathf.Max(floor, FloorAt(x));
+            float at = x, lo = float.MinValue, hi = float.MaxValue;
+            foreach (var b in blocks)
+                if ((b.kind is BlockKind.Solid or BlockKind.FalseWall) && at > b.x0 && at < b.x1 && b.y > floor + Eps)
+                {
+                    floor = b.y;
+                    lo = b.x0; hi = b.x1;   // and not half over the edge of that top
+                }
+            foreach (var b in blocks)
+            {
+                if (b.kind is not (BlockKind.Solid or BlockKind.FalseWall) || b.y <= floor + Eps) continue;
+                if (b.x1 <= at) lo = Mathf.Max(lo, b.x1);
+                else if (b.x0 >= at) hi = Mathf.Min(hi, b.x0);
+            }
+            x = hi - lo < 2f * half ? (lo + hi) / 2f : Mathf.Clamp(at, lo + half, hi - half);
+            return Mathf.Max(floor, FloorAt(x));
         }
 
         /// <summary>True where nothing stands on the ground (props go only there).</summary>
@@ -400,7 +426,7 @@ namespace Uncrowned.Core
                 }
             }
 
-            foreach (var c in L.chests) Chest.Create(level, c.pos, c.secret);
+            foreach (var c in L.chests) Chest.Create(level, c.pos, c.secret).plan = c;
         }
 
         /// <summary>

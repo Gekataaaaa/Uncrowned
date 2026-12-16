@@ -1,0 +1,13 @@
+Frame times in ms, in the order of <anim>_0, _1, ...; hold <anim>: first last = frames looped while telegraphed
+centre: 48
+idle: 300 300 300 300
+walk: 130 130 130 130 130 130
+hit: 100 180
+slam: 160 200 200 70 220 90 130 180 200 140 140
+hold slam: 1 2
+slam_again: 140 200 200 70 220 90 130 180 200 140 140
+hold slam_again: 1 2
+drop: 150 180 180 60 260 160
+hold drop: 1 2
+death: 90 240 140
+chain slam: 5 8

@@ -25,6 +25,9 @@ namespace Uncrowned.Core
         static readonly System.Collections.Generic.List<Chest> All = new();
         static Material whiteMat;
 
+        /// <summary>Its place in the location's plan: the road strip (HudRoad) reads from it that it is open.</summary>
+        [System.NonSerialized] public ChestPlan plan;
+
         bool secret, opened;
         int hits;
         float flash, shake;
@@ -110,6 +113,7 @@ namespace Uncrowned.Core
         void Break()
         {
             opened = true;
+            if (plan != null) plan.done = true;
             sr.sprite = ArtKit.Sprite("Backgrounds/Props/chest_open");
             WoodChips((Vector2)transform.position + Vector2.up * 0.5f, side);
             Coin.Burst((Vector2)transform.position + Vector2.up * 0.6f, Mathf.RoundToInt((secret ? 16 : 8) * Balance.Reward), value: 1 + WorldMapData.PowerTier(GameState.CurrentStageId, GameState.CurrentLocation) / 6);
@@ -190,6 +194,9 @@ namespace Uncrowned.Core
             return false;
         }
 
+        /// <summary>True if the wall of a secret room the hero has not found yet stands between the two points.</summary>
+        public static bool Between(Vector2 a, Vector2 b) => Physics2D.Linecast(a, b, 1 << 2).collider != null;
+
         void Start() => parts = GetComponentsInChildren<SpriteRenderer>();
 
         void Update()
@@ -255,13 +262,17 @@ namespace Uncrowned.Core
                     {
                         // Signet of the Gilded Deep: each crystal can be worth one more.
                         float cf = Player.HeroStats.Current.crystalFind;
-                        GameState.Crystals += 1 + (int)cf + (Random.value < cf % 1f ? 1 : 0);
+                        int got = 1 + (int)cf + (Random.value < cf % 1f ? 1 : 0);
+                        GameState.Crystals += got;
+                        HudLoot.Crystals(got);
                         Destroy(gameObject);
                         return;
                     }
                     // Gold find multiplies the coin's worth; the fraction is rolled.
                     float g = value * (1f + Player.HeroStats.Current.goldFind / 100f);
-                    GameState.Gold += (int)g + (Random.value < g % 1f ? 1 : 0);
+                    int gold = (int)g + (Random.value < g % 1f ? 1 : 0);
+                    GameState.Gold += gold;
+                    HudLoot.Gold(gold);
                     Destroy(gameObject);
                     return;
                 }

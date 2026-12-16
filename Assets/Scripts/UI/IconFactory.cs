@@ -31,20 +31,6 @@ namespace Uncrowned.UI
             _ => Make("ult", DrawUlt),
         };
 
-        /// <summary>Filled circle used for the button body and the radial cooldown overlay.</summary>
-        public static Sprite Disc => Get("disc", 64, (x, y, s) =>
-        {
-            float c = (s - 1) / 2f, d = Dist(x, y, c);
-            return d <= c ? Color.white : Color.clear;
-        });
-
-        /// <summary>Circle outline for the button border.</summary>
-        public static Sprite RingSprite => Get("ring", 64, (x, y, s) =>
-        {
-            float c = (s - 1) / 2f, d = Dist(x, y, c);
-            return d <= c && d >= c - 4f ? Color.white : Color.clear;
-        });
-
         /// <summary>The dodge roll (Ctrl): an arrow that loops over itself.</summary>
         public static Sprite Roll => Make("roll", DrawRoll);
 
@@ -176,7 +162,6 @@ namespace Uncrowned.UI
             return sprite;
         }
 
-        static float Dist(float x, float y, float c) => Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
 
         static void Set(Color[] p, int x, int y, Color c)
         {

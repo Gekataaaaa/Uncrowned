@@ -15,8 +15,10 @@ namespace Uncrowned.Enemies
     ///   Sceptre Smash (close), Edict of the Eye (a crimson eye opens under the hero, then a pillar of light),
     ///   Call the Guard (two halberdiers, at most two alive).
     /// At half health: Off with the Mantle (invulnerable), then phase 2, the old soldier, faster:
-    ///   Sceptre Smash, Royal Charge (dash across the arena), Crimson Sweep (swing + a wave along the floor: jump it).
+    ///   Sceptre Smash, Royal Charge (dash across the arena), Crimson Sweep (swing + a wave at head height: roll through it).
     ///   In his armour he takes Balance.KingArmourTaken of every hit (20% less).
+    ///   Mirror Dome (phase 1, 20 s after the last one ended): he stands still holding up the sceptre under a gold glass dome for 5 s;
+    ///   he takes no damage and each blow on him costs the hero 5% of his max health (Balance.KingReflect*).
     /// Between moves he plays idle / walk (idle_p2 / walk_p2 in phase 2); on death his own death frames stay behind.
     /// </summary>
     [RequireComponent(typeof(Enemy))]
@@ -67,6 +69,9 @@ namespace Uncrowned.Enemies
         float dir = -1f;          // +1 faces right (sprites are drawn facing left)
         float nextAttack;
         float nextGuard;
+        float nextReflect;
+        float lastReflected;
+        SpriteRenderer dome;
         readonly List<Enemy> guards = new();
 
         float Speed => phase == 1 ? 0.6f : 1.7f;
@@ -84,6 +89,7 @@ namespace Uncrowned.Enemies
             hp.Died += LeaveDeath;
             nextAttack = Time.time + 1.2f;
             nextGuard = Time.time + 4f;
+            nextReflect = Time.time + Balance.KingReflectFirst;
         }
 
         bool TargetAlive => target != null && !target.IsDead;
@@ -97,20 +103,25 @@ namespace Uncrowned.Enemies
 
             if (phase == 1 && hp.Current <= hp.max * 0.5f) { Run(Mantle()); return; }
             if (Time.time < nextAttack) return;
+            if (phase == 1 && Time.time >= nextReflect) { Run(Reflect(), "Mirror Dome"); return; }
 
             float dist = Mathf.Abs(ToTarget);
             if (phase == 1)
             {
                 guards.RemoveAll(g => g == null);
-                if (dist < 3f) Run(Smash());
+                if (dist < 3f) Run(Smash(), "Sceptre Smash");
                 else if (guards.Count == 0 && Time.time >= nextGuard) Run(Guard());
-                else Run(Edict());
+                else Run(Edict(), "Royal Edict");
             }
             else
             {
-                if (dist < 3f) Run(Random.value < 0.5f ? Smash() : Sweep());
-                else if (dist > 5f) Run(Charge());
-                else Run(Sweep());
+                if (dist < 3f)
+                {
+                    if (Random.value < 0.5f) Run(Smash(), "Sceptre Smash");
+                    else Run(Sweep(), "Crimson Sweep");
+                }
+                else if (dist > 5f) Run(Charge(), "Charge");
+                else Run(Sweep(), "Crimson Sweep");
             }
         }
 
@@ -172,7 +183,14 @@ namespace Uncrowned.Enemies
             body.flipX = dir > 0;
         }
 
-        void Run(IEnumerator attack) => StartCoroutine(Attack(attack));
+        /// <summary>The attack he used last, as the death screen names it.</summary>
+        public string LastMove { get; private set; }
+
+        void Run(IEnumerator attack, string name = null)
+        {
+            LastMove = name ?? LastMove;
+            StartCoroutine(Attack(attack));
+        }
 
         IEnumerator Attack(IEnumerator attack)
         {
@@ -216,6 +234,10 @@ namespace Uncrowned.Enemies
                 if (i == 2)
                 {
                     HitFront(0.5f, 4.4f * Balance.BossAoe, (phase == 1 ? 240f : 300f) * DamageScale);
+                    // the shock runs from where the sceptre lands, 32 px ahead of the body (fx drawn facing right)
+                    var shock = Effect("fx/smash_0", transform.position.x + dir * 32f * Px, 0, 6);
+                    shock.flipX = dir < 0;
+                    StartCoroutine(Flip(shock, "fx/smash_", 5, 0.09f, true));
                     GameFeel.Shake(0.3f, 0.3f);
                 }
             });
@@ -227,7 +249,7 @@ namespace Uncrowned.Enemies
             SpriteRenderer eye = null, beam = null;
             yield return Play("edict", i =>
             {
-                if (i == 2) eye = Effect("fx/floor_eye_0", x, 6.5f, 2);
+                if (i == 2) eye = Effect("fx/floor_eye_0", x, 7f, 2);
                 if (i == 3) eye.sprite = ArtKit.Sprite(Root + "fx/floor_eye_1");
                 if (i >= 4)
                 {
@@ -286,6 +308,94 @@ namespace Uncrowned.Enemies
             hp.Invulnerable = false;
         }
 
+        /// <summary>Mirror Dome: lift the sceptre, the dome rises on frame 2 and stands exactly Balance.KingReflectTime s
+        /// (every blow is thrown back at the hero) while reflect_hold loops frame by frame (its last frame is cut short
+        /// to end on time), the dome fades, the sceptre comes down; the next one waits KingReflectCooldown s from here.</summary>
+        IEnumerator Reflect()
+        {
+            nextReflect = float.MaxValue;
+            var before = hp.incoming;
+            float end = 0;
+            yield return Play("reflect", i =>
+            {
+                if (i != 2) return;
+                end = Time.time + Balance.KingReflectTime;
+                dome = Effect("fx/dome_open_0", transform.position.x + dir * 20f * Px, 0, body.sortingOrder + 1);
+                StartCoroutine(Dome());
+                hp.incoming = (h, a) => { Reflected(); return 0f; };
+            });
+            var hold = Times["reflect_hold"];
+            for (int k = 0; !hp.IsDead && Time.time < end; k++)
+            {
+                body.sprite = ArtKit.Sprite($"{Root}reflect_hold/reflect_hold_{k % hold.Length}");
+                yield return new WaitForSeconds(Mathf.Min(hold[k % hold.Length] / 1000f, end - Time.time));
+            }
+            hp.incoming = before;
+            if (dome != null) StartCoroutine(Flip(dome, "fx/dome_end_", 3, 0.08f, true));
+            dome = null;
+            yield return Play("reflect_end");
+            nextReflect = Time.time + Balance.KingReflectCooldown;
+        }
+
+        /// <summary>The dome's own frames: rising, then the sheen going round until Reflect lets it go.</summary>
+        IEnumerator Dome()
+        {
+            var sr = dome;
+            for (int k = 0; k < 3 && sr == dome; k++) { sr.sprite = ArtKit.Sprite($"{Root}fx/dome_open_{k}"); yield return new WaitForSeconds(0.06f); }
+            for (int k = 0; sr == dome && sr != null; k++)
+            {
+                if (Time.time - lastReflected > 0.16f) sr.sprite = ArtKit.Sprite($"{Root}fx/dome_loop_{k % 4}");
+                yield return new WaitForSeconds(0.12f);
+            }
+        }
+
+        /// <summary>A blow on the dome: the hero loses Balance.KingReflectCost of his max health (no armor), the dome
+        /// flares and lightning from the orb strikes him.</summary>
+        void Reflected()
+        {
+            if (Time.time - lastReflected < 0.1f || !TargetAlive) return;   // one blow, not each of its sub-hits
+            lastReflected = Time.time;
+            target.TakeDamage(target.max * Balance.KingReflectCost, true, false, true);
+            if (dome != null) StartCoroutine(DomeFlare(dome));
+            StartCoroutine(Ray());
+        }
+
+        IEnumerator DomeFlare(SpriteRenderer sr)
+        {
+            for (int k = 0; k < 2 && sr != null && sr == dome; k++) { sr.sprite = ArtKit.Sprite($"{Root}fx/dome_hit_{k}"); yield return new WaitForSeconds(0.07f); }
+        }
+
+        /// <summary>Lightning from the sceptre's orb into the hero (fx/bolt_0..2, flickering between them): the sprite's
+        /// ends sit on its middle row, so it is stretched along x and turned until its end is on the hero. A star on him.</summary>
+        IEnumerator Ray()
+        {
+            const float boltW = 96f, boltH = 25f;
+            var bolt = Effect("fx/bolt_0", 0, 0, body.sortingOrder + 2);
+            var star = Effect("fx/reflect_spark_0", 0, 0, body.sortingOrder + 3);
+            int v = Random.Range(0, 3);
+            for (float t = 0; t < 0.24f && bolt != null; t += Time.deltaTime)
+            {
+                if (!TargetAlive) break;
+                // the orb: reflect_hold holds the sceptre upright at arm's length, its gem 46 px ahead, 112 px up
+                Vector2 from = new Vector2(transform.position.x + dir * 46f * Px, Arena.GroundY + 112f * Px);
+                Vector2 to = target.transform.position;
+                Vector2 d = to - from;
+                var rot = Quaternion.FromToRotation(Vector3.right, d);
+                bolt.transform.rotation = rot;
+                bolt.transform.localScale = new Vector3(d.magnitude / (boltW * Px), 1, 1);
+                // the importer pivots this folder at the bottom centre: shift down by half the height, across the bolt
+                bolt.transform.position = (Vector3)((from + to) / 2f) - rot * Vector3.up * (boltH / 2f * Px);
+                star.transform.position = to - Vector2.up * 6f * Px;
+                int k = (int)(t / 0.06f);
+                bolt.sprite = ArtKit.Sprite($"{Root}fx/bolt_{(v + k) % 3}");
+                bolt.color = new Color(1, 1, 1, t < 0.16f ? 1f : 1f - (t - 0.16f) / 0.08f);
+                star.sprite = ArtKit.Sprite(Root + (t < 0.1f ? "fx/reflect_spark_0" : "fx/reflect_spark_1"));
+                yield return null;
+            }
+            if (bolt != null) Destroy(bolt.gameObject);
+            if (star != null) Destroy(star.gameObject);
+        }
+
         IEnumerator Charge()
         {
             dashHit = false;
@@ -304,14 +414,29 @@ namespace Uncrowned.Enemies
                 if (i == 1) HitFront(0.3f, 3.6f * Balance.BossAoe, 220f * DamageScale);
                 if (i == 2)
                 {
-                    var w = Effect("fx/wave", transform.position.x + dir * 2.5f, 0, 6);
+                    // flies at the hero's head height (its bottom 10 px above the floor, its middle at the head): roll through it
+                    var w = Effect("fx/wave_0", transform.position.x + dir * 2.5f, -10f, 6);
                     w.flipX = dir > 0;
+                    StartCoroutine(Flip(w, "fx/wave_", 2, 0.08f, false));
                     var wave = w.gameObject.AddComponent<KingWave>();
                     wave.target = target;
-                    wave.velocity = dir * 9f;
+                    wave.velocity = dir * 11.7f;   // 9 * 1.3 (2026-12-11)
                     wave.damage = 180f * DamageScale;
                 }
             });
+        }
+
+        /// <summary>Plays an effect's frames `path`0..n-1, looping until it is gone, or once and then removes it.</summary>
+        IEnumerator Flip(SpriteRenderer sr, string path, int n, float each, bool once)
+        {
+            var frames = new Sprite[n];
+            for (int k = 0; k < n; k++) frames[k] = ArtKit.Sprite($"{Root}{path}{k}");
+            for (int k = 0; sr != null; k++)
+            {
+                if (once && k == n) { Destroy(sr.gameObject); yield break; }
+                sr.sprite = frames[k % n];
+                yield return new WaitForSeconds(each);
+            }
         }
 
         /// <summary>Effect sprite standing on the floor at x; `lift` px of the sprite sit below the ground line.</summary>
@@ -326,7 +451,8 @@ namespace Uncrowned.Enemies
         }
     }
 
-    /// <summary>Crimson Sweep's wave: slides along the floor, hurts once unless jumped over, fades at the arena edge.</summary>
+    /// <summary>Crimson Sweep's wave: flies at head height, hurts once if it meets the hero's body (roll through it),
+    /// fades at the arena edge.</summary>
     public class KingWave : MonoBehaviour
     {
         public Health target;
@@ -343,8 +469,9 @@ namespace Uncrowned.Enemies
             if (life <= 0 || x < Arena.MinX - 1f || x > Arena.MaxX + 1f) { Destroy(gameObject); return; }
             if (hit || target == null || target.IsDead) return;
             var p = target.transform.position;
-            float feet = p.y - 0.9f;   // PlayerFactory.HalfHeight
-            if (Mathf.Abs(p.x - x) < 0.7f && feet - Arena.GroundY < 1.3f)
+            float feet = p.y - 0.9f, head = p.y + 0.9f;   // PlayerFactory.HalfHeight
+            float bottom = transform.position.y, top = bottom + 30f / ArtKit.PPU;   // the wave's sprite, 30 px tall
+            if (Mathf.Abs(p.x - x) < 0.7f && head > bottom + 0.2f && feet < top - 0.2f)
             {
                 hit = true;
                 target.TakeDamage(damage, true);

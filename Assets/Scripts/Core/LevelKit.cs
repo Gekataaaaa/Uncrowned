@@ -79,16 +79,6 @@ namespace Uncrowned.Core
         /// <summary>Just the level root, for locations whose ground is built by LocationBuilder.BuildTerrain.</summary>
         public static Transform LevelRoot() => new GameObject("Level").transform;
 
-        public static Transform BuildGround(float length)
-        {
-            var root = new GameObject("Level").transform;
-            var ground = new GameObject("Ground Collider");
-            ground.transform.SetParent(root, false);
-            ground.transform.position = new Vector2(length / 2f - 10f, Arena.GroundY - 2f);
-            ground.AddComponent<BoxCollider2D>().size = new Vector2(length + 40f, 4f);
-            return root;
-        }
-
         public static Transform Block(Transform parent, Vector2 pos, Vector2 size, Color color, int order)
         {
             var go = new GameObject("Block");

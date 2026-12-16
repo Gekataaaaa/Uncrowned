@@ -3,7 +3,7 @@ Full progression balance model, level 1 to the end of Hell, with the game's own 
 
   numbers   all of them from Assets/Scripts/Core/Balance.cs (parsed, never copied); how many monsters a
             location holds from Tools/layout_counts.csv (dumped from LocationBuilder.Plan).
-  hero      HeroStats.Compute: health and attack per level; the passive constellation (SkillTree, 331 stars) bought with one point per level (149 at
+  hero      HeroStats.Compute: health and attack per level; the passive constellation (SkillTree, 331 stars) bought with one point per level and five at the start (154 at
             the cap of 150), modelled as an invested build (PASSIVE_BUILD); skill levels from tomes (+8% per level).
   gear      7 slots (ItemGen; curves run on p = item level / 2, flat damage / health x10):
             main stat MainValue x (1 + 0.12 x quality), then (int)quality affixes at
@@ -20,8 +20,8 @@ Three players per checkpoint (the boss of every zone, the hero as the Normal wal
   plain     wears drops one zone old, mostly lower quality, little forging, few gems, never enchants;
   invested  forges, enchants, fills sockets with gems of the zone's tier  <- the balance target;
   max       Legendary everything, +10, Perfect gems, ideal rolls.
-Targets (2026-12-03). Own level, invested hero: a grunt takes 1.2-3 s and kills him in 8-14 hits, a boss
-lives 60-100 s and kills him in 5-9 hits. Five levels above is hard, ten is a wall ("gap" table). The hero
+Targets (2026-12-15). Own level, invested hero: a grunt takes 3-4 blows (~1 s) early, 1.2-3 s by the last boss;
+a boss lives 40-75 s. The hero is tougher than the old bands (5000 health from the start). Five levels above is hard, ten is a wall ("gap" table). The hero
 arrives at every location at about its monster level (Normal 1..100, Nightmare ..125, Hell ..150).
 
 Run:  python Tools/balance_sim.py            (table)
@@ -81,8 +81,12 @@ def boss_boost(level):   # Balance.BossBoost
     return B["BossHealthBoost"] + (B["BossHealthBoostLate"] - B["BossHealthBoost"]) * k
 
 
+def mob_health_share(level):   # Balance.MobHealthShare: grunts and brutes are softer early
+    return B["MobHealthEarly"] + (1 - B["MobHealthEarly"]) * min(1, (level - 1) / 149)
+
+
 def monster_hp(t, d, boss=False):
-    return mob_level_power(monster_level(t)) * (1 + B["MobHealthA"] * t + B["MobHealthB"] * t * t) * HEALTH[d] * B["MobHealthBoost"] * (boss_boost(monster_level(t)) if boss else 1)
+    return mob_level_power(monster_level(t)) * (1 + B["MobHealthA"] * t + B["MobHealthB"] * t * t) * HEALTH[d] * B["MobHealthBoost"] * (boss_boost(monster_level(t)) if boss else mob_health_share(monster_level(t)))
 
 
 def high_damage(level, boss=False):   # Balance.HighDamage: softer hits from HighFrom up to level 150
@@ -192,7 +196,7 @@ NOTABLE_GAIN = 1.3
 
 
 def passives(level):
-    pts = level - 1
+    pts = level - 1 + B["StartPoints"]
     o, d = pts * PASSIVE_BUILD["offence"] * NOTABLE_GAIN, pts * PASSIVE_BUILD["defence"] * NOTABLE_GAIN
     return dict(dmg=0.02 * 0.4 * o, crit=0.008 * 0.2 * o, crit_mult=0.04 * 0.2 * o, speed=0.02 * 0.2 * o,
                 execute=1.08 if pts * PASSIVE_BUILD["offence"] >= 11 else 1.0,

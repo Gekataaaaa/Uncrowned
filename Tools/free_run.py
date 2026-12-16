@@ -137,7 +137,10 @@ class Run:
         self.gold += 2 + it["lvl"] // 2
         self.scrap += 3 + it["lvl"] // 3 + it["rar"] * 2 + it["up"]
 
-    def drop(self, src, zone, tier, d):
+    def empty(self, at):   # LootTable.EmptySlots, in the first EarlyDropLocations locations
+        return [s for s in SLOTS if s not in self.eq] if at < B["EarlyDropLocations"] else []
+
+    def drop(self, src, zone, tier, d, at=99):
         ml = bs.monster_level(tier)
         lvl = min(ml, self.level)
         n = 2 + self.rng.randrange(2) if src == "boss" else 1
@@ -145,7 +148,8 @@ class Run:
             q = random_pick(rarity_weights(src, tier, d), self.rng)
             feat = FEATURED[zone]
             w = [3 if s in feat else 1 for s in SLOTS]
-            slot = self.rng.choices(SLOTS, w)[0]
+            empty = self.empty(at)
+            slot = self.rng.choice(empty) if empty else self.rng.choices(SLOTS, w)[0]
             self.offer(make_item(slot, q, lvl, self.rng))
 
     def location(self, d, z, loc):
@@ -172,8 +176,10 @@ class Run:
                             ("elite", elites, B["DropElite"]), ("chest", int(round(c["chests"])), B["DropChest"]),
                             ("secret", int(round(c["secrets"])), 1.0)):
             for _ in range(cnt):
-                if r.random() < min(1, p * dm * (B["EarlyDropMult"] if z * 10 + loc < B["EarlyDropLocations"] else 1)):   # LootTable.DropChance
-                    self.drop(src, zone, t, d)
+                at = z * 10 + loc
+                chance = min(1, p * dm * (B["EarlyDropMult"] if at < B["EarlyDropLocations"] else 1))   # LootTable.DropChance
+                if r.random() < max(chance, B["DressDropChance"] if self.empty(at) else 0):
+                    self.drop(src, zone, t, d, at)
         if boss:
             self.drop("boss", zone, t, d)
         # gems, materials, tomes

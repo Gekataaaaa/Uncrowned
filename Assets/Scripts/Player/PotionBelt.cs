@@ -97,7 +97,6 @@ namespace Uncrowned.Player
         Mana mana;
 
         public float CooldownFraction(Potion p) => All[(int)p].cooldown > 0 ? Mathf.Clamp01(cooldown[(int)p] / All[(int)p].cooldown) : 0f;
-        public float CooldownLeft(Potion p) => cooldown[(int)p];
 
         void Awake()
         {

@@ -391,7 +391,7 @@ def sprites():
 def preview(imgs):
     """x4 contact sheet on the arena dusk colour, the knight's idle beside for scale; circles tinted in boss colours."""
     knight = None
-    kp = os.path.join(ROOT, "Assets", "Resources", "Art", "Hero", "knight_angry_idle0.png")
+    kp = os.path.join(ROOT, "Assets", "Resources", "Art", "Hero", "knight_idle0.png")
     if os.path.exists(kp):
         knight = Image.open(kp).convert("RGBA")
     tints = [hexc("#73e6ff"), hexc("#d959ff"), hexc("#80f2d9"), hexc("#ff8040"), hexc("#ffd966")]

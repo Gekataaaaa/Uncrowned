@@ -168,16 +168,5 @@ namespace Uncrowned.Items
             Inventory.Touched();
             return Name(g) + " back in the pouch";
         }
-
-        /// <summary>Takes every gem out of an item, back into the pouch (for a small fee).</summary>
-        public static string Unset(Item it)
-        {
-            if (it.gems.Count == 0) return "No gems to remove";
-            if (!GameState.Pay(UnsetGold(it))) return "Not enough gold";
-            foreach (var g in it.gems) Inventory.AddGem(g, save: false);
-            it.gems.Clear();
-            Inventory.Touched();
-            return "Gems returned to the pouch";
-        }
     }
 }

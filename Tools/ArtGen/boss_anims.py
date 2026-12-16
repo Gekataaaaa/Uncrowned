@@ -4443,7 +4443,6 @@ SEER = ("HighSeer", "high_seer", seer_frame, {"idle": seer_idle, "walk": seer_wa
 # King Aurelian, "the crown grew in" (2026-12-10), the final boss: art in king_art.py (body + a posable arm and sceptre),
 # approved bases boss_src/king_aurelian_base.png (phase 1, mantle) and king_aurelian_p2.png (phase 2, armour).
 # idle/walk move the base's own pixels; the moves pose the arm by joint angles (king_art.fk). KingBoss.cs plays them;
-# the old Tools/ArtGen/king_anims.py wrote the same folder before and must not be run again.
 
 KING_BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss_src", "king_aurelian_base.png")
 KING_CW, KING_CH = 200, 150  # one canvas for every frame: room for the sceptre ahead and above
@@ -4715,6 +4714,27 @@ def king_guard():
             (dict(pose=None, orb=1, eye=1, rays=6, rays_phase=0.4), 160),
             (dict(pose=None, orb=1, rays=4), 300),
             (dict(pose=None), 600)]
+
+
+def king_reflect():
+    """Mirror Dome, phase 1 (2026-12-11): the king lifts the sceptre upright at arm's length, the orb and the crown's
+    Eye light up and a flash raises the dome (frame 2, KingBoss.Reflect opens fx/dome there). 3 frames; then
+    reflect_hold loops while the dome stands (5 s), reflect_end lowers the sceptre. The dome itself is fx (king_fx.py)."""
+    return [(dict(pose=MID, orb=0.5), 200),
+            (dict(pose=LIFT, orb=1, eye=1, rays=4), 180),
+            (dict(pose=LIFT, orb=1, eye=1, rays=8, flash=0.3), 100)]
+
+
+def king_reflect_hold():
+    """Mirror Dome held: the sceptre upright ahead, the orb pulsing, rays turning. Loops."""
+    return [(dict(pose=LIFT, orb=1, eye=1, rays=r, rays_phase=ph), 140)
+            for r, ph in ((5, 0.0), (6, 0.2), (5, 0.4), (4, 0.6))]
+
+
+def king_reflect_end():
+    """Mirror Dome gone: the sceptre comes down to rest. 2 frames."""
+    return [(dict(pose=MID, orb=0.5), 160),
+            (dict(pose=None), 140)]
 
 
 # ---- phase 2 and the change between the phases ----
@@ -5018,7 +5038,9 @@ KING = ("KingAurelian", "king_aurelian", king_frame, {"idle": king_idle, "walk":
                                                       "edict": king_edict, "guard": king_guard, "mantle": king_mantle,
                                                       "idle_p2": king_idle_p2, "walk_p2": king_walk_p2,
                                                       "smash_p2": king_smash_p2, "charge": king_charge,
-                                                      "sweep": king_sweep, "death": king_death})
+                                                      "sweep": king_sweep, "death": king_death,
+                                                      "reflect": king_reflect, "reflect_hold": king_reflect_hold,
+                                                      "reflect_end": king_reflect_end})
 
 
 GAME = os.path.join(ROOT, "Assets", "Resources", "Art", "Bosses")
@@ -5079,6 +5101,8 @@ def write(boss):
     for where in (os.path.join(ART, folder), os.path.join(GAME, folder)):   # the game reads its copy (BossAnimator)
         with open(os.path.join(where, "timings.txt"), "w") as fh:
             fh.write("Frame times in ms, in the order of <anim>_0, _1, ...\n" + "\n".join(lines) + "\n")
+    if folder == "KingAurelian":   # the other bosses' still pictures come from boss_sprites.py
+        king_still().save(os.path.join(ROOT, "Assets", "Resources", "Art", "Mobs", look + ".png"))
     print("wrote", os.path.join(ART, folder), ",", os.path.join(GAME, folder), "and", PREV)
 
 

@@ -34,7 +34,6 @@ namespace Uncrowned.Enemies
         public bool Elite { get; private set; }
         /// <summary>Driven by its own boss script (KingBoss): the generic walk-and-hit AI stays off.</summary>
         public bool Scripted { get; set; }
-        public bool Flying => flying;
 
         SpriteRenderer bodySr;
         Color baseColor;
@@ -43,6 +42,7 @@ namespace Uncrowned.Enemies
         float shotTimer = 1.5f;   // flyers: time to the next volley of fireballs (FlyerShot)
         Color shotColor = Color.clear;
         float bodyY;
+        float beamLeft;   // seconds its gaze beam still sweeps (MobBeam)
         Transform shadow;
         SpriteRenderer shadowSr;
         Vector3 shadowScale;
@@ -69,6 +69,44 @@ namespace Uncrowned.Enemies
         static readonly Color HitColor = new(1f, 0.3f, 0.3f);
         static readonly Color WindupColor = new(1f, 0.9f, 0.3f);
 
+        // The redrawn mobs' own attacks (MobMoves): a second attack, the swing's extra hits.
+        MobMoves.Move[] moves;
+        MobMoves.Move curMove;        // the one winding up or in the air
+        float moveTimer = 1.5f;    // until the second attack may come
+        float airLeft = -1f, leapVx, leapVy; // Leap, Dive, Swoop
+        float driftLeft, driftDir;           // the Echo gliding back out of its echo after a claw
+        bool swoopHit;             // a swoop bites once, on the way through: seconds left in the air, sideways speed
+        float[] extraHits;
+        float shove;               // the plain swing shoves the hero back (the Moth's Wing Gust)
+        float hitClock = -1f;      // seconds since the swing's first hit, while extra hits are due
+
+        /// <summary>The one monster of each kind whose turn it is to attack from a distance (Balance.RangedFrom).</summary>
+        static readonly Dictionary<string, Enemy> casters = new();
+
+        /// <summary>No other living monster of this kind, still in the fight, has the turn.</summary>
+        bool MayCast => !casters.TryGetValue(look, out var c) || c == null || c == this || c.Health.IsDead
+                        || Mathf.Abs(c.transform.position.x - target.transform.position.x) > Balance.AggroRange;
+
+        /// <summary>A plain swing (or leap) is winding up or still landing its hits; boss moves wait for it.</summary>
+        public bool Swinging => windupTimer >= 0 || airLeft >= 0 || hitClock >= 0;
+        int nextExtra;
+
+        /// <summary>How much bigger an elite is (MakeElite).</summary>
+        public const float EliteScale = 1.2f;
+
+        /// <summary>
+        /// The collider of a monster. The outline and the empty top of a sprite should not block hits: the collider is a
+        /// bit smaller. The Echo Wyrm is mostly a tail lying on the floor: only its raised part, over the pivot, blocks
+        /// and takes hits.
+        /// </summary>
+        public static Vector2 BodySize(string look)
+        {
+            var art = ArtKit.Sprite("Mobs/" + look);
+            Vector2 px = art != null ? art.rect.size : new Vector2(16, 24);
+            if (look == "king_aurelian") px = new Vector2(68, 90);   // his fight is tuned for this body, the picture is larger
+            return new Vector2(px.x * (look == "echo_wyrm" ? 0.35f : 0.6f), px.y * 0.8f) / ArtKit.PPU;
+        }
+
         /// <param name="look">Sprite name in Resources/Art/Mobs. Its size sets the collider.</param>
         /// <param name="flying">Hovers at its spawn height instead of falling to the ground.</param>
         public static Enemy Create(EnemyKind kind, Vector2 pos, Health target, string look, bool flying = false)
@@ -78,10 +116,7 @@ namespace Uncrowned.Enemies
             go.transform.position = pos;
 
             var art = ArtKit.Sprite("Mobs/" + look);
-            Vector2 px = art != null ? art.rect.size : new Vector2(16, 24);
-            // The outline and the empty top of a sprite should not block hits: the collider is a bit smaller. The Echo
-            // Wyrm is mostly a tail lying on the floor: only its raised part, over the pivot, blocks and takes hits.
-            var size = new Vector2(px.x * (look == "echo_wyrm" ? 0.35f : 0.6f), px.y * 0.8f) / ArtKit.PPU;
+            var size = BodySize(look);
 
             var body = new GameObject("Body");
             body.transform.SetParent(go.transform, false);
@@ -134,6 +169,7 @@ namespace Uncrowned.Enemies
                 e.anim = BossAnimator.Attach(go, look);
                 go.AddComponent<BossMoves>().kit = BossMoves.For(look);
             }
+            else e.anim = BossAnimator.Attach(go, look);   // mobs redrawn by Tools/ArtGen/mob_art.py
             if (kind == EnemyKind.Brute)
             {
                 e.speed = Balance.BruteSpeed; e.damage = Balance.BruteDamage; e.reach = Balance.BruteReach; e.windup = Balance.BruteWindup; e.poise = 0.4f;
@@ -156,7 +192,7 @@ namespace Uncrowned.Enemies
             // The difficulty keeps the level and multiplies health and damage (Balance.DifficultyHealth, DifficultyDamage).
             float t = tier, lp = Balance.MobLevelPower(Items.LootTable.MonsterLevel(tier));
             Health.SetMax(Health.max * lp * (1f + Balance.MobHealthA * t + Balance.MobHealthB * t * t) * Balance.Toughness * Balance.MobHealthBoost
-                           * (Kind == EnemyKind.Boss ? Balance.BossBoost(Items.LootTable.MonsterLevel(tier)) : 1f));
+                           * (Kind == EnemyKind.Boss ? Balance.BossBoost(Items.LootTable.MonsterLevel(tier)) : Balance.MobHealthShare(Items.LootTable.MonsterLevel(tier))));
             damage *= lp * (1f + Balance.MobDamageA * t + Balance.MobDamageB * t * t) * Balance.Strength * Balance.MobDamageBoost
                       * Balance.HighDamageMult(Items.LootTable.MonsterLevel(tier), Kind == EnemyKind.Boss);
         }
@@ -175,7 +211,7 @@ namespace Uncrowned.Enemies
             Health.SetMax(Health.max * Balance.EliteHealthMult);
             damage *= Balance.EliteDamageMult;
             poise *= 0.5f;
-            transform.localScale = Vector3.one * 1.2f;
+            transform.localScale = Vector3.one * EliteScale;
             Affixes.AddRange(EliteAffixes.Roll(Tier, rng ?? new System.Random()));
             if (Has(EliteAffix.Swift)) { speed *= 1.6f; attackCooldown *= 0.6f; windup *= 0.75f; }
             if (Has(EliteAffix.Shielded)) Health.incoming = (_, amount) => amount * 0.55f;
@@ -210,19 +246,27 @@ namespace Uncrowned.Enemies
             baseColor = bodySr.color;
             idleSprite = bodySr.sprite;
             LoadAttackFrames();
+            if (anim != null && Kind != EnemyKind.Boss)
+            {
+                moves = MobMoves.For(look);
+                extraHits = MobMoves.ExtraHits(look);
+                if (MobMoves.ReachOf(look) is float r) reach = r;
+                shove = MobMoves.ShoveOf(look);
+            }
             if (Affixes.Count > 0)
             {
+                if (anim != null) { var affix = Affixes[0]; anim.Recolor = s => EliteAffixes.Recolor(s, affix); }
                 // Same drawing, the affix's palette.
                 idleSprite = EliteAffixes.Recolor(idleSprite, Affixes[0]);
                 bodySr.sprite = idleSprite;
                 if (attackFrames != null)
                     for (int i = 0; i < attackFrames.Length; i++) attackFrames[i] = EliteAffixes.Recolor(attackFrames[i], Affixes[0]);
                 if (Has(EliteAffix.Thorns))
-                    Health.Damaged += amount => { if (target != null && !target.IsDead) target.TakeDamage(amount * 0.15f); };
+                    Health.Damaged += amount => { if (target != null && !target.IsDead) target.TakeDamage(amount * 0.15f, by: Sign("Thorns")); };
             }
             if (shadow != null) { shadowSr = shadow.GetComponent<SpriteRenderer>(); shadowScale = shadow.localScale; }
             Health.Died += OnDied;
-            Health.Damaged += _ => { aggro = true; hitFlash = HitFlashTime; };
+            Health.Damaged += _ => { aggro = true; hitFlash = HitFlashTime; if (Kind != EnemyKind.Boss) anim?.Hit(); };
             if (Kind != EnemyKind.Boss) gameObject.AddComponent<MobBar>();   // bosses have the HUD bar
         }
 
@@ -249,6 +293,9 @@ namespace Uncrowned.Enemies
         public float VulnerableUntil;
         public const float VulnerableMult = 1.25f;
         public bool Vulnerable => Time.time < VulnerableUntil;
+
+        /// <summary>Kills give nothing (Dev/MobTestRoom).</summary>
+        public static bool NoRewards;
 
         /// <summary>Bleeding (Sword Chain, Rending Blows): `total` damage over `seconds`, in half-second ticks.</summary>
         public void Bleed(float total, float seconds)
@@ -278,15 +325,18 @@ namespace Uncrowned.Enemies
 
         void CancelWindup()
         {
-            if (windupTimer >= 0) anim?.Stop();
+            if (windupTimer >= 0 || airLeft >= 0) anim?.Stop();
             windupTimer = -1f;
+            airLeft = -1f;
+            curMove = null;
+            hitClock = -1f;
             if (attackAnim < 0) ShowIdle();
         }
 
         void LoadAttackFrames()
         {
             // shortcut: bosses were redrawn (Tools/ArtGen/boss_sprites.py) and their old attack frames no longer match; those with drawn frames play them (BossAnimator), the rest wind up with the tint only until theirs land
-            if (Scripted || Kind == EnemyKind.Boss || look == null || !MobAttackFrames.BelowFeet.TryGetValue(look, out int below)) return;
+            if (Scripted || Kind == EnemyKind.Boss || anim != null || look == null || !MobAttackFrames.BelowFeet.TryGetValue(look, out int below)) return;
             var frames = new Sprite[4];
             for (int i = 0; i < 4; i++)
             {
@@ -352,30 +402,79 @@ namespace Uncrowned.Enemies
             shadowSr.enabled = bodySr.enabled;   // no shadow left on the floor while the body is hidden (Burrow)
         }
 
+        Blow Sign(string move) => new(look, Tier, move);
+
         void Update()
+        {
+            // whatever it does this frame, and whatever it throws, is signed with its name (the death screen)
+            Blow.Acting = Sign(curMove?.name ?? MobMoves.SwingOf(look));
+            try { Act(); }
+            finally { Blow.Acting = default; }
+        }
+
+        void Act()
         {
             if (Health.IsDead || Scripted) return;
 
             cooldownTimer -= Time.deltaTime;
+            moveTimer -= Time.deltaTime;
             if (stunTimer > 0) { stunTimer -= Time.deltaTime; return; }
             if (target == null || target.IsDead) return;
 
             Vector2 to = target.transform.position - transform.position;
-            if (Mathf.Abs(to.x) > 0.1f) bodySr.flipX = to.x > 0;   // sprites face left
+            bool Near() { var d = target.transform.position - transform.position; return Mathf.Abs(d.x) <= reach + 0.4f && Mathf.Abs(d.y) < 2f; }
+            void Strike()
+            {
+                float before = target.Current;
+                target.TakeDamage(damage);
+                OnHitTarget(before - target.Current);
+                if (shove > 0 && before > target.Current) HeroShove.Apply(target, Mathf.Sign(target.transform.position.x - transform.position.x) * shove);
+            }
+            if (airLeft >= 0)
+            {
+                // A leap: it lands on the hero and hits as it comes down.
+                airLeft -= Time.deltaTime;
+                bool swoop = curMove?.kind is MobMoves.Kind.Swoop or MobMoves.Kind.Charge;
+                // a floor dive only catches him on the ground
+                bool low = curMove?.kind != MobMoves.Kind.Charge || Mathf.Abs(target.transform.position.y - transform.position.y) < 0.7f;
+                if (swoop && !swoopHit && Near() && low)
+                {
+                    float had = target.Current;
+                    Strike();
+                    swoopHit = true;
+                    if (curMove.burn > 0 && had > target.Current) target.GetComponent<Player.HeroStatus>()?.Burn(damage * 0.2f, curMove.burn);
+                }
+                if (airLeft < 0) { if (!swoop && Near()) Strike(); curMove = null; cooldownTimer = attackCooldown; }
+                return;
+            }
+            if (hitClock >= 0)
+            {
+                hitClock += Time.deltaTime;
+                if (hitClock >= extraHits[nextExtra]) { if (Near()) Strike(); if (++nextExtra >= extraHits.Length) hitClock = -1f; }
+            }
+            // Sprites face left. A boss keeps the side it wound up toward until the swing is over: step behind it to dodge.
+            bool swinging = Kind == EnemyKind.Boss && (windupTimer >= 0 || anim?.Busy == true);
+            if (beamLeft > 0) { beamLeft -= Time.deltaTime; swinging = true; }   // nor does a mob turn round while its beam sweeps
+            if (Mathf.Abs(to.x) > 0.1f && !swinging) bodySr.flipX = to.x > 0;
             if (flying)
                 bodySr.transform.localPosition = new Vector3(0, bodyY - frameDrop + Mathf.Sin(Time.time * 3f + transform.position.x) * 0.15f, 0);
             if (!aggro && Mathf.Abs(to.x) < aggroRange) aggro = true;
             if (!aggro) return;
             bool inReach = Mathf.Abs(to.x) <= reach && Mathf.Abs(to.y) < 2f;
+            if (anim != null) anim.Linger = inReach;   // a chained swing waits in its recovery for the next one
 
             // Flyers spit a volley of fireballs in their own colour from a distance; near the hero they only bite.
-            if (flying && Kind != EnemyKind.Boss && windupTimer < 0 && (shotTimer -= Time.deltaTime) <= 0f)
+            if (flying && Kind != EnemyKind.Boss && !MobMoves.NoPlainVolley(look) && windupTimer < 0 && (shotTimer -= Time.deltaTime) <= 0f)
             {
                 float d = to.magnitude;
-                if (d > Balance.FlyerShootFrom && d < 11f)
+                if (d > Balance.FlyerShootFrom && d < 11f && MayCast && !FalseWall.Between(transform.position, target.transform.position))
                 {
+                    casters[look] = this;
                     if (shotColor == Color.clear) shotColor = MobLights.ColorOf(look ?? "", bodySr != null ? bodySr.sprite : null);
+                    Blow.Acting = Sign("Volley");
                     FlyerShot.Volley(transform.position, target, shotColor, damage * Balance.FlyerShotDamage);
+                    Blow.Acting = Sign(MobMoves.SwingOf(look));
+                    if (anim != null && anim.Has("volley") && !anim.Busy) anim.Play("volley");
                     if (attackFrames != null) { attackAnim = 0f; ShowFrame(1); }
                     shotTimer = Random.Range(Balance.FlyerShotMin, Balance.FlyerShotMax);
                 }
@@ -385,13 +484,103 @@ namespace Uncrowned.Enemies
             if (windupTimer >= 0)
             {
                 windupTimer += Time.deltaTime;
-                if (windupTimer >= windup)
+                if (curMove != null && curMove.kind is MobMoves.Kind.Reach or MobMoves.Kind.Quake or MobMoves.Kind.Shot or MobMoves.Kind.Cloud or MobMoves.Kind.WavyShot or MobMoves.Kind.Scream or MobMoves.Kind.Lasso or MobMoves.Kind.Lob or MobMoves.Kind.Coals or MobMoves.Kind.CageDrop or MobMoves.Kind.Roll or MobMoves.Kind.Gaze or MobMoves.Kind.Splash or MobMoves.Kind.Beam or MobMoves.Kind.Puff && windupTimer >= curMove.windup)
                 {
-                    if (inReach || Mathf.Abs(to.x) <= reach + 0.4f && Mathf.Abs(to.y) < 2f)
+                    // a long strike from where it stands; a quake hits what is next to it and sends its waves; a shot flies
+                    if (curMove.kind == MobMoves.Kind.Quake) { if (Near()) Strike(); QuakeWaves(); }
+                    else if (curMove.kind == MobMoves.Kind.Shot) HeadShot(Mathf.Sign(to.x));
+                    else if (curMove.kind == MobMoves.Kind.WavyShot)
+                        FlyerShot.WavyVolley(transform.position, target, new Color(0.55f, 0.9f, 0.95f), damage * Balance.FlyerShotDamage);
+                    else if (curMove.kind == MobMoves.Kind.CageDrop) MobCageDrop.Spawn(look, target, damage * 0.6f);
+                    else if (curMove.kind == MobMoves.Kind.Roll) MobRoll.Spawn(look, bodySr.transform, Mathf.Sign(to.x), target, damage * 0.6f);
+                    else if (curMove.kind == MobMoves.Kind.Beam)
+                    {
+                        MobBeam.Spawn(look, bodySr.transform, Health, Mathf.Sign(to.x), curMove.max, curMove.air, target, damage * 0.8f);
+                        beamLeft = curMove.air;
+                    }
+                    else if (curMove.kind == MobMoves.Kind.Splash)
+                        MobPuddle.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Mathf.Sign(to.x) * 1f, 0.9f), target, damage * 0.5f);
+                    else if (curMove.kind == MobMoves.Kind.Gaze)
+                        MobGaze.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Mathf.Sign(to.x) * 0.3f, 0.7f), target, damage * 0.5f);
+                    else if (curMove.kind == MobMoves.Kind.Coals)
+                        MobCoals.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Mathf.Sign(to.x) * 0.4f, 0.3f), target, damage * 0.3f);
+                    else if (curMove.kind == MobMoves.Kind.Lob) MobLob.Spawn(look, bodySr.transform, Mathf.Sign(to.x), target, damage * 0.7f, curMove.fireTrail ? damage * 0.3f : 0f);
+                    else if (curMove.kind == MobMoves.Kind.Lasso) MobLasso.Spawn(look, bodySr.transform, Mathf.Sign(to.x), target, damage * 0.4f);
+                    else if (curMove.kind == MobMoves.Kind.Puff) MobCloud.Puff(look, bodySr.transform.position, Mathf.Sign(to.x), target, damage * 0.35f);
+                    else if (curMove.kind == MobMoves.Kind.Cloud) MobCloud.Spawn(look, target.transform.position.x, target, damage * 0.35f);
+                    else if (curMove.kind == MobMoves.Kind.Scream)
+                    {
+                        var mouth = (Vector2)transform.position + new Vector2(Mathf.Sign(to.x) * 0.5f, 0.3f);
+                        MobRing.Spawn(look, mouth, curMove.max);
+                        if (to.magnitude <= curMove.max + 0.3f)
+                        {
+                            float before = target.Current;
+                            target.TakeDamage(damage * 0.5f);
+                            var status = before > target.Current ? target.GetComponent<Player.HeroStatus>() : null;
+                            if (before > target.Current && curMove.push > 0) HeroShove.Apply(target, Mathf.Sign(to.x) * curMove.push);
+                            else if (status != null) { if (curMove.slow) status.Slow(0.5f, 1.5f); else status.Root(0.6f); }
+                        }
+                    }
+                    else if (Mathf.Abs(to.x) <= curMove.max + 0.3f && Mathf.Abs(to.y) < 2f)
                     {
                         float before = target.Current;
-                        target.TakeDamage(damage);
-                        OnHitTarget(before - target.Current);
+                        Strike();
+                        // the Brander's brand: the hero burns for a while (Balance-free: a fifth of the blow a second)
+                        if (curMove.burn > 0 && before > target.Current)
+                            target.GetComponent<Player.HeroStatus>()?.Burn(damage * 0.2f, curMove.burn);
+                    }
+                    windupTimer = -1f;
+                    moveTimer = curMove.cooldown;
+                    cooldownTimer = attackCooldown + Mathf.Max(0f, beamLeft);
+                    curMove = null;
+                    anim?.Release();
+                }
+                else if (curMove != null && windupTimer >= curMove.windup)
+                {
+                    // the spring: a hop toward the hero, landing a little short of him
+                    windupTimer = -1f;
+                    moveTimer = curMove.cooldown;
+                    anim?.Release();
+                    airLeft = curMove.air;
+                    bool flyer = curMove.kind is MobMoves.Kind.Dive or MobMoves.Kind.Swoop;
+                    float vmax = flyer ? 20f : 12f;   // a dive covers up to 6 units in 0.3 s
+                    // a swoop aims 2.5 units past the hero and flies through him; a leap or dive stops short of him
+                    float aimX = curMove.kind == MobMoves.Kind.Swoop ? to.x + Mathf.Sign(to.x) * 2.5f
+                        : curMove.kind == MobMoves.Kind.Charge ? to.x + Mathf.Sign(to.x) * (curMove.fireTrail ? 3f : 1.5f)   // the burning wolf runs on clear of him
+                        : to.x - Mathf.Sign(to.x) * reach * 0.75f;
+                    if (curMove.kind == MobMoves.Kind.Charge) vmax = curMove.fireTrail ? 20f : 16f;
+                    leapVx = Mathf.Clamp(aimX / curMove.air, -vmax, vmax);
+                    leapVy = flyer ? Mathf.Clamp((to.y + 0.3f) / curMove.air, -vmax, vmax) : curMove.kind == MobMoves.Kind.Charge ? 0f : 5f;
+                    swoopHit = false;
+                    rb.linearVelocity = new Vector2(leapVx, leapVy);
+                    if (curMove.kind == MobMoves.Kind.Swoop && curMove.burn > 0) MobSparks.Spawn(look, bodySr.transform, curMove.air, target, damage * 0.2f);
+                    if (curMove.fireTrail) MobFireTrail.Spawn(look, bodySr.transform, curMove.air, target, damage * 0.3f);
+                }
+                else if (curMove == null && windupTimer >= windup)
+                {
+                    // a boss hits only in front of itself
+                    bool ahead = Kind != EnemyKind.Boss || to.x * (bodySr.flipX ? 1f : -1f) > -0.2f;
+                    if (ahead && Mathf.Abs(to.x) <= reach + 0.4f && Mathf.Abs(to.y) < 2f) Strike();
+                    if (extraHits != null) { hitClock = 0f; nextExtra = 0; }
+                    if (look == "living_cage")
+                    {
+                        // the cage banged down on the floor ahead of him: the ground shakes, dust rolls out from under it
+                        GameFeel.Shake(0.18f, 0.2f);
+                        float side = Mathf.Sign(to.x);
+                        MobDust.Spawn(look, new Vector2(transform.position.x + side * 2.1f, bodySr.transform.position.y), 1, 4);
+                    }
+                    if (look == "eye_hoarder")
+                    {
+                        // his whole mass drops with the palm: the ground shakes, dust from under him
+                        GameFeel.Shake(0.15f, 0.18f);
+                        MobDust.Spawn(look, new Vector2(transform.position.x + Mathf.Sign(to.x) * 0.7f, bodySr.transform.position.y), 4, 4);
+                    }
+                    if (MobMoves.EchoOf(look) is { } echo)
+                    {
+                        // it glides back out of its echo, which strikes again where it stood
+                        MobEcho.Spawn(look, echo, bodySr, target, damage * 0.6f, reach);
+                        driftLeft = 0.35f;
+                        driftDir = -Mathf.Sign(to.x);
                     }
                     windupTimer = -1f;
                     cooldownTimer = attackCooldown;
@@ -399,12 +588,85 @@ namespace Uncrowned.Enemies
                     if (attackFrames != null) { attackAnim = 0f; ShowFrame(1); }
                 }
             }
+            else if (moves != null && moveTimer <= 0 && cooldownTimer <= 0 && (flying || Mathf.Abs(to.y) < 1.5f)
+                     && !FalseWall.Between(transform.position, target.transform.position) && Pick(Mathf.Abs(to.x)) is { } m)   // not through a secret room's wall
+            {
+                curMove = m;
+                if (m.max > Balance.RangedFrom) casters[look] = this;
+                windupTimer = 0f;
+                anim?.Play(m.anim);
+            }
             else if (inReach && cooldownTimer <= 0)
             {
                 windupTimer = 0f;
                 ShowFrame(0);
-                anim?.Play("strike");
+                anim?.Play(anim.Chain(anim.Strike));
             }
+        }
+
+        /// <summary>The Quake's two waves of stone along the floor, one each way from the fists (fx frames of the mob):
+        /// they follow the ground and break off at the end of the ledge or slab it stands on.</summary>
+        void QuakeWaves()
+        {
+            var frames = new Sprite[3];
+            for (int k = 0; k < 3; k++) frames[k] = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_{k}", warnIfMissing: false);
+            if (frames[0] == null || !Grounding.Floor(transform.position, 0.8f - bodyY * transform.localScale.y, out var under)) return;
+            foreach (int dir in new[] { -1, 1 })
+            {
+                var start = under;
+                if (!Grounding.Along(ref start, dir * 1.2f)) continue;   // no floor for it on this side
+                var go = new GameObject("Quake Wave");
+                go.transform.position = start;
+                var sr = SpriteFactory.AddRenderer(go, frames[0], Color.white, 17);
+                sr.flipX = dir > 0;   // drawn running left
+                var w = go.AddComponent<BossWave>();
+                w.target = target;
+                w.velocity = dir * 6f;
+                w.damage = damage;
+                w.color = look == "drowned_mourner" ? new Color(0.55f, 0.9f, 0.95f) : new Color(0.7f, 0.4f, 1f);
+                w.frames = frames;
+                w.half = 0.6f;
+                w.top = 0.55f;   // low: jumped over
+                w.along = true;
+                w.floorY = start.y;
+            }
+        }
+
+        /// <summary>A missile (the mob's fx frames) flying level at the hero's head height: dodged by a roll.</summary>
+        void HeadShot(float dir)
+        {
+            var frames = new Sprite[3];
+            for (int k = 0; k < 3; k++) frames[k] = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_{k}", warnIfMissing: false);
+            if (frames[0] == null) return;
+            float feet = transform.position.y + bodyY * transform.localScale.y;
+            var go = new GameObject("Mob Shot");
+            // its sprite stands on its bottom row: the middle of a 7 px tear at 1.5 units, the hero's head
+            go.transform.position = new Vector3(transform.position.x + dir * 0.8f, feet + 1.5f - 3.5f / ArtKit.PPU, 0);
+            var sr = SpriteFactory.AddRenderer(go, frames[0], Color.white, 17);
+            sr.flipX = dir > 0;   // drawn flying left
+            var w = go.AddComponent<BossWave>();
+            w.target = target;
+            w.velocity = dir * 7f;
+            w.damage = damage;
+            w.color = new Color(0.55f, 0.9f, 0.95f);
+            w.frames = frames;
+            w.half = 0.5f;
+            w.top = 3f;   // at head height: not jumped
+            w.floorY = feet;
+            w.bottom = 1.3f;   // over the head of a hero standing lower
+        }
+
+        MobMoves.Move Pick(float dist)
+        {
+            // a dive, a cloud or a wavy volley is a flyer's, the rest a walker's; of those in range one at random
+            MobMoves.Move pick = null;
+            int n = 0;
+            bool mayCast = MayCast;
+            foreach (var m in moves)
+                if (dist >= m.min && dist <= m.max && (mayCast || m.max <= Balance.RangedFrom)
+                    && (m.kind == MobMoves.Kind.Scream || (m.kind is MobMoves.Kind.Dive or MobMoves.Kind.Cloud or MobMoves.Kind.WavyShot or MobMoves.Kind.Swoop or MobMoves.Kind.Coals or MobMoves.Kind.Gaze) == flying)
+                    && Random.Range(0, ++n) == 0) pick = m;
+            return pick;
         }
 
         void FixedUpdate()
@@ -418,7 +680,14 @@ namespace Uncrowned.Enemies
             if (aggro && stunTimer <= 0 && windupTimer < 0 && anim?.Busy != true && target != null && !target.IsDead)
             {
                 float dx = target.transform.position.x - transform.position.x;
-                if (Mathf.Abs(dx) > reach * 0.75f) move = Mathf.Sign(dx) * speed;
+                float away = moveTimer > 0 ? MobMoves.KeepAway(look) : 0f;
+                if (away > 0)
+                {
+                    // hit and run: out of reach until its next move is ready
+                    if (Mathf.Abs(dx) < away - 0.3f) move = -Mathf.Sign(dx) * speed;
+                    else if (Mathf.Abs(dx) > away + 0.3f) move = Mathf.Sign(dx) * speed;
+                }
+                else if (Mathf.Abs(dx) > reach * 0.75f) move = Mathf.Sign(dx) * speed;
                 if (!flying && Kind != EnemyKind.Boss) move = Navigate(move);
             }
             if (droppedThrough != null && (dropTimer -= Time.fixedDeltaTime) <= 0)
@@ -442,7 +711,10 @@ namespace Uncrowned.Enemies
                 float wantVy = Mathf.Max((want - rb.position.y) * 4f, -Balance.FlyerSinkSpeed);
                 vy = Mathf.Lerp(vy, wantVy, 6f * Time.fixedDeltaTime);
             }
+            if (airLeft >= 0) move = leapVx;       // in the air on a leap or a dive
+            if (airLeft >= 0 && flying) vy = leapVy;
             if (anim?.Busy == true) knockX = 0;   // stands still while a swing or move is on screen
+            if (driftLeft > 0 && !Health.IsDead) { driftLeft -= Time.fixedDeltaTime; move = driftDir * 3.5f; }
             rb.linearVelocity = new Vector2(move + knockX, vy);
             knockX = Mathf.Lerp(knockX, 0, 8f * Time.fixedDeltaTime);
 
@@ -450,7 +722,10 @@ namespace Uncrowned.Enemies
             var p = rb.position;
             if (p.x < Arena.MinX - 1.5f || p.x > Arena.MaxX + 1.5f) return;
             float cx = Arena.ClampX(p.x);
-            if (cx != p.x) { rb.position = new Vector2(cx, p.y); knockX = 0; }
+            if (cx == p.x) return;
+            // The edge of a locked fight can lie inside a wall next to it: a mob is not put in there.
+            var rock = Physics2D.OverlapPoint(new Vector2(cx, p.y), Grounding.ShotMask);
+            if (rock == null || rock.isTrigger || rock.usedByEffector) { rb.position = new Vector2(cx, p.y); knockX = 0; }
         }
 
         // ---------------------------------------------------------------- finding the way to the hero (ground mobs)
@@ -592,6 +867,14 @@ namespace Uncrowned.Enemies
             if (!Scripted && (anim == null || !anim.HasDeath))   // KingBoss leaves its own death frames too
                 FadeAndDie.Spawn(SpriteFactory.Circle, new Color(1f, 0.5f, 0.3f, 0.8f), transform.position, 0, 1f, 0.3f, Kind == EnemyKind.Boss ? 5f : 2.2f);
             if (Kind == EnemyKind.Boss) { GameFeel.Shake(0.4f, 0.5f); GameFeel.HitStop(0.2f); }
+            if (MobMoves.Bursts(look))
+            {
+                var was = Blow.Acting;
+                Blow.Acting = Sign("Spore Burst");
+                MobBurst.Spawn(look, bodySr.transform.position, target, damage * 1.3f);
+                Blow.Acting = was;
+            }
+            if (NoRewards) return;   // the test room (Dev/MobTestRoom): no XP, gold or loot, the save stays as it was
             // The final boss drops Aurelian's Crown (once per save) and nothing else: no gold, crystals, keys, gear or materials.
             bool king = Kind == EnemyKind.Boss && GameState.CurrentStageId == Items.ItemCatalog.CrownZone;
             if (king)
@@ -605,7 +888,13 @@ namespace Uncrowned.Enemies
             int gold = Mathf.RoundToInt(Kind switch { EnemyKind.Boss => 40, EnemyKind.Brute => 4, _ => 2 } * (Elite ? 5 : 1) * Balance.Reward);
             Coin.Burst(transform.position, gold, value: 1 + Tier / 6);
             if (Random.value < Balance.KeyMonster * Balance.Reward) Items.ItemDrop.SpawnResource(GameState.KeyId, transform.position);
-            if (Has(EliteAffix.Explosive)) EliteBlast.Spawn(transform.position, target, damage * 1.5f);
+            if (Has(EliteAffix.Explosive))
+            {
+                var was = Blow.Acting;
+                Blow.Acting = Sign("Death Blast");
+                EliteBlast.Spawn(transform.position, target, damage * 1.5f);
+                Blow.Acting = was;
+            }
             int crystals = Balance.Crystals(Kind == EnemyKind.Boss ? 5 + Random.Range(0, 4) : Elite ? 1 + Random.Range(0, 2) : 0, Tier);
             if (crystals > 0) Coin.Burst(transform.position, crystals, crystals: true);
             // Experience and loot (see LootTable for the chances).

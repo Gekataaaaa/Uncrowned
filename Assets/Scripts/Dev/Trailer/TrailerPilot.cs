@@ -84,6 +84,7 @@ namespace Uncrowned.Dev.Trailer
         public void ReleaseAll() { held.Clear(); lmb = false; }
         public void MouseTo(Vector2 screen, bool snap = false) { mouseGoal = screen; if (snap) mouseScreen = screen; }
         public void Click() => lmbTap = true;
+        public void RightClick() => rmbTap = true;
         /// <summary>Holds the left button (drag and drop in menus).</summary>
         public void LeftButton(bool down) => lmb = down;
         public Vector2 MouseScreen => mouseScreen;

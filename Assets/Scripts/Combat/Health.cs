@@ -22,6 +22,8 @@ namespace Uncrowned.Combat
         public Func<Health, bool> preventDeath;
 
         public event Action<float> Damaged;
+        /// <summary>Every hit that landed, with whose it was (raised before Died).</summary>
+        public event Action<Blow, float> Struck;
         public event Action Died;
         public event Action Revived;
 
@@ -70,10 +72,13 @@ namespace Uncrowned.Combat
         }
 
         /// <param name="crit">A critical hit: the number is orange with a small CRIT on its left.</param>
-        public void TakeDamage(float amount, bool big = false, bool crit = false)
+        /// <param name="pure">Skips `incoming` (armor, passives): exactly this much is lost (King Aurelian's reflection).</param>
+        /// <param name="by">Whose blow it is; the monster acting now if not given.</param>
+        public void TakeDamage(float amount, bool big = false, bool crit = false, bool pure = false, Blow by = default)
         {
             if (IsDead || Invulnerable || amount <= 0) return;
-            if (incoming != null) amount = incoming(this, amount);
+            if (incoming != null && !pure) amount = incoming(this, amount);
+            if (amount <= 0) return;   // swallowed whole (a reflected blow): no number, no flash
             Current = Mathf.Max(0, Current - amount);
             if (Current <= 0 && preventDeath != null && preventDeath(this)) Current = 1;
             DamageNumber.Spawn(transform.position, amount, crit ? DamageNumber.CritColor : numberColor, big, crit);
@@ -82,6 +87,7 @@ namespace Uncrowned.Combat
                 if (flash != null) StopCoroutine(flash);
                 flash = StartCoroutine(Flash());
             }
+            Struck?.Invoke(by.Signed || by.move != null ? by : Blow.Acting, amount);
             Damaged?.Invoke(amount);
             if (IsDead) Died?.Invoke();
         }

@@ -138,6 +138,8 @@ namespace Uncrowned.Player
         float actionLock; // no other skill or attack until the current one's animation has finished
         int comboIndex;
         float comboTimer;
+        /// <summary>Blows of the sword chain already struck (0..2): the next is the heavy one at 2.</summary>
+        public int ComboStep => comboTimer > 0 ? comboIndex : 0;
         float warCryTimer;
         bool ulting;
         bool spinning, dashing, rolling;   // Sweeping Arc and Dash cannot be cut by a roll; a roll cannot start a roll
@@ -226,7 +228,6 @@ namespace Uncrowned.Player
         }
 
         public float CooldownRemaining(Ability a) => Mathf.Max(0, cooldown[(int)a]);
-        public float ManaCost(Ability a) => manaCost[(int)a];
         public bool CanAfford(Ability a) => Mana.Has(manaCost[(int)a]);
 
         void Update()
@@ -321,8 +322,12 @@ namespace Uncrowned.Player
             }
             var c = new Color(1f, 0.85f, 0.45f, 0.85f);
             for (int i = 1; i <= 5; i++)
-                FadeAndDie.Spawn(SpriteFactory.Arc, new Color(c.r, c.g, c.b, c.a * (1f - i * 0.12f)), transform.position + (Vector3)(dir * (i * 1.5f)),
+            {
+                Vector2 at = (Vector2)transform.position + dir * (i * 1.5f);
+                if (!CombatUtil.Clear(transform.position, at)) break;   // a wall stops it, as it stops the damage
+                FadeAndDie.Spawn(SpriteFactory.Arc, new Color(c.r, c.g, c.b, c.a * (1f - i * 0.12f)), at,
                     dir.x > 0 ? 0f : 180f, 1.6f, 0.1f + i * 0.04f, 1.3f);
+            }
         }
 
         IEnumerator WideSwing()
@@ -580,6 +585,9 @@ namespace Uncrowned.Player
         /// <summary>
         /// Every hit goes through here: Executioner, critical hits, lifesteal and Second Wind (HeroStats).
         /// </summary>
+        /// <summary>Above 0, every hit of the hero deals exactly this (Dev/MobTestRoom).</summary>
+        public static float TestDamage;
+
         float Deal(Enemy e, float damage, bool big = false, bool forceCrit = false)
         {
             var st = Stats;
@@ -591,9 +599,11 @@ namespace Uncrowned.Player
             if (e.Vulnerable) damage *= Enemy.VulnerableMult;                         // Lord of War
             bool crit = forceCrit || Random.value < st.critChance;
             damage *= crit ? st.critMult : st.nonCritMult;                             // Deadeye
+            if (TestDamage > 0) { damage = TestDamage; crit = false; }                 // the test room: every hit deals 1
             float before = hp.Current;
             hp.TakeDamage(damage, big || crit, crit);
             float dealt = before - hp.Current;
+            if (TryGetComponent<HeroStatus>(out var status)) status.Fought();
             if (st.lifesteal > 0 && dealt > 0) health.Heal(dealt * st.lifesteal, silent: true);
             if (hp.IsDead && before > 0 && (st.killHeal > 0 || st.lifeOnKill > 0)) health.Heal(health.max * st.killHeal + st.lifeOnKill, silent: true);
             return dealt;

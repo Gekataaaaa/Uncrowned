@@ -18,11 +18,14 @@ namespace Uncrowned.Player
             if (burnLeft > 0) into.Add(new StatusEntry { icon = "s_burn", name = "Burning", left = burnLeft, total = burnTotal, debuff = true });
             if (poisonLeft > 0) into.Add(new StatusEntry { icon = "s_poison", name = "Poisoned", left = poisonLeft, total = poisonTotal, debuff = true });
             if (slowLeft > 0) into.Add(new StatusEntry { icon = "s_slow", name = "Slowed", left = slowLeft, total = slowTotal, debuff = true });
+            if (Resting) into.Add(new StatusEntry { icon = "i_regen", name = "Resting", left = (1f - hp.Current / hp.max) / Balance.RestRegen, total = 1f / Balance.RestRegen });
         }
 
         Health hp;
         PlayerController pc;
         float burnDps, burnLeft, poisonDps, poisonLeft, slowMult = 1f, slowLeft, tick, fx;
+
+        Blow burnBy, poisonBy;   // who set him on fire, who poisoned him
 
         public bool Burning => burnLeft > 0;
         public bool Poisoned => poisonLeft > 0;
@@ -32,12 +35,20 @@ namespace Uncrowned.Player
         {
             hp = GetComponent<Health>();
             pc = GetComponent<PlayerController>();
+            hp.Damaged += _ => Fought();   // burning and poison count too
         }
+
+        float sinceFight;
+        /// <summary>A hit taken or dealt (WarriorCombat.Deal): the rest starts over.</summary>
+        public void Fought() => sinceFight = 0f;
+        /// <summary>Out of the fight long enough and not at full health: healing fast (Balance.RestRegen).</summary>
+        public bool Resting => sinceFight >= Balance.RestDelay && !S.noRegen && !hp.IsDead && hp.Current < hp.max;
 
         static HeroStats S => HeroStats.Current;
 
         public void Burn(float dps, float seconds)
         {
+            burnBy = Blow.Acting.With("Burning");
             float r = 1f - S.fireRes;   // resistance: weaker and shorter
             burnDps = Mathf.Max(burnDps, dps * r);
             burnLeft = Mathf.Max(burnLeft, seconds * r);
@@ -47,6 +58,7 @@ namespace Uncrowned.Player
         /// <summary>Poison stacks: each hit adds to the damage, up to three hits' worth.</summary>
         public void Poison(float dps, float seconds)
         {
+            poisonBy = Blow.Acting.With("Poison");
             dps *= 1f - S.poisonRes;
             poisonDps = poisonLeft > 0 ? Mathf.Min(poisonDps + dps, dps * 3f) : dps;
             poisonLeft = Mathf.Max(poisonLeft, seconds);
@@ -94,13 +106,15 @@ namespace Uncrowned.Player
                 if (blindLeft <= 0) Destroy(blind.gameObject);
                 else blind.color = new Color(0, 0, 0, 0.82f * Mathf.Clamp01(blindLeft / 0.4f));
             }
+            sinceFight += dt;
+            if (Resting) hp.Heal(hp.max * Balance.RestRegen * dt, silent: true);
             if (S.healthRegen > 0 && !hp.IsDead && hp.Current < hp.max) hp.Heal(S.healthRegen * dt, silent: true);
 
             if ((tick -= dt) <= 0)
             {
                 tick = 0.5f;
                 float dmg = (burnLeft > 0 ? burnDps : 0) + (poisonLeft > 0 ? poisonDps : 0);
-                if (dmg > 0) hp.TakeDamage(dmg * 0.5f);
+                if (dmg > 0) hp.TakeDamage(dmg * 0.5f, by: burnLeft > 0 ? burnBy : poisonBy);
             }
 
             if ((fx -= dt) > 0) return;

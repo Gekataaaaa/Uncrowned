@@ -44,15 +44,15 @@ namespace Uncrowned.Combat
         }
 
         /// <summary>
-        /// Nothing solid between the two points: walls, ledges and the ground (layer 0) stop a blow; one-way platforms
-        /// and triggers do not.
+        /// Nothing solid between the two points: walls, ledges, the ground and the wall of a secret room not found yet
+        /// (Grounding.ShotMask) stop a blow or a shot; one-way platforms and triggers do not.
         /// </summary>
         public static bool Clear(Vector2 from, Vector2 to)
         {
             if (!wallFilterSet)
             {
                 wallFilter = new ContactFilter2D { useTriggers = false };
-                wallFilter.SetLayerMask(1 << 0);
+                wallFilter.SetLayerMask(Core.Grounding.ShotMask);
                 wallFilterSet = true;
             }
             int n = Physics2D.Linecast(from, to, wallFilter, Line);

@@ -97,6 +97,7 @@ namespace Uncrowned.Player
             // Big numbers (Docs/Darkrise.md, "Balance"): x10 the old scale.
             s.maxHealth = Core.Balance.HeroHealth + Core.Balance.HeroHealthPerLevel * (s.level - 1);
             s.attack = Core.Balance.HeroAttack + Core.Balance.HeroAttackPerLevel * (s.level - 1);
+            s.healthRegen = Core.Balance.HeroRegen;
             float pctHealth = 0, pctDamage = 0;
             var gear = new List<Item>();
             foreach (var it in Inventory.AllEquipped)

@@ -29,11 +29,13 @@ namespace Uncrowned.Enemies
             enemy = GetComponent<Enemy>();
             hp = GetComponent<Health>();
             var col = GetComponent<BoxCollider2D>();
-            float top = col != null ? col.size.y / 2f + col.offset.y : 0.8f;
+            // over the sprite's top, not the collider's: the collider is only 0.8 of its height (Enemy.Spawn), so on tall
+            // mobs the bar lay across the face
+            float top = col != null ? col.size.y * (1f / 0.8f - 0.5f) + col.offset.y : 0.8f;
 
             root = new GameObject("Mob Bar").transform;
             root.SetParent(transform, false);
-            root.localPosition = new Vector3(0, top + 0.28f, 0);
+            root.localPosition = new Vector3(0, top + 0.14f, 0);
             bool elite = enemy != null && enemy.Elite;
             var frameColor = elite ? new Color(0.93f, 0.75f, 0.32f) : new Color(0.05f, 0.04f, 0.07f);
 

@@ -21,6 +21,7 @@ namespace Uncrowned.Enemies
         static readonly Dictionary<string, (Color c, float r, float i, float y, Kind k)> Table = new()
         {
             ["cinder_wolf"] = (Fire, 2.2f, 0.5f, 0.6f, Kind.Fire),
+            ["smoulder_spore"] = (Ember, 1.5f, 0.35f, 0.75f, Kind.Fire),   // the cracks in its cap
             ["ash_wraith"] = (Ember, 2f, 0.45f, 0.6f, Kind.Fire),
             ["scorched_deserter"] = (Ember, 1.6f, 0.35f, 0.5f, Kind.Fire),
             ["ember_treant"] = (Ember, 3f, 0.6f, 0.6f, Kind.Fire),
@@ -30,6 +31,10 @@ namespace Uncrowned.Enemies
             ["hollow_legionnaire"] = (Teal, 1.8f, 0.35f, 0.7f, Kind.Breath),
             ["weeping_sentinel"] = (Teal, 1.8f, 0.35f, 0.75f, Kind.Breath),
             ["echo_bat"] = (Teal, 1.5f, 0.3f, 0.5f, Kind.Breath),
+            ["echo_shade"] = (Teal, 1.6f, 0.3f, 0.8f, Kind.Breath),
+            ["brander"] = (Fire, 1.4f, 0.35f, 0.4f, Kind.Fire),   // the hot brand at his hand
+            ["brazier_imp"] = (Fire, 1.6f, 0.4f, 0.3f, Kind.Fire),   // the coals in its brazier
+            ["living_cage"] = (Ghost, 1.8f, 0.3f, 0.75f, Kind.Breath),   // the prisoner in the cage on its back
             ["echo_wyrm"] = (Teal, 3f, 0.45f, 0.6f, Kind.Breath),
             ["mother_of_murmurs"] = (Violet, 3.2f, 0.5f, 0.6f, Kind.Breath),
             ["watcher_sigil"] = (Gold, 2.4f, 0.55f, 0.5f, Kind.Breath),
@@ -38,6 +43,9 @@ namespace Uncrowned.Enemies
             ["lidless_eye"] = (EyeRed, 1.6f, 0.45f, 0.5f, Kind.Breath),
             ["sovereign_floating_eye"] = (EyeRed, 1.6f, 0.45f, 0.5f, Kind.Breath),
             ["eye_courtier"] = (EyeRed, 1.4f, 0.3f, 0.75f, Kind.Breath),
+            ["spine_crawler"] = (EyeRed, 1.1f, 0.3f, 0.3f, Kind.Breath),   // the spark in the skull's socket
+            ["tear_bearer"] = (new Color(0.75f, 0.95f, 0.35f), 1.3f, 0.3f, 0.45f, Kind.Breath),   // the acid in its basin
+            ["eye_hoarder"] = (EyeRed, 1.8f, 0.3f, 0.4f, Kind.Breath),   // the great eye in its belly
             ["eyeless_sovereign"] = (Violet, 4.5f, 0.6f, 0.6f, Kind.Breath),
         };
 

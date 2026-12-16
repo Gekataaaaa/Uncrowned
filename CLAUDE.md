@@ -92,12 +92,31 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
 
 - Difficulty: one map of 100 locations, monster level 1..150. Normal / Hard / Hell is picked per location on the map;
   Hard and Hell multiply monster health, damage and all rewards. Hell costs 10 abyss keys per entry.
+- Of all monsters of one kind only one at a time uses its long-range attack (`Balance.RangedFrom`, `Enemy.MayCast`);
+  the others come in and hit. New mob attacks must go through `MobMoves` / `Enemy.Pick` so the rule covers them.
+- Attacks that run along the floor move by `Grounding.Along` (they follow ramps and break off where the floor ends);
+  shots test walls with `Grounding.ShotMask` or `CombatUtil.Clear`, which include the wall of an undiscovered secret room.
+- An item keeps the look it dropped with: raising its level at the Forge does not change the icon.
+- Start: 5000 health, 5 passive points at level 1. Resting: 5 s without taking or dealing a hit, then 10% of
+  maximum health a second (`Balance.RestDelay`, `RestRegen`); in a fight only gear and passives regenerate. The first locations fill the hero's empty slots, so he is
+  dressed after location 1 (`Balance.DressDropChance`). Grunts fall to 3-4 blows early and are at full health by 150.
+- A boss's plain swing locks its side when the wind-up starts and hits only in front, so the hero can step behind it.
+- Inventory (I): everything can be dragged. Letting go on the empty screen around the windows (or Throw away) puts it on
+  the floor by the hero: auto-collect leaves it, E takes it back, leaving the location loses it. Crown Shop relics and
+  Aurelian's Crown cannot be thrown away.
 - Item qualities show to the player as Common / Rare / Epic / Legendary / Mythic / Unique while the enum is
   Common / Magic / Rare / Epic / Legendary / Unique. Use `Item.RarityName` in UI text, never the enum name.
 - Town services (Forge, Enchanter, Salvage, Merchant, Stash, Artisan, Armorer) all use `Items/TownWindow.cs`: service
   panel, gear doll, hero inventory. The inventory only shows; no crafting in it.
 - UI: Alagard font only at 16 px steps (`CrispText`), UI scale in fixed steps (`StepScaler`). Game windows use the
   slate + teal Hollows skin (`menu_skin.py`, `UiKit.SkinFolder`); gold only for money and item marks.
+- Fight HUD has no quest block (quests live in the town dialogues). The map card has no "who lives here"; it shows a
+  picture built from the location itself (`Scenes/LocationPreview.cs`) and a slow-scrolling grid of everything that drops
+  there, rarest first (`LootTable.Drops`).
+- Every monster attack has a name, shown on the death screen: `name` in `MobMoves.Move`, `MobMoves.Swings` for plain
+  swings. An effect that hurts the hero keeps `readonly Blow by = Blow.Acting` and passes it to `TakeDamage`.
+- Keep only what the game uses: when art or a mechanic is replaced, delete the old files and code in the same change. A
+  mob that gets `Mobs/Anim/<mob>/` loses its `Mobs/Attacks/<mob>/`.
 - Hero: Ctrl rolls (0.36 s, 4.8 units, invulnerable, 4 s cooldown), Space jumps. Ask before moving keys.
 - Abyssal Rifts were removed; do not bring back timed rift runs unless the user asks.
 - King Aurelian drops only Aurelian's Crown, once per save, cursed (item level -100).

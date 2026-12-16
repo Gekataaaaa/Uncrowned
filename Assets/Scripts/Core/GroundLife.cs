@@ -124,6 +124,7 @@ namespace Uncrowned.Core
                 {
                     var sr = ArtKit.Place(root, fgs[rnd.Next(fgs.Count)], new Vector2(x, 0), 45);
                     sr.flipX = rnd.NextDouble() < 0.5;
+                    Foreground.Deepen(sr);
                     var f = sr.gameObject.AddComponent<Foreground>();
                     f.baseX = x;
                     f.sink = R(0.05f, 0.45f);
@@ -163,6 +164,74 @@ namespace Uncrowned.Core
     {
         public float baseX, sink, speed = 0.4f;
         Camera cam;
+        static readonly Dictionary<Sprite, Sprite> Feet = new();
+
+        /// <summary>Carries the silhouette on down, its slopes widening: the camera sinks up to MaxDip after the hero into
+        /// a dip (and shakes), and the cut bottom of the sprite showed.</summary>
+        public static void Deepen(SpriteRenderer sr)
+        {
+            var src = sr.sprite;
+            if (src == null) return;
+            if (!Feet.TryGetValue(src, out var foot) || foot == null) Feet[src] = foot = Foot(src);
+            var down = new GameObject("below").AddComponent<SpriteRenderer>();
+            down.transform.SetParent(sr.transform, false);
+            // over the sprite's bottom row itself, so there is no seam
+            down.transform.localPosition = new Vector3(0, (1 - src.pivot.y) / src.pixelsPerUnit, 0);
+            down.sprite = foot;
+            down.flipX = sr.flipX;
+            down.color = sr.color;
+            down.sharedMaterial = sr.sharedMaterial;
+            down.sortingOrder = sr.sortingOrder;
+        }
+
+        /// <summary>The sprite's bottom row of pixels, read through a render texture: these are not imported readable.</summary>
+        static Color[] BottomRow(Sprite src)
+        {
+            var r = src.rect;
+            var rt = RenderTexture.GetTemporary(src.texture.width, src.texture.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var was = RenderTexture.active;
+            Graphics.Blit(src.texture, rt);
+            RenderTexture.active = rt;
+            var read = new Texture2D((int)r.width, 1, TextureFormat.RGBA32, false);
+            // ReadPixels counts rows from the bottom on every platform
+            read.ReadPixels(new Rect(r.x, r.y, r.width, 1), 0, 0);
+            RenderTexture.active = was;
+            RenderTexture.ReleaseTemporary(rt);
+            var px = read.GetPixels();
+            UnityEngine.Object.Destroy(read);
+            return px;
+        }
+
+        /// <summary>What lies under the sprite's bottom row: its colours going on down, a pixel wider on each side every
+        /// row or two, the new slope with the same dim rim on top. Pivot at its top, under the sprite's own.</summary>
+        static Sprite Foot(Sprite src)
+        {
+            var r = src.rect;
+            int w = (int)r.width, h = Mathf.CeilToInt((ArtKit.MaxDip + 0.75f) * src.pixelsPerUnit) + 1, pad = h;
+            var row = BottomRow(src);
+            int x0 = System.Array.FindIndex(row, c => c.a > 0.5f), x1 = System.Array.FindLastIndex(row, c => c.a > 0.5f);
+            var t = new Texture2D(w + 2 * pad, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            t.SetPixels(new Color[(w + 2 * pad) * h]);
+            if (x0 >= 0)
+            {
+                Color rim = row[x0], body = rim;   // the darkest is the body, the rim and the blades of grass are lighter
+                foreach (var c in row) if (c.a > 0.5f && c.maxColorComponent < body.maxColorComponent) body = c;
+                int l = x0, rt = x1;
+                for (int y = 0; y < h; y++)
+                {
+                    int wasL = l, wasR = rt;
+                    if (y > 0) { l -= 1 + (y * 7 % 5 == 0 ? 1 : 0); rt += 1 + (y * 11 % 4 == 0 ? 1 : 0); }
+                    for (int x = l; x <= rt; x++)
+                    {
+                        bool mine = x >= 0 && x < w && row[x].a > 0.5f && row[x].maxColorComponent < body.maxColorComponent * 1.35f;
+                        t.SetPixel(pad + x, h - 1 - y, y > 0 && (x < wasL || x > wasR) ? rim : mine ? row[x] : body);
+                    }
+                }
+            }
+            t.Apply();
+            return Sprite.Create(t, new Rect(0, 0, w + 2 * pad, h), new Vector2((pad + src.pivot.x) / (w + 2 * pad), 1f), src.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+        }
+
         float y;
         void LateUpdate()
         {

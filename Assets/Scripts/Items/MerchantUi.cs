@@ -7,14 +7,14 @@ namespace Uncrowned.Items
 {
     /// <summary>
     /// The Merchant: his eight wares and the potion shelf on the left. Click a ware to look at it (what it would
-    /// change on you) and buy it; click your own bag item to sell it. New wares for gold; bulk selling of
+    /// change on you) and buy it; click your own bag item to look at it, right-click it to sell it. New wares for gold; bulk selling of
     /// Common (or Rare and lower) bag items. A potion goes onto the belt with one click.
     /// </summary>
     public class MerchantUi : TownWindow
     {
         protected override Service Kind => Service.Shop;
         protected override Tab[] Tabs => new[] { Tab.Bag };
-        protected override string BagHint => "Click an item of yours to sell it.";
+        protected override string BagHint => "Right-click an item to sell it.";
         protected override string DollHint => "Take gear off (I) before selling it.";
 
         Item ware;          // the picked ware
@@ -22,6 +22,9 @@ namespace Uncrowned.Items
 
         protected override void OnWornItem(Item it) => Say("Take it off first to sell it (I - inventory)");
         protected override void OnBagItem(Item it) { ware = null; potion = null; PutOnBench(it); }
+
+        protected override void OnBagItemRight(Item it) => Run(() =>
+            Inventory.IsShopRelic(it) || ItemCatalog.IsCrown(it) ? $"{it.DisplayName} cannot be sold" : $"Sold for {Inventory.Sell(it):N0} ¤");
 
         protected override void BuildLeft(Transform t)
         {
@@ -64,14 +67,12 @@ namespace Uncrowned.Items
                 UiKit.Text(t, $"{pi.name}  |  {PotionBelt.Price(potion.Value)} ¤\n{pi.desc}\n<color=#94aab4>Cooldown {pi.cooldown:0} s  |  the belt holds {pi.stack}</color>",
                     19, new Vector2(0.5f, 1), new Vector2(0, -545), new Vector2(560, 170), TextAnchor.UpperLeft);
             }
-            else Hint(t, "Click a ware to look at it,\nor an item of yours to sell it.", -150);
+            else Hint(t, "Click a ware to look at it,\nor right-click an item of yours to sell it.", -150);
 
             if (ware != null)
                 Action(t, $"Buy  {TownServices.BuyPrice(ware):N0} ¤", -140, () => { var w = ware; ware = null; Run(() => TownServices.Buy(w)); },
                     GameState.Gold >= TownServices.BuyPrice(ware) && !Inventory.BagFull, 250, 232);
-            else
-                Action(t, item != null ? $"Sell  {item.SellPrice:N0} ¤" : "Sell", -140, () => { var it = item; item = null; Run(() => $"Sold for {Inventory.Sell(it)} ¤"); },
-                    item != null && !Worn(item) && !Inventory.IsShopRelic(item) && !ItemCatalog.IsCrown(item), 250, 232);
+            else Action(t, "Buy", -140, () => { }, false, 250, 232);
             Action(t, $"New wares ({TownServices.RefreshPrice} ¤)", 140, () => { ware = null; Run(TownServices.PaidRestock); }, GameState.Gold >= TownServices.RefreshPrice, 250, 232);
             Action(t, "Sell all Common", -140, () => Run(() => { int g = Inventory.SellUpTo(Rarity.Common); return g > 0 ? $"Sold for {g} ¤" : "Nothing to sell"; }), true, 250);
             Action(t, "Sell Rare and lower", 140, () => Run(() => { int g = Inventory.SellUpTo(Rarity.Magic); return g > 0 ? $"Sold for {g} ¤" : "Nothing to sell"; }), true, 250);

@@ -71,8 +71,6 @@ namespace Uncrowned.Player
         /// <summary>Whether a skill at this level has stage 0 (IV) or stage 1 (X).</summary>
         public static bool Has(Ability a, int stage) => HeroProgress.AbilityLevel(a) >= (stage == 0 ? StageOne : StageTwo);
 
-        public static string TomeIdFor(int t) => TomeId(t);
-
         /// <summary>Reads one tome of this kind from the pouch: its points go to the skill pool.</summary>
         public static string Read(int t)
         {

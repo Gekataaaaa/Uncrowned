@@ -21,7 +21,7 @@ namespace Uncrowned.Core
         public const string KingdomArena = "Backgrounds/3-3_ThroneRoom";
 
         /// <summary>Mobs that hover instead of walking.</summary>
-        public static bool Flies(string look) => look is "despair_wisp" or "watcher_sigil" or "ash_wraith" or "carrion_crow" or "echo_bat" or "lidless_eye";
+        public static bool Flies(string look) => look is "despair_wisp" or "murmur_moth" or "watcher_sigil" or "ash_wraith" or "carrion_crow" or "echo_bat" or "lidless_eye" or "brazier_imp";
 
         public string folder;
         public PropArt[] groundProps;
@@ -47,8 +47,9 @@ namespace Uncrowned.Core
                 folder = "Backgrounds/1-2_WeepingHollows",
                 groundProps = new[] { TealSmall, TealLarge, new PropArt("Backgrounds/Props/puddle", new Vector2(22, 0)) },
                 wallProp = new PropArt("Backgrounds/Props/weeping_face"),
-                grunts = new[] { "weeping_sentinel", "despair_wisp", "chainbound_ghoul" },
-                brute = "abyssal_hulk",
+                // its own five (the user, 2026-12-14: no mob shared between biomes; Tools/ArtGen/mob_art.py)
+                grunts = new[] { "weeping_sentinel", "tear_leech", "murmur_moth", "drowned_mourner" },
+                brute = "mother_brood",
                 boss = "mother_of_murmurs",
                 bossName = "The Mother of Murmurs",
                 arena = "Backgrounds/1-2_TearLake",   // her lake of tears (Tools/ArtGen/arenas.py)
@@ -60,8 +61,8 @@ namespace Uncrowned.Core
                 folder = "Backgrounds/1-3_ChasmOfEchoes",
                 groundProps = new[] { new PropArt("Backgrounds/Props/stalagmite"), new PropArt("Backgrounds/Props/echo_stone") },
                 ceilingProp = new PropArt("Backgrounds/Props/hanging_rope", new Vector2(5, 0)),
-                grunts = new[] { "shrieker", "echo_bat", "hollow_crawler" },
-                brute = "abyssal_hulk",
+                grunts = new[] { "shrieker", "echo_bat", "echo_shade", "bridge_hanged" },
+                brute = "abyss_bellringer",
                 boss = "echo_wyrm",
                 bossName = "The Echo Wyrm",
                 arena = "Backgrounds/1-3_EchoLedge",
@@ -73,8 +74,8 @@ namespace Uncrowned.Core
                 groundProps = new[] { new PropArt("Backgrounds/Props/iron_brazier") },
                 ceilingProp = new PropArt("Backgrounds/Props/hanging_keys", new Vector2(7, 0)),
                 wallProp = new PropArt("Backgrounds/Props/cell_bars"),
-                grunts = new[] { "turnkey", "chainbound_ghoul", "despair_wisp" },
-                brute = "abyssal_hulk",
+                grunts = new[] { "turnkey", "brander", "escaped_prisoner", "brazier_imp" },
+                brute = "living_cage",
                 boss = "the_jailer",
                 bossName = "The Jailer",
                 arena = "Backgrounds/1-4_WardensHall",
@@ -86,8 +87,8 @@ namespace Uncrowned.Core
                 groundProps = new[] { new PropArt("Backgrounds/Props/candle_skulls") },
                 ceilingProp = new PropArt("Backgrounds/Props/eye_chandelier", new Vector2(15, 0)),
                 wallProp = new PropArt("Backgrounds/Props/eye_wall"),
-                grunts = new[] { "eye_courtier", "lidless_eye", "weeping_sentinel" },
-                brute = "abyssal_hulk",
+                grunts = new[] { "eye_courtier", "lidless_eye", "spine_crawler", "tear_bearer" },
+                brute = "eye_hoarder",
                 boss = "eyeless_sovereign",
                 bossName = "The Eyeless Sovereign",
             },

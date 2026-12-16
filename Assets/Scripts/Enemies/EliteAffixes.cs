@@ -184,6 +184,7 @@ namespace Uncrowned.Enemies
     /// <summary>Explosive: a red ring grows where the monster died, then bursts.</summary>
     public class EliteBlast : MonoBehaviour
     {
+        readonly Blow by = Blow.Acting;   // who threw it
         public Health target;
         public float damage;
         const float Fuse = 1f, Radius = 2.4f;
@@ -209,7 +210,7 @@ namespace Uncrowned.Enemies
             if (t < Fuse) return;
             FadeAndDie.Spawn(SpriteFactory.Circle, new Color(1f, 0.55f, 0.25f, 0.8f), transform.position, 0, Radius * 2f, 0.3f, 1.2f, 30);
             GameFeel.Shake(0.25f, 0.25f);
-            if (target != null && !target.IsDead && Vector2.Distance(target.transform.position, transform.position) < Radius) target.TakeDamage(damage);
+            if (target != null && !target.IsDead && Vector2.Distance(target.transform.position, transform.position) < Radius) target.TakeDamage(damage, by: by);
             Destroy(gameObject);
         }
     }

@@ -1,4 +1,4 @@
-"""Attack frames for every mob and boss (but the Eyeless Sovereign and King Aurelian, who have their own).
+"""Attack frames for the mobs that mob_art.py has not redrawn yet.
 
 Art/MobAttacks/<mob>/        <mob>_attack0..4.png (idle, windup, strike, impact, recover), a strip of all 5,
                              a x4 preview gif; _all_attacks.png / .gif with everyone.
@@ -38,7 +38,11 @@ def game_frames(s):
     return out, below
 
 
-sheets = [(t, fn()) for t, fn in attack_frames.ALL] + attack_frames2.build()
+# Mobs redrawn by mob_art.py and the bosses (boss_anims.py) have full animations of their own and need none of these.
+DRAWN = os.path.join(GAME, "..", "Anim")
+BOSSES = {"grave_gnawer", "mother_of_murmurs", "echo_wyrm", "the_jailer", "ashen_stag", "iron_marshal", "ser_halvard", "high_seer"}
+sheets = [(t, s) for t, s in [(t, fn()) for t, fn in attack_frames.ALL] + attack_frames2.build()
+          if s.name not in BOSSES and not os.path.exists(os.path.join(DRAWN, s.name, "timings.txt"))]
 rows, gifs, notes, registry = [], [], [], []
 for title, s in sheets:
     slug = title.lower().replace(" ", "_")

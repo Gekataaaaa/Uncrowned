@@ -10,9 +10,6 @@ namespace Uncrowned.Player
     /// </summary>
     public enum AppearanceSlot { Body, Pants, Boots, Armor, Hair, Helmet, Front }
 
-    /// <summary>Hero's eye expression, his reaction to NPC lines. Baked by Tools/ArtGen/eyes.py.</summary>
-    public enum EyeMood { Neutral, Angry, Narrow, Feral }
-
     /// <summary>
     /// Paper-doll renderer for the hero. Every slot is its own SpriteRenderer layer that plays the
     /// same animation frame, so clothes can be swapped at any moment - including mid-fight.
@@ -76,23 +73,6 @@ namespace Uncrowned.Player
             Refresh();
         }
 
-        /// <summary>The hero on screen; dialogue and cutscenes call <see cref="React"/> on him.</summary>
-        public static PlayerAppearance Hero { get; private set; }
-        public EyeMood Eyes { get; private set; }
-
-        /// <summary>Hero's reaction to a dialogue line. Safe to call when no hero is spawned.</summary>
-        public static void React(EyeMood mood)
-        {
-            if (Hero != null) Hero.SetEyes(mood);
-        }
-
-        /// <summary>Swaps the knight frame set for the one with this eye expression; animations carry on.</summary>
-        public void SetEyes(EyeMood mood)
-        {
-            Eyes = mood;
-            Equip(AppearanceSlot.Body, mood == EyeMood.Neutral ? "knight" : "knight_" + mood.ToString().ToLowerInvariant());
-        }
-
         /// <summary>Plays `frames` once over `duration` seconds, then returns to idle/walk/jump.</summary>
         public void PlayAction(string[] frames, float duration, bool hold = false)
         {
@@ -106,12 +86,10 @@ namespace Uncrowned.Player
 
         void OnDestroy()
         {
-            if (Hero == this) Hero = null;
         }
 
         void Awake()
         {
-            Hero = this;
             rb = GetComponent<Rigidbody2D>();
             controller = GetComponent<PlayerController>();
             health = GetComponent<Health>();

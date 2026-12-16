@@ -3,6 +3,7 @@ using Uncrowned.Core;
 using Uncrowned.Player;
 using Uncrowned.UI;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Uncrowned.Items
@@ -36,6 +37,8 @@ namespace Uncrowned.Items
 
         /// <summary>A bag item was clicked.</summary>
         protected virtual void OnBagItem(Item it) => PutOnBench(it);
+        /// <summary>A bag item was right-clicked (the Merchant sells it).</summary>
+        protected virtual void OnBagItemRight(Item it) { }
         /// <summary>A worn item was clicked.</summary>
         protected virtual void OnWornItem(Item it) => PutOnBench(it);
         /// <summary>A gem stack in the inventory was clicked.</summary>
@@ -180,13 +183,14 @@ namespace Uncrowned.Items
 
         /// <summary>A grid of item cells inside a panel, from (x0, y0) at the top-left cell's centre.</summary>
         protected void ItemGrid(Transform t, IReadOnlyList<Item> items, int slots, int cols, float x0, float y0, float size, float step,
-            System.Action<Item> click, Item highlight = null)
+            System.Action<Item> click, Item highlight = null, System.Action<Item> rightClick = null)
         {
             for (int i = 0; i < slots; i++)
             {
                 var it = i < items.Count ? items[i] : null;
                 Cell(t, new Vector2(0.5f, 1), new Vector2(x0 + (i % cols) * step, y0 - (i / cols) * step), size, it,
-                    it != null ? () => click(it) : null, false, null, highlight);
+                    it != null ? () => click(it) : null, false, null, highlight,
+                    it != null && rightClick != null ? () => rightClick(it) : null);
             }
         }
 
@@ -268,7 +272,7 @@ namespace Uncrowned.Items
             switch (tab)
             {
                 case Tab.Bag:
-                    ItemGrid(t, Inventory.Bag, Inventory.BagSize, 7, x0, y0, cell, step, OnBagItem, item);
+                    ItemGrid(t, Inventory.Bag, Inventory.BagSize, 7, x0, y0, cell, step, OnBagItem, item, OnBagItemRight);
                     UiKit.Text(t, $"BAG  {Inventory.Bag.Count} / {Inventory.BagSize}", 19, new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(560, 28), color: UiKit.Muted);
                     UiKit.Text(t, BagHint, 18, new Vector2(0.5f, 0), new Vector2(0, 110), new Vector2(560, 28), color: UiKit.Muted);
                     break;
@@ -320,7 +324,7 @@ namespace Uncrowned.Items
 
         /// <summary>An item cell: frame and fill in its quality colour (white when it is the picked one), icon, level, forge level, socket pips.</summary>
         protected void Cell(Transform parent, Vector2 anchor, Vector2 pos, float size, Item it, System.Action click, bool big,
-            string emptyLabel = null, Item highlight = null)
+            string emptyLabel = null, Item highlight = null, System.Action rightClick = null)
         {
             highlight ??= item;
             bool lit = it != null && it == highlight && !big;
@@ -346,6 +350,14 @@ namespace Uncrowned.Items
                 UiKit.Text(frame.transform, emptyLabel, 16, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size - 14, size - 14), color: new Color(0.45f, 0.42f, 0.5f))
                     .horizontalOverflow = HorizontalWrapMode.Wrap;
             if (click != null) frame.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() => click());
+            if (rightClick != null) frame.gameObject.AddComponent<RightClick>().act = rightClick;
+        }
+
+        /// <summary>Right clicks on a cell (a Button only answers the left one).</summary>
+        class RightClick : MonoBehaviour, IPointerClickHandler
+        {
+            public System.Action act;
+            public void OnPointerClick(PointerEventData e) { if (e.button == PointerEventData.InputButton.Right) act(); }
         }
     }
 }

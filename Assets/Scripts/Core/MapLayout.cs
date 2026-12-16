@@ -53,13 +53,6 @@ namespace Uncrowned.Core
             return 0;
         }
 
-        public static (float y0, float y1) RegionSpan(int region)
-        {
-            Load();
-            foreach (var r in regions) if (r.region == region) return (r.y0, r.y1);
-            return (0, 0);
-        }
-
         /// <summary>The editor enters Play without a domain reload: read nodes.txt afresh each time (it is regenerated).</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetCache() { nodes = null; byId = null; regions.Clear(); zones.Clear(); }

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Uncrowned.Player
 {
     /// <summary>
-    /// Hero level (1..150), experience from kills, and the stars learned in the passive constellation (one point per level).
+    /// Hero level (1..150), experience from kills, and the stars learned in the passive constellation (one point per level and Balance.StartPoints at the start).
     /// Saved in PlayerPrefs.
     /// </summary>
     public static class HeroProgress
@@ -79,7 +79,7 @@ namespace Uncrowned.Player
         {
             get { int n = 0; foreach (var r in D.skillRanks) n += r; return n; }
         }
-        public static int FreePoints => SkillTree.PointsPerLevel * (Level - 1) - SpentPoints;
+        public static int FreePoints => Core.Balance.StartPoints + SkillTree.PointsPerLevel * (Level - 1) - SpentPoints;
 
         public static int Rank(string id)
         {

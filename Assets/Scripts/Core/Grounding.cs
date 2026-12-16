@@ -14,6 +14,45 @@ namespace Uncrowned.Core
         const int Mask = 1 << 0;
         const float Gravity = 25f;
 
+        /// <summary>What stops a shot: the level (layer 0) and the body of a false wall (layer 2, LocationBuilder), which
+        /// is there only until the hero finds the room.</summary>
+        public const int ShotMask = 1 << 0 | 1 << 2;
+
+        /// <summary>The floor under `from`, at most `down` below it.</summary>
+        public static bool Floor(Vector2 from, float down, out Vector2 at)
+        {
+            var hit = Physics2D.Raycast(from, Vector2.down, down, Mask);
+            at = hit.point;
+            return hit.collider != null && hit.distance > 0f;   // 0: it started inside the rock
+        }
+
+        /// <summary>
+        /// Moves a thing running along the floor `dx` sideways from `feet`: up and down the ramps with the ground. False
+        /// where its floor ends (the edge of a ledge or a slab) or a wall stands in the way; `feet` stays at that place.
+        /// </summary>
+        public static bool Along(ref Vector2 feet, float dx)
+        {
+            const float Step = 0.2f, Rise = 0.3f;   // a ramp climbs 0.08 in a step, the lowest ledge is far over 0.3
+            float dir = Mathf.Sign(dx);
+            for (float left = Mathf.Abs(dx); left > 0f; left -= Step)
+            {
+                var from = feet + Vector2.up * Rise;
+                var to = from + new Vector2(dir * Mathf.Min(Step, left), 0f);
+                if (!Combat.CombatUtil.Clear(from, to) || !Floor(to, 2f * Rise, out var at)) return false;
+                feet = at;
+            }
+            return true;
+        }
+
+        /// <summary>Where to put a patch `half` wide each way lying on the floor at x, so that it does not hang over an
+        /// edge or go into a wall: x itself, or moved away from the edge.</summary>
+        public static float FitX(float x, float floor, float half)
+        {
+            Vector2 l = new(x, floor), r = l;
+            bool left = Along(ref l, -half), right = Along(ref r, half);
+            return left == right ? x : left ? r.x - half : l.x + half;
+        }
+
         /// <summary>
         /// One frame of a thrown thing: gravity, stops at walls, lands on the first floor its path crosses.
         /// True once it lies on the floor. Starting inside a collider (a one-way slab it flew up through) is not a landing.

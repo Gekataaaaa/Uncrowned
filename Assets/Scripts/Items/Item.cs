@@ -81,8 +81,9 @@ namespace Uncrowned.Items
         public Slot slot;
         public Rarity rarity;
         public int level;
-        /// <summary>Material of the icon 0..2 (iron, ashen steel, royal gold), from the item level.</summary>
-        public int tier;
+        /// <summary>Material of the icon 0..2 (iron, ashen steel, royal gold), from the level it dropped at: the levels the
+        /// Blacksmith adds do not change its look.</summary>
+        public int Tier => ItemGen.TierFor(level - raised);
         /// <summary>Which of the slot's 8 kinds it is (ItemCatalog base): picks the icon's shape.</summary>
         public int variant;
         public List<StatRoll> stats = new();
@@ -102,7 +103,7 @@ namespace Uncrowned.Items
 
         /// <summary>The hero wears nothing above his own level.</summary>
         public int RequiredLevel => Mathf.Clamp(level, 1, Player.HeroProgress.MaxLevel);
-        public string IconPath => ItemCatalog.IsCrown(this) ? ItemCatalog.CrownIcon : $"Items/{slot.ToString().ToLowerInvariant()}_{variant}_{tier}" + (Look > 0 ? "_" + Look : "");
+        public string IconPath => ItemCatalog.IsCrown(this) ? ItemCatalog.CrownIcon : $"Items/{slot.ToString().ToLowerInvariant()}_{variant}_{Tier}" + (Look > 0 ? "_" + Look : "");
 
         /// <summary>Swords and armor come in three looks, told apart by the item's name and the level it dropped at, so an item keeps its look for life. Named uniques keep the first.</summary>
         int Look => (slot is Slot.Weapon or Slot.Armor) && string.IsNullOrEmpty(unique) ? NameHash % 3 : 0;

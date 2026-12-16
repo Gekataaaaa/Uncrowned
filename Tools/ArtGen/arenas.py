@@ -821,7 +821,7 @@ def preview(name, back, sky_zone, boss, throne):
     tile = Image.open(os.path.join(BG, name, "ground_tile.png")).convert("RGBA")
     for x in range(0, W * 2, tile.width):
         shot.alpha_composite(tile, (x, G))
-    hero = Image.open(os.path.join(ART, "Hero", "knight_angry_idle0.png")).convert("RGBA")
+    hero = Image.open(os.path.join(ART, "Hero", "knight_idle0.png")).convert("RGBA")
     hb = hero.getbbox()
     shot.alpha_composite(hero, (180 - (hb[0] + hb[2]) // 2, G + 3 - hb[3]))
     b = Image.open(os.path.join(ART, "Mobs", boss + ".png")).convert("RGBA").transpose(Image.FLIP_LEFT_RIGHT)

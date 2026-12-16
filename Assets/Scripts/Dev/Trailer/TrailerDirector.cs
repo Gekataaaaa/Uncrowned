@@ -223,7 +223,7 @@ namespace Uncrowned.Dev.Trailer
             yield return who switch
             {
                 "Elder" => Steps(Btn("1."), Wait(1.2f), Btn("1."), Wait(1.0f)),
-                "Merchant" => Steps(Bag(0), Btn("Sell  "), Bag(0), Btn("Sell  "), Bag(1), Btn("Sell  ")),
+                "Merchant" => Steps(Click(Bag(0), true), Click(Bag(0), true), Click(Bag(1), true), Wait(0.5f)),
                 "Stash" => Steps(Bag(0), Bag(0), Bag(0), Wait(0.6f)),
                 "Enchanter" => Steps(Bag(0), Btn("Enchant"), Btn("Enchant"), Btn("Enchant"), Btn("Roll prefix"), Wait(0.5f)),
                 "Artisan" => Artisan(),
@@ -418,7 +418,7 @@ namespace Uncrowned.Dev.Trailer
         static IEnumerator Wait(float s) { yield return new WaitForSeconds(s); }
 
         /// <summary>Glides the cursor onto the element, lets it hover a moment, clicks.</summary>
-        IEnumerator Click(System.Func<RectTransform> find)
+        IEnumerator Click(System.Func<RectTransform> find, bool right = false)
         {
             var rt = find();
             if (rt == null) { Debug.LogWarning("[Trailer] nothing to click"); yield break; }
@@ -428,7 +428,7 @@ namespace Uncrowned.Dev.Trailer
             if (rt == null) yield break;
             pilot.MouseTo(ScreenOf(rt), true);
             yield return null;
-            pilot.Click();
+            if (right) pilot.RightClick(); else pilot.Click();
             yield return new WaitForSeconds(0.28f);
         }
 

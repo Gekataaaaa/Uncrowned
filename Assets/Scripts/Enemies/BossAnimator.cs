@@ -8,6 +8,8 @@ namespace Uncrowned.Enemies
     /// <summary>
     /// Frame animation of a zone boss drawn by Tools/ArtGen/boss_anims.py: Resources/Art/Bosses/&lt;folder&gt;/&lt;anim&gt;/&lt;anim&gt;_N
     /// with the frame times in &lt;folder&gt;/timings.txt. Bosses without frames keep their still sprite and the wind-up tint.
+    /// Regular mobs redrawn by Tools/ArtGen/mob_art.py use the same player from Resources/Art/Mobs/Anim/&lt;look&gt;/, their
+    /// hold frames written into timings.txt ("hold &lt;anim&gt;: first last"), a "hit" flinch and their attack as <see cref="Strike"/>.
     ///
     /// Idle and walk loop on their own (walk while the boss moves). A swing or a move plays its frames up to the hold
     /// frames, loops those while the attack is telegraphed (Enemy's wind-up, BossMoves' glow), and plays the rest once
@@ -118,39 +120,83 @@ namespace Uncrowned.Enemies
         /// <summary>Adds the animator if the boss has frames; null otherwise.</summary>
         public static BossAnimator Attach(GameObject go, string look)
         {
-            if (look == null || !Folders.TryGetValue(look, out var folder)) return null;
-            var times = Load(folder);
+            if (look == null) return null;
+            bool boss = Folders.TryGetValue(look, out var folder);
+            string root = boss ? "Bosses/" + folder : "Mobs/Anim/" + look;
+            var times = Load(root);
             if (times == null) return null;
             var a = go.AddComponent<BossAnimator>();
-            a.folder = folder;
+            a.folder = boss ? folder : look;
+            a.root = root;
             a.times = times;
+            a.fileHolds = holdCache[root];
+            a.fileChains = chainCache[root];
             return a;
         }
 
         static readonly Dictionary<string, Dictionary<string, Sprite[]>> cache = new();
         static readonly Dictionary<string, Dictionary<string, float[]>> timeCache = new();
+        static readonly Dictionary<string, Dictionary<string, Vector2Int[]>> holdCache = new();
+        static readonly Dictionary<string, Dictionary<string, Vector2Int>> chainCache = new();
 
-        static Dictionary<string, float[]> Load(string folder)
+        static Dictionary<string, float[]> Load(string root)
         {
-            if (timeCache.TryGetValue(folder, out var t)) return t;
-            var txt = Resources.Load<TextAsset>($"Art/Bosses/{folder}/timings");
+            if (timeCache.TryGetValue(root, out var t)) return t;
+            var txt = Resources.Load<TextAsset>($"Art/{root}/timings");
             if (txt == null) return null;
             t = new Dictionary<string, float[]>();
+            var holds = new Dictionary<string, Vector2Int[]>();
+            var chains = new Dictionary<string, Vector2Int>();
             foreach (var line in txt.text.Split('\n'))
             {
                 int c = line.IndexOf(':');
-                if (c <= 0 || line.StartsWith("Frame")) continue;
+                if (c <= 0 || line.StartsWith("Frame") || line.StartsWith("centre")) continue;
                 var ms = line.Substring(c + 1).Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                string key = line.Substring(0, c).Trim();
+                if (key.StartsWith("chain "))
+                {
+                    chains[key.Substring(6).Trim()] = new Vector2Int(int.Parse(ms[0]), ms.Length > 1 ? int.Parse(ms[1]) : -1);
+                    continue;
+                }
+                if (key.StartsWith("hold "))
+                {
+                    holds[key.Substring(5).Trim()] = new[] { new Vector2Int(int.Parse(ms[0]), int.Parse(ms[1])) };
+                    continue;
+                }
                 var s = new float[ms.Length];
                 for (int i = 0; i < ms.Length; i++) s[i] = int.Parse(ms[i]) / 1000f;
-                t[line.Substring(0, c).Trim()] = s;
+                t[key] = s;
             }
-            timeCache[folder] = t;
+            timeCache[root] = t;
+            holdCache[root] = holds;
+            chainCache[root] = chains;
             return t;
         }
 
         string folder;
+        string root;              // Resources/Art/<root>/<anim>/<anim>_N
         Dictionary<string, float[]> times;
+        Dictionary<string, Vector2Int[]> fileHolds;
+        // "chain <anim>: N W": a swing started again from frame N on plays <anim>_again; while Linger it waits on frame W
+        Dictionary<string, Vector2Int> fileChains;
+
+        /// <summary>Set by Enemy while the hero is in reach: a chained swing stays on its wait frame (the Living Cage
+        /// keeps the cage overhead) instead of going back to rest, ready for the next.</summary>
+        public bool Linger;
+
+        /// <summary>Elites: every frame in the affix's palette (EliteAffixes.Recolor caches them).</summary>
+        public System.Func<Sprite, Sprite> Recolor;
+
+        /// <summary>The swing Enemy plays on its wind-up: "strike" for bosses, a mob's first attack with a hold.</summary>
+        public string Strike
+        {
+            get
+            {
+                if (Has("strike")) return "strike";
+                foreach (var k in fileHolds.Keys) if (Has(k)) return k;
+                return null;
+            }
+        }
         SpriteRenderer body;
         Rigidbody2D rb;
 
@@ -166,8 +212,23 @@ namespace Uncrowned.Enemies
 
         public bool Has(string a) => times.ContainsKey(a);
 
+        /// <summary>The swing to play for a new strike: `a`, or `a`_again when the last one is still in its recovery
+        /// (past its "chain" frame), so a mob strikes again without first going back to its rest pose (the Living Cage
+        /// lifts its cage straight back overhead instead of putting it on its back).</summary>
+        public string Chain(string a)
+        {
+            if (a == null || fileChains == null || !fileChains.TryGetValue(a, out var ch) || !Has(a + "_again")) return a;
+            return (anim == a || anim == a + "_again") && frame >= ch.x ? a + "_again" : a;
+        }
+
         /// <summary>A swing or move is on screen: the boss stands still until its frames end, or it slides.</summary>
-        public bool Busy => anim != null && !loop;
+        public bool Busy => anim != null && !loop && anim != "hit";
+
+        /// <summary>A mob's flinch when hit; never breaks a swing.</summary>
+        public void Hit()
+        {
+            if (Has("hit") && !Busy) Play("hit");
+        }
 
         void Start()
         {
@@ -179,11 +240,11 @@ namespace Uncrowned.Enemies
 
         Sprite Frame(string a, int i)
         {
-            if (!cache.TryGetValue(folder, out var byAnim)) cache[folder] = byAnim = new Dictionary<string, Sprite[]>();
+            if (!cache.TryGetValue(root, out var byAnim)) cache[root] = byAnim = new Dictionary<string, Sprite[]>();
             if (!byAnim.TryGetValue(a, out var s))
             {
                 s = new Sprite[times[a].Length];
-                for (int k = 0; k < s.Length; k++) s[k] = ArtKit.Sprite($"Bosses/{folder}/{a}/{a}_{k}");
+                for (int k = 0; k < s.Length; k++) s[k] = ArtKit.Sprite($"{root}/{a}/{a}_{k}");
                 byAnim[a] = s;
             }
             return s[i];
@@ -194,7 +255,7 @@ namespace Uncrowned.Enemies
             anim = a;
             frame = i;
             left = times[a][i];
-            body.sprite = Frame(a, i);
+            body.sprite = Recolor != null ? Recolor(Frame(a, i)) : Frame(a, i);
         }
 
         /// <summary>Plays a swing or move from its first frame; it stops on its hold frames until Release.</summary>
@@ -204,7 +265,8 @@ namespace Uncrowned.Enemies
             loop = false;
             locked = false;
             held = false;
-            holds = Holds.TryGetValue(a, out var h) ? h : null;
+            // a mob's holds are only its own (timings.txt): the bosses' table has names a mob uses too ("volley")
+            holds = fileHolds.TryGetValue(a, out var fh) ? fh : !root.StartsWith("Mobs/") && Holds.TryGetValue(a, out var h) ? h : null;
             next = 0;
             NextHold();
             Show(a, 0);
@@ -263,6 +325,7 @@ namespace Uncrowned.Enemies
             if (anim == null) return;
             if (loop && !locked) Base();   // idle <-> walk as soon as he starts or stops
             left -= Time.deltaTime;
+            if (Linger && !loop && left <= 0 && fileChains != null && WaitFrame() == frame) left = 0.01f;   // waits for the next swing
             while (left <= 0)
             {
                 int n = times[anim].Length;
@@ -275,6 +338,12 @@ namespace Uncrowned.Enemies
                 else if (loop) Show(anim, 0);
                 else { Base(force: true); return; }
             }
+        }
+
+        int WaitFrame()
+        {
+            string a = anim != null && anim.EndsWith("_again") ? anim.Substring(0, anim.Length - 6) : anim;
+            return a != null && fileChains.TryGetValue(a, out var ch) ? ch.y : -1;
         }
 
         void Die()
@@ -290,7 +359,7 @@ namespace Uncrowned.Enemies
             sr.flipX = body.flipX;
             var d = go.AddComponent<BossDeath>();
             d.frames = new Sprite[times["death"].Length];
-            for (int i = 0; i < d.frames.Length; i++) d.frames[i] = Frame("death", i);
+            for (int i = 0; i < d.frames.Length; i++) d.frames[i] = Recolor != null ? Recolor(Frame("death", i)) : Frame("death", i);
             d.times = times["death"];
         }
 

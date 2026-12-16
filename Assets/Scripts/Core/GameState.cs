@@ -135,9 +135,17 @@ namespace Uncrowned.Core
         /// <summary>Cleared on any difficulty (the story counts a boss once).</summary>
         public static bool IsClearedAny(string id) => PlayerPrefs.GetInt(Key(id, 0), 0) == 1 || PlayerPrefs.GetInt(Key(id, 1), 0) == 1 || PlayerPrefs.GetInt(Key(id, 2), 0) == 1;
 
+        /// <summary>Cleared on this difficulty or a harder one: the marks under a stop on the map.</summary>
+        public static bool IsClearedOn(string id, int difficulty)
+        {
+            for (int d = difficulty; d < DifficultyNames.Length; d++) if (PlayerPrefs.GetInt(Key(id, d), 0) == 1) return true;
+            return false;
+        }
+
         public static void MarkCleared(string id)
         {
             PlayerPrefs.SetInt(Key(id, 0), 1);
+            PlayerPrefs.SetInt(Key(id, Difficulty), 1);
             PlayerPrefs.Save();
         }
     }

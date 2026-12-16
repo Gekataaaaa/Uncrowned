@@ -81,12 +81,12 @@ namespace Uncrowned.Items
             return 0;
         }
 
-        public static void AddGem(GemStone g, bool save = true)
+        public static void AddGem(GemStone g, bool save = true, int n = 1)
         {
             var list = D.gemPouch ??= new List<GemStack>();
             var c = list.Find(x => x.kind == g.kind && x.tier == g.tier);
-            if (c == null) list.Add(new GemStack { kind = g.kind, tier = g.tier, count = 1 });
-            else c.count++;
+            if (c == null) list.Add(new GemStack { kind = g.kind, tier = g.tier, count = n });
+            else c.count += n;
             list.Sort((a, b) => a.kind != b.kind ? a.kind.CompareTo(b.kind) : b.tier.CompareTo(a.tier));
             if (save) Commit();
         }
@@ -309,6 +309,27 @@ namespace Uncrowned.Items
             if (it == null || BagFull) return false;
             D.equipped.Remove(it);
             D.bag.Add(it);
+            Commit();
+            return true;
+        }
+
+        /// <summary>Moves a bag item onto another cell: swaps with the item there, or goes to the end from an empty cell.</summary>
+        public static void MoveInBag(Item it, int cell)
+        {
+            int from = D.bag.IndexOf(it);
+            if (from < 0 || from == cell) return;
+            if (cell < D.bag.Count) (D.bag[from], D.bag[cell]) = (D.bag[cell], it);
+            else { D.bag.RemoveAt(from); D.bag.Add(it); }
+            Commit();
+        }
+
+        /// <summary>Crown Shop relics (Re-attune would copy them) and the king's crown (it never drops again) cannot be thrown away.</summary>
+        public static bool CanThrow(Item it) => it != null && !IsShopRelic(it) && !ItemCatalog.IsCrown(it);
+
+        /// <summary>Takes an item out of the bag or off the hero, gems and all; the caller puts it on the floor (ItemDrop.Throw).</summary>
+        public static bool Remove(Item it)
+        {
+            if (!CanThrow(it) || !(D.bag.Remove(it) || D.equipped.Remove(it))) return false;
             Commit();
             return true;
         }

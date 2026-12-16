@@ -32,7 +32,7 @@ namespace Uncrowned.Player
     /// the gates in the star's hollows, and the star's outline - two edges per point - joins the gates to the
     /// point. Two small clusters fill the triangles between. An outer regular hexagon runs through the six points
     /// (a hybrid notable mid-edge), with a Fortune ray from each gate out to it. 331 stars: 270 minor, 48 notable,
-    /// 12 keystones and the origin. One point per hero level (149 at the cap of 150) buys about 45% of the web;
+    /// 12 keystones and the origin. One point per hero level and five at the start (154 at the cap of 150) buy about 45% of the web;
     /// a star can be learned only next to one already learned, and respec is free.
     /// Values: Docs/Darkrise.md ("Passive constellation"), Tools/balance_sim.py (PASSIVE_BUILD).
     /// </summary>

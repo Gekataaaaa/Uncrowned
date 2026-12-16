@@ -17,7 +17,6 @@ namespace Uncrowned.UI
         public StageDirector stage;
         public string placeName;
 
-        Font font;
         Image hpFill;
         Text hpText;
         Image manaFill;
@@ -28,7 +27,10 @@ namespace Uncrowned.UI
         Text waveText;
         Text centerText;
         Image warCryGlow;
-        Text questText;
+        GameObject road;         // the location's road strip (HudRoad); gone while the boss bar is up
+        GameObject bagNews, pointNews;
+        readonly Image[] chainPips = new Image[3];
+        GameObject ultReady;
         // Not readonly: Unity skips readonly fields when it reloads scripts in Play mode, and a reset array
         // of nulls made Update throw every frame after a recompile.
         Image[] potionIcons = new Image[Player.PotionBelt.Count], potionCds = new Image[Player.PotionBelt.Count];
@@ -78,28 +80,33 @@ namespace Uncrowned.UI
         Player.IStatusSource[] statusSources;
 
         /// <summary>
-        /// PC layout in the spirit of Darkrise: portrait with level and the health / mana / experience bars
-        /// top-left, the location banner top-centre, menu buttons and gold top-right, the skill bar with its
-        /// keys bottom-centre. F1 shows the controls.
+        /// PC layout in the spirit of Darkrise: portrait with level, experience running round it, health and mana bars
+        /// top-left; the location's name and its road (HudRoad) top-centre; menu buttons (a diamond: something new
+        /// behind it) and the purse top-right; finds bottom-left (HudLoot); the skill bar with its keys bottom-centre,
+        /// the sword chain's blows over the sword, a mark over the ready ultimate. F1 shows the controls.
         /// </summary>
         // Slate-and-teal like the rest of the UI; health, mana and the two currencies keep their colours.
-        static readonly Color Ring = new(0.64f, 0.8f, 0.84f);          // skill and potion rims
-        static readonly Color XpColor = new(0.3f, 0.78f, 0.8f);
+        static readonly Color Ring = new(0.64f, 0.8f, 0.84f), CdRing = new(0.31f, 0.77f, 0.78f);          // skill and potion rims
+        internal static readonly Color XpColor = new(0.3f, 0.78f, 0.8f), BossColor = new(0.62f, 0.2f, 0.72f);
 
         void Start() => Build();
 
         void Build()
         {
-            font = UiKit.Font;
             var root = UiKit.Canvas("HUD Canvas");
             root.SetParent(transform, false);
 
             // ---------------- top-left: portrait, level, bars
-            warCryGlow = MakeImage(root, "WarCry", new Color(1f, 0.4f, 0.2f, 0f), new Vector2(0, 1), new Vector2(105, -105), new Vector2(184, 184));
+            warCryGlow = MakeImage(root, "WarCry", new Color(1f, 0.4f, 0.2f, 0f), new Vector2(0, 1), new Vector2(108, -108), new Vector2(198, 198));
             warCryGlow.sprite = UiKit.Skin("round_disc");
             // Round portrait (as Darkrise): dark well, the knight's face clipped to a disc, gold ring on top.
-            var portrait = Round(root, "Portrait", "round_well", Color.white, new Vector2(0, 1), new Vector2(105, -105), 156);
-            var faceMask = Round(portrait.transform, "Face Mask", "round_disc", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, 120);
+            Round(root, "XP Ring Back", "xp_ring_back", Color.white, new Vector2(0, 1), new Vector2(108, -108), 186);
+            xpFill = Round(root, "XP Ring", "xp_ring", Color.white, new Vector2(0, 1), new Vector2(108, -108), 186);
+            xpFill.type = Image.Type.Filled;
+            xpFill.fillMethod = Image.FillMethod.Radial360;
+            xpFill.fillOrigin = (int)Image.Origin360.Top;
+            var portrait = Round(root, "Portrait", "round_well", Color.white, new Vector2(0, 1), new Vector2(108, -108), 144);
+            var faceMask = Round(portrait.transform, "Face Mask", "round_disc", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, 112);
             faceMask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             var face = UiKit.Rect(faceMask.transform, "Face", new Vector2(0.5f, 0.5f), new Vector2(0, -4), new Vector2(124, 124)).gameObject.AddComponent<RawImage>();
             var heroSprite = ArtKit.Sprite("Hero/knight_idle0");
@@ -109,19 +116,18 @@ namespace Uncrowned.UI
                 face.uvRect = new Rect(43f / 112f, 17f / 64f, 22f / 112f, 22f / 64f);   // the knight's head
             }
             face.raycastTarget = false;
-            Round(portrait.transform, "Frame", "round_frame", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, 156);
-            var badge = Round(portrait.transform, "Level Badge", "round_button", Color.white, new Vector2(1, 0), new Vector2(-18, 18), 58);
+            Round(portrait.transform, "Frame", "round_frame", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, 144);
+            var badge = Round(portrait.transform, "Level Badge", "round_button", Color.white, new Vector2(1, 0), new Vector2(-10, 10), 60);
             levelText = UiKit.Numeric(UiKit.Text(badge.transform, "", 22, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(58, 40), color: UiKit.Teal), 24);
             levelText.font = UiKit.TitleFont;
 
-            var hpBg = Bar(root, "HP", new Vector2(0, 1), new Vector2(420, -64), new Vector2(440, 40), new Color(0.85f, 0.16f, 0.18f), out hpFill);
+            var hpBg = Bar(root, "HP", new Vector2(0, 1), new Vector2(432, -66), new Vector2(424, 48), new Color(0.85f, 0.16f, 0.18f), out hpFill);
             hpText = UiKit.Numeric(UiKit.Text(hpBg.transform, "", 19, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(430, 36)), 27);
-            var manaBg = Bar(root, "Mana", new Vector2(0, 1), new Vector2(420, -104), new Vector2(440, 32), new Color(0.22f, 0.45f, 0.98f), out manaFill);
+            var manaBg = Bar(root, "Mana", new Vector2(0, 1), new Vector2(390, -112), new Vector2(340, 32), new Color(0.22f, 0.45f, 0.98f), out manaFill);
             manaText = UiKit.Numeric(UiKit.Text(manaBg.transform, "", 16, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(430, 30)), 23);
-            Bar(root, "XP", new Vector2(0, 1), new Vector2(420, -134), new Vector2(440, 18), XpColor, out xpFill);
             for (int i = 0; i < StatusCells; i++)
             {
-                var cell = MakeImage(root, "Status " + i, Color.white, new Vector2(0, 1), new Vector2(230 + i * 60, -182), new Vector2(54, 54));
+                var cell = MakeImage(root, "Status " + i, Color.white, new Vector2(0, 1), new Vector2(250 + i * 62, -166), new Vector2(54, 54));
                 cell.sprite = UiKit.Skin("round_slot");
                 cell.raycastTarget = false;
                 statusFrames[i] = cell;
@@ -140,12 +146,20 @@ namespace Uncrowned.UI
             }
 
             // ---------------- top-centre: where we are
-            waveText = UiKit.Banner(root, "", new Vector2(0.5f, 1), new Vector2(0, -52), 620, 26);
+            if (stage == null) waveText = UiKit.Banner(root, "", new Vector2(0.5f, 1), new Vector2(0, -52), 620, 26);
+            else
+            {
+                waveText = UiKit.Text(root, "", 32, new Vector2(0.5f, 1), new Vector2(0, -32), new Vector2(760, 44));
+                waveText.font = UiKit.TitleFont;
+                var strip = Bar(root, "Road", new Vector2(0.5f, 1), new Vector2(0, -86), new Vector2(520, 32), XpColor, out var roadFill);
+                HudRoad.Build(strip, roadFill, stage);
+                road = strip.gameObject;
+            }
             waveText.color = UiKit.Teal;
 
             // Boss bar under the banner, only during the boss fight: low and narrow enough to clear the hero's
             // health / mana / experience bars on the left and the menu buttons on the right; its health on it.
-            var bossBg = Bar(root, "Boss", new Vector2(0.5f, 1), new Vector2(0, -205), new Vector2(700, 30), new Color(0.62f, 0.2f, 0.72f), out bossBar);
+            var bossBg = Bar(root, "Boss", new Vector2(0.5f, 1), new Vector2(0, -205), new Vector2(700, 30), BossColor, out bossBar);
             bossName = UiKit.Text(bossBg.transform, stage != null ? stage.bossName : "", 22, new Vector2(0.5f, 1), new Vector2(0, 18), new Vector2(700, 30), color: new Color(0.95f, 0.85f, 1f));
             bossName.font = UiKit.TitleFont;
             bossHp = UiKit.Numeric(UiKit.Text(bossBg.transform, "", 17, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(700, 30), color: Color.white), 22);
@@ -153,21 +167,15 @@ namespace Uncrowned.UI
             bossBarRoot = bossBg.gameObject;
 
             // ---------------- top-right: menu buttons with their keys, gold
-            MenuButton(root, UiKit.Skin("icon_bag"), "I", new Vector2(-440, -62), () => Items.InventoryUi.Toggle());
-            MenuButton(root, IconFactory.Icon(Ability.Ultimate), "U", new Vector2(-345, -62), () => SkillsUi.Toggle());
-            MenuButton(root, UiKit.Skin("icon_book"), "K", new Vector2(-250, -62), () => SkillTreeUi.Toggle());
-            MenuButton(root, UiKit.Skin("icon_map"), "M", new Vector2(-155, -62), () => Scenes.WorldMapBootstrap.OpenOverlay());
-            MenuButton(root, UiKit.Skin("i_gear"), "Esc", new Vector2(-60, -62), () => PauseMenu.Open());
-            var goldBox = Pill(root, "Gold Box", new Vector2(1, 1), new Vector2(-155, -158), new Vector2(276, 44));
-            UiKit.Image(goldBox.transform, "Coin", Color.white, new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(30, 30), UiKit.Skin("i_gold")).raycastTarget = false;
-            goldText = UiKit.Numeric(UiKit.Text(goldBox.transform, "", 28, new Vector2(1, 0.5f), new Vector2(-124, 0), new Vector2(220, 40), TextAnchor.MiddleRight, new Color(0.93f, 0.85f, 0.47f)), 27);
-            var crystalBox = Pill(root, "Crystal Box", new Vector2(1, 1), new Vector2(-155, -208), new Vector2(276, 44));
-            UiKit.Image(crystalBox.transform, "Crystal", Color.white, new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(30, 30), UiKit.Skin("i_crystal")).raycastTarget = false;
-            crystalText = UiKit.Numeric(UiKit.Text(crystalBox.transform, "", 28, new Vector2(1, 0.5f), new Vector2(-124, 0), new Vector2(220, 40), TextAnchor.MiddleRight, new Color(0.82f, 0.66f, 1f)), 27);
+            bagNews = MenuButton(root, UiKit.Skin("icon_bag"), "I", -386, () => Items.InventoryUi.Toggle());
+            MenuButton(root, IconFactory.Icon(Ability.Ultimate), "U", -302, () => SkillsUi.Toggle());
+            pointNews = MenuButton(root, UiKit.Skin("icon_book"), "K", -218, () => SkillTreeUi.Toggle());
+            MenuButton(root, UiKit.Skin("icon_map"), "M", -134, () => Scenes.WorldMapBootstrap.OpenOverlay());
+            MenuButton(root, UiKit.Skin("i_gear"), "Esc", -50, () => PauseMenu.Open());
+            goldText = Purse(root, "Gold", "i_gold", -112, 196, new Color(0.93f, 0.85f, 0.47f));
+            crystalText = Purse(root, "Crystal", "i_crystal", -310, 180, new Color(0.82f, 0.66f, 1f));
 
-            // Quest tracker under the purse: the story quest (or the next one to take).
-            questText = UiKit.Text(root, "", 22, new Vector2(1, 1), new Vector2(-160, -282), new Vector2(300, 80), TextAnchor.UpperRight, new Color(0.8f, 0.93f, 0.94f));
-            TextPlate.Add(questText);
+            HudLoot.Build(root);
 
             // ---------------- bottom-centre: the skill bar
             icons = new Image[Slots.Length];
@@ -185,15 +193,30 @@ namespace Uncrowned.UI
                 icon.sprite = IconFactory.Icon(Slots[i]);
                 icon.raycastTarget = false;
                 icons[i] = icon;
-                var ov = Round(cell.transform, "Cooldown", "round_disc", new Color(0, 0, 0, 0.72f), new Vector2(0.5f, 0.5f), Vector2.zero, slot - 14);
+                Round(cell.transform, "Ring", "round_ring", ult ? new Color(0.75f, 1f, 0.98f) : Ring, new Vector2(0.5f, 0.5f), Vector2.zero, slot);
+                // the time left runs round the rim; the number in the middle stays readable over the dimmed icon
+                var ov = Round(cell.transform, "Cooldown", "round_ring", CdRing, new Vector2(0.5f, 0.5f), Vector2.zero, slot);
                 ov.type = Image.Type.Filled;
                 ov.fillMethod = Image.FillMethod.Radial360;
                 ov.fillOrigin = (int)Image.Origin360.Top;
                 ov.fillClockwise = false;
                 cdOverlays[i] = ov;
-                Round(cell.transform, "Ring", "round_ring", ult ? new Color(0.75f, 1f, 0.98f) : Ring, new Vector2(0.5f, 0.5f), Vector2.zero, slot);
                 cdTexts[i] = UiKit.Numeric(UiKit.Text(cell.transform, "", 30, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(slot, slot)), 40);
                 KeyIcons.Place(cell.transform, Keys[i], new Vector2(0.5f, 0), new Vector2(0, -6));
+                var above = new Vector2(0.5f, 1);
+                if (Slots[i] == Ability.Combo)
+                    for (int k = 0; k < chainPips.Length; k++)   // the third blow is the heavy one: a bigger mark
+                    {
+                        chainPips[k] = Round(cell.transform, "Blow " + k, "tree_diamond", Color.white, above, new Vector2(-28 + k * 28, 16), k == 2 ? 27 : 18);
+                    }
+                if (ult)
+                {
+                    var ready = UiKit.Rect(cell.transform, "Ready", above, Vector2.zero, Vector2.zero);
+                    Round(ready, "Gem", "gem", Color.white, above, new Vector2(0, 18), 35);
+                    Round(ready, "Gem L", "gem", Color.white, above, new Vector2(-26, 10), 21);
+                    Round(ready, "Gem R", "gem", Color.white, above, new Vector2(26, 10), 21);
+                    ultReady = ready.gameObject;
+                }
             }
 
             // ---------------- the potion belt, right of the skill bar (keys 1-2, or click)
@@ -259,9 +282,10 @@ namespace Uncrowned.UI
             helpPanel.SetActive(false);
         }
 
-        void MenuButton(Transform root, Sprite icon, string key, Vector2 pos, System.Action onClick)
+        /// <summary>A round menu button at x from the right edge; returns its "something new" diamond, hidden.</summary>
+        GameObject MenuButton(Transform root, Sprite icon, string key, float x, System.Action onClick)
         {
-            var img = Round(root, "Button " + key, "round_button", Color.white, new Vector2(1, 1), pos, 84);
+            var img = Round(root, "Button " + key, "round_button", Color.white, new Vector2(1, 1), new Vector2(x, -50), 72);
             img.raycastTarget = true;
             var b = img.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.SpriteSwap;
@@ -272,8 +296,22 @@ namespace Uncrowned.UI
                 pressedSprite = UiKit.Skin("round_button_down"),
             };
             b.onClick.AddListener(() => onClick());
-            UiKit.Image(b.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), new Vector2(0, 3), new Vector2(50, 50), icon).raycastTarget = false;
-            KeyIcons.Place(b.transform, key, new Vector2(0.5f, 0), new Vector2(0, -6));
+            UiKit.Image(b.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), new Vector2(0, 3), new Vector2(42, 42), icon).raycastTarget = false;
+            KeyIcons.Place(b.transform, key, new Vector2(0.5f, 0), new Vector2(0, -4)).rectTransform.localScale = Vector3.one * (2f / 3f);
+            var news = Round(b.transform, "News", "news", Color.white, new Vector2(1, 1), new Vector2(-8, -8), 27).gameObject;
+            news.SetActive(false);
+            return news;
+        }
+
+        Text Purse(Transform root, string name, string icon, float x, float width, Color color)
+        {
+            var box = Pill(root, name + " Box", new Vector2(1, 1), new Vector2(x, -142), new Vector2(width, 48));
+            UiKit.Image(box.transform, name, Color.white, new Vector2(0, 0.5f), new Vector2(30, 0), new Vector2(28, 28), UiKit.Skin(icon)).raycastTarget = false;
+            var t = UiKit.Numeric(UiKit.Text(box.transform, "", 32, new Vector2(1, 0.5f), new Vector2(-22 - (width - 76) / 2f, 0), new Vector2(width - 76, 40), TextAnchor.MiddleRight, color), 32);
+            t.resizeTextForBestFit = true;   // millions step down a size and stay in the box
+            t.resizeTextMaxSize = 32;
+            t.resizeTextMinSize = 16;
+            return t;
         }
 
         /// <summary>A round skin piece (round_*) at a square size, not a raycast target.</summary>
@@ -285,7 +323,7 @@ namespace Uncrowned.UI
             return img;
         }
 
-        Image PillPiece(Transform parent, string name, string skin, Color color, Vector2 anchor, Vector2 pos, Vector2 size)
+        static Image PillPiece(Transform parent, string name, string skin, Color color, Vector2 anchor, Vector2 pos, Vector2 size)
         {
             var img = MakeImage(parent, name, color, anchor, pos, size);
             img.sprite = UiKit.Skin(skin);
@@ -298,7 +336,7 @@ namespace Uncrowned.UI
         }
 
         /// <summary>Dark pill with rounded ends (key labels, money boxes, the skill bar backdrop).</summary>
-        Image Pill(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size) =>
+        static Image Pill(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size) =>
             PillPiece(parent, name, "pill_9s7", Color.white, anchor, pos, size);
 
         void Update()
@@ -335,11 +373,17 @@ namespace Uncrowned.UI
             for (int i = 0; i < Slots.Length; i++)
             {
                 // Not enough mana: icon goes dim blue.
-                icons[i].color = combat.CanAfford(Slots[i]) ? Color.white : new Color(0.35f, 0.45f, 0.9f, 0.55f);
+                bool cooling = Slots[i] != Ability.Combo && combat.CooldownRemaining(Slots[i]) > 0.05f;
+                icons[i].color = !combat.CanAfford(Slots[i]) ? new Color(0.35f, 0.45f, 0.9f, 0.55f) : cooling ? new Color(0.35f, 0.38f, 0.42f) : Color.white;
                 cdOverlays[i].fillAmount = combat.CooldownFraction(Slots[i]);
                 float rem = combat.CooldownRemaining(Slots[i]);
                 cdTexts[i].text = rem > 0.05f && Slots[i] != Ability.Combo ? rem.ToString(rem < 1 ? "0.0" : "0") : "";
             }
+
+            for (int k = 0; k < chainPips.Length; k++)
+                if (chainPips[k] != null) chainPips[k].color = k < combat.ComboStep ? new Color(1f, 0.92f, 0.59f) : new Color(0.33f, 0.43f, 0.47f);
+            bool ready = combat.CooldownRemaining(Ability.Ultimate) <= 0f && combat.CanAfford(Ability.Ultimate);
+            if (ultReady.activeSelf != ready) ultReady.SetActive(ready);
 
             rollCd.fillAmount = combat.RollCooldownFraction;
             rollIcon.color = combat.RollAllowed ? Color.white : new Color(1, 1, 1, 0.35f);
@@ -357,6 +401,7 @@ namespace Uncrowned.UI
 
             bool bossFight = stage != null && stage.Current == StageDirector.State.BossFight && stage.Boss != null;
             bossBarRoot.SetActive(bossFight);
+            if (road != null) road.SetActive(!bossFight);
             if (bossFight)
             {
                 bossBar.fillAmount = stage.Boss.Health.Current / stage.Boss.Health.max;
@@ -366,22 +411,16 @@ namespace Uncrowned.UI
             if (stage == null) waveText.text = placeName;
             else waveText.text = stage.Current switch
             {
-                _ when GameState.Difficulty > 0 && stage.Current == StageDirector.State.Road => $"{stage.LocationLabel}  |  {GameState.DifficultyNames[GameState.Difficulty].ToUpperInvariant()}  |  {Mathf.RoundToInt(stage.Progress * 100)}%",
-                StageDirector.State.Road => $"{stage.LocationLabel}  |  {Mathf.RoundToInt(stage.Progress * 100)}%",
+                _ when GameState.Difficulty > 0 && stage.Current == StageDirector.State.Road => $"{stage.LocationLabel}  |  {GameState.DifficultyNames[GameState.Difficulty].ToUpperInvariant()}",
+                StageDirector.State.Road => $"{stage.LocationLabel}",
                 StageDirector.State.Ambush => $"{stage.LocationLabel}  |  AMBUSH",
                 StageDirector.State.BossFight => $"{stage.LocationLabel}  |  BOSS",
                 _ => $"{stage.LocationLabel}  |  CLEARED"
             };
-            if (Time.frameCount % 15 == 0)
-            {
-                var mq = Story.Quests.CurrentMain();
-                questText.text = mq == null ? "" : Story.Quests.State(mq) switch
-                {
-                    Story.QuestState.Active => $"<color=#9ee0e6>{mq.title}</color>\n{mq.Goal}",
-                    Story.QuestState.Ready => $"<color=#9ee0e6>{mq.title}</color>\nReturn to {mq.giver}",
-                    _ => $"<color=#9ee0e6>{mq.title}</color>\nTalk to {mq.giver} in town",
-                };
-            }
+            if (Items.InventoryUi.IsOpen) HudLoot.BagNews = false;
+            if (bagNews.activeSelf != HudLoot.BagNews) bagNews.SetActive(HudLoot.BagNews);
+            bool points = HeroProgress.FreePoints > 0;
+            if (pointNews.activeSelf != points) pointNews.SetActive(points);
             goldText.text = GameState.Gold.ToString("N0");
             crystalText.text = GameState.Crystals.ToString("N0");
             levelText.text = HeroProgress.Level.ToString();
@@ -398,7 +437,7 @@ namespace Uncrowned.UI
         }
 
         /// <summary>Skinned bar: dark trough, shaded fill in the given colour, gold frame on top. Returns the trough.</summary>
-        Image Bar(Transform root, string name, Vector2 anchor, Vector2 pos, Vector2 size, Color color, out Image fill)
+        internal static Image Bar(Transform root, string name, Vector2 anchor, Vector2 pos, Vector2 size, Color color, out Image fill)
         {
             // Pill trough; the fill is clipped by a pill mask so its ends are round too; gold outline on top.
             var back = Pill(root, name + " Bg", anchor, pos, size);
@@ -413,7 +452,7 @@ namespace Uncrowned.UI
             return back;
         }
 
-        Image MakeImage(Transform parent, string name, Color color, Vector2 anchor, Vector2 pos, Vector2 size)
+        static Image MakeImage(Transform parent, string name, Color color, Vector2 anchor, Vector2 pos, Vector2 size)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -425,25 +464,6 @@ namespace Uncrowned.UI
             img.sprite = SpriteFactory.Square;
             img.color = color;
             return img;
-        }
-
-        Text MakeText(Transform parent, string name, int size, TextAnchor align, Vector2 anchor, Vector2 pos, Vector2 box)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = rt.anchorMax = anchor;
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = box;
-            var t = go.AddComponent<Text>();
-            t.font = font;
-            t.fontSize = size;
-            t.alignment = align;
-            t.color = Color.white;
-            t.raycastTarget = false;
-            go.AddComponent<MythicShimmer>();   // Mythic names in toasts
-            go.AddComponent<CrispText>();
-            return t;
         }
     }
 }

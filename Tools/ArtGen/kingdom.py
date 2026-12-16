@@ -9,7 +9,7 @@ Writes into Assets/Resources/Art/ (what the game loads):
   Backgrounds/3-3_ThroneRoom/        boss arena of the kingdom (1_back, ground, lights)
   Backgrounds/Props/                 lamp post, eye banner, statue, candelabra, censer, portrait, armor, golden throne
   Mobs/                              royal_halberdier, eye_zealot, gilded_hound, watcher_sigil, bastion_knight,
-                                     ser_halvard, high_seer (the king: king_concepts.py + king_anims.py)
+                                     ser_halvard, high_seer (the king: king_art.py + boss_anims.py)
 and previews into Art/Previews/kingdom_*.png.
 
 Run:  python Tools/ArtGen/kingdom.py, then python Tools/ArtGen/sync_art.py
@@ -834,7 +834,7 @@ def main():
                      ("high_seer", high_seer)]:
         MOBS[name] = pad(fn())
         export_sprite(MOBS[name], f"Mobs/{name}.png")
-    # The king is drawn by king_concepts.py (look B) and cut into game frames by king_anims.py,
+    # The king is drawn by king_art.py and cut into game frames by boss_anims.py,
     # which also writes Mobs/king_aurelian.png. Here he is only placed in the previews.
     from king_concepts import king_b
     MOBS["king_aurelian"] = pad(king_b(phase="p1"))

@@ -196,7 +196,6 @@ namespace Uncrowned.Items
             {
                 if (old.level >= fresh.level) return $"Already at level {old.level}";
                 old.level = fresh.level;
-                old.tier = fresh.tier;
                 old.stats = fresh.stats;
                 Inventory.Touched();
                 Changed?.Invoke();

@@ -63,7 +63,7 @@ namespace Uncrowned.Enemies
                 (Move.Rain, "Weeping Rain", F), (Move.Snare, "Silk Snare", F), (Move.Flurry, "Leg Flurry", N), (Move.Embrace, "Embrace of Sorrow", N), (Move.Summon, "Call the Lost", A)),
             "echo_wyrm" => K(new Color(0.7f, 0.6f, 1f), null,
                 (Move.SoundLance, "Sound Lance", F), (Move.CaveIn, "Cave-in", F), (Move.Coil, "Coil Strike", N), (Move.Shriek, "Deafening Shriek", N)),
-            "the_jailer" => K(new Color(1f, 0.55f, 0.3f), "chainbound_ghoul",
+            "the_jailer" => K(new Color(1f, 0.55f, 0.3f), "escaped_prisoner",
                 (Move.Hook, "Hook and Chain", F), (Move.Grates, "Falling Grates", F), (Move.Flail, "Hook Flail", N), (Move.Shackle, "Shackle Quake", N), (Move.Summon, "Release the Prisoners", A)),
             "eyeless_sovereign" => K(new Color(0.85f, 0.35f, 1f), "lidless_eye",
                 (Move.StolenGaze, "Stolen Gaze", F), (Move.Rain, "Gaze of the Blind", F), (Move.Grasp, "Grasp of the Blind", N), (Move.Crown, "Crown of Whispers", N), (Move.Summon, "Open Eyes", A)),
@@ -102,6 +102,8 @@ namespace Uncrowned.Enemies
         float next, farFor, stepT;
         float[] ready;
         int last = -1;
+        /// <summary>The name of the move it used last (its waves may still be flying), null before the first.</summary>
+        public string LastMove => last < 0 ? null : kit.names[last];
         bool halved;
         readonly List<Enemy> minions = new();
         readonly List<int> pool = new();
@@ -157,7 +159,7 @@ namespace Uncrowned.Enemies
                 steps.Add(Hx);
                 if (steps.Count > 4) steps.RemoveAt(0);
             }
-            if (Current != null) return;
+            if (Current != null || enemy.Swinging) return;   // a move never cuts off a plain swing already wound up
 
             float dist = Mathf.Abs(Hx - X);
             farFor = dist >= Balance.BossFar ? farFor + Time.deltaTime : 0f;
@@ -200,6 +202,7 @@ namespace Uncrowned.Enemies
         IEnumerator Run(int i)
         {
             enemy.Scripted = true;
+            body.flipX = Dir > 0;   // it may still face the side of its last swing
             rb.linearVelocity = new Vector2(0, rb.linearVelocity.y);
             yield return Do(i);
             anim?.Release();   // a move that ended without its glow running out still finishes its frames
@@ -627,6 +630,7 @@ namespace Uncrowned.Enemies
             w.frames = frames;
             w.half = half;
             w.top = top;
+            w.along = what is Missile.Sound or Missile.Blade;   // these two skim the floor
             if (what == Missile.Hook) { w.chainFrom = transform; w.chainY = Arena.GroundY + 1.6f; w.link = Fx("link"); }
             yield return new WaitForSeconds(0.4f);
         }
@@ -898,22 +902,6 @@ namespace Uncrowned.Enemies
         }
     }
 
-    /// <summary>Fades a sprite out over `life` seconds, then removes it.</summary>
-    public class FadeOut : MonoBehaviour
-    {
-        public float life = 0.3f;
-        SpriteRenderer sr;
-        float t;
-        Color c;
-        void Start() { sr = GetComponent<SpriteRenderer>(); c = sr.color; }
-        void Update()
-        {
-            t += Time.deltaTime;
-            sr.color = new Color(c.r, c.g, c.b, c.a * (1f - t / life));
-            if (t >= life) Destroy(gameObject);
-        }
-    }
-
     /// <summary>Burning floor behind the Ashen Stag's charge: it catches right behind him as he runs (Reach each step),
     /// in bits of 0.4-0.7 units, each with coals, a tongue of fire (fire0 taller / fire1 short, 6 frames, out of step)
     /// and every 3 units a warm light. Each bit flares up, burns Balance.BossFireTime from when it caught, dies down and
@@ -1048,15 +1036,21 @@ namespace Uncrowned.Enemies
 
     /// <summary>A boss's missile flying level at the hero (BossMoves.Shot): hurts once if he is within `half` of it and
     /// his feet are below `top` (a low one is jumped, a tall one is not); a rolling hero passes through untouched.
-    /// Gone at the arena edge. With a chain (the Jailer's hook) links run from the boss's hand to it.</summary>
+    /// Gone at the arena edge and at a wall. One that runs along the floor (`along`) follows its ramps and breaks off
+    /// where the floor ends. With a chain (the Jailer's hook) links run from the boss's hand to it.</summary>
     public class BossWave : MonoBehaviour
     {
+        readonly Blow by = Blow.Acting;   // who threw it
         public Health target;
         public float velocity, damage;
         public Color color;
         public System.Action onHit;
         public Sprite[] frames;
         public float half = 0.7f, top = 1.3f;
+        /// <summary>Runs along the floor (Grounding.Along) instead of flying level.</summary>
+        public bool along;
+        /// <summary>The floor it was sent from, or runs on now; `top` and `bottom` (its lower edge) are heights over it.</summary>
+        public float floorY = Arena.GroundY, bottom;
         public Transform chainFrom;
         public float chainY;
         public Sprite link;
@@ -1069,11 +1063,28 @@ namespace Uncrowned.Enemies
 
         void Update()
         {
-            transform.position += new Vector3(velocity * Time.deltaTime, 0, 0);
+            float dx = velocity * Time.deltaTime;
+            Vector2 was = transform.position;
+            bool stopped;
+            if (along)
+            {
+                var feet = new Vector2(was.x, floorY);
+                stopped = !Grounding.Along(ref feet, dx);
+                transform.position = was + new Vector2(feet.x - was.x, feet.y - floorY);
+                floorY = feet.y;
+            }
+            else
+            {
+                stopped = !CombatUtil.Clear(was, was + new Vector2(dx, 0));
+                if (!stopped) transform.position = was + new Vector2(dx, 0);
+            }
             life -= Time.deltaTime;
             t += Time.deltaTime;
             float x = transform.position.x;
-            if (life <= 0 || hit && chainFrom != null || x < Arena.MinX - 0.5f || x > Arena.MaxX + 0.5f || chainFrom == null && link != null)
+            if (stopped)   // it breaks into bits
+                for (int k = 0; k < 8; k++)
+                    FadeAndDie.Spawn(SpriteFactory.Square, new Color(color.r, color.g, color.b, 0.8f), (Vector2)transform.position + new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(0f, 0.7f)), 45f, Random.Range(0.1f, 0.2f), 0.35f, 0.2f, 17);
+            if (stopped || life <= 0 || hit && chainFrom != null || x < Arena.MinX - 0.5f || x > Arena.MaxX + 0.5f || chainFrom == null && link != null)
             {
                 Destroy(gameObject);
                 return;
@@ -1087,10 +1098,11 @@ namespace Uncrowned.Enemies
             }
             if (hit || target == null || target.IsDead || target.Invulnerable) return;
             var p = target.transform.position;
-            if (Mathf.Abs(p.x - x) < half && p.y - 0.9f - Arena.GroundY < top)
+            float feetUp = p.y - 0.9f - floorY;   // the hero's feet over its floor, his head 1.8 higher
+            if (Mathf.Abs(p.x - x) < half && feetUp < top && feetUp + 1.8f > bottom)
             {
                 hit = true;
-                target.TakeDamage(damage, true);
+                target.TakeDamage(damage, true, by: by);
                 onHit?.Invoke();
             }
         }

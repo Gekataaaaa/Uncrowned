@@ -1,7 +1,7 @@
 """
 The best real passive build (Player/SkillTree.cs) for a fight: the star web ported star by star (same ids, links
 and the same round-robin of small stars per sector), each star's effect on the numbers balance_sim.py fights with,
-then a search over 149 points (one per level to 150) from the origin.
+then a search over 154 points (five at the start, one per level to 150) from the origin.
 
 Score = log(boss damage per second) + log(effective health): a build that kills the boss twice as fast is worth one
 that takes twice the hits. Lifesteal, regeneration, life on kill, movement, reach, mana, cooldowns, magic find and
@@ -311,7 +311,7 @@ def improve(build, points, ctx, rounds=300):
 
 
 def best_build(level=150, d=2, points=None):
-    points = level - 1 if points is None else points
+    points = level - 1 + int(B["StartPoints"]) if points is None else points
     ctx = dict(level=level, gear=bs.gear(level, bs.LEGENDARY, 10, 1.1, 5, 1.0))
     build = grow({"origin"}, points, ctx)
     return improve(build, points, ctx), ctx

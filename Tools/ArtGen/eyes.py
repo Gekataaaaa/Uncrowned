@@ -25,9 +25,6 @@ CRIMSON = ((255, 170, 150), (235, 60, 40), (170, 25, 15), (95, 10, 5))
 # g glint, l light, m mid, d dark rim, . empty socket. None = keep the original shape, just recolor.
 MOODS = {
     "neutral": None,
-    "angry": (["dd..", "gmdd", "mmmm", ".ll."], ["..d", "dgm", "mmm", "ll."]),
-    "narrow": (["....", "dddd", "gmmm", ".ll."], ["...", "ddd", "gmm", "ll."]),
-    "feral": ([".dd.", "gmdm", "mmdm", ".ll."], [".dd", "gdm", "mdm", ".l."]),
 }
 
 

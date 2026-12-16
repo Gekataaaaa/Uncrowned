@@ -31,10 +31,15 @@ namespace Uncrowned.Scenes
 
         RectTransform viewport, content;
         float zoom = 2f;
-        Text regionHeader, infoRegion, infoTitle, infoBody, infoStatus, infoLoot;
+        Text regionHeader, infoTitle, infoBody, infoStatus, infoLoot, infoLevel, lootHead;
+        RectTransform preview, lootCells;
+        ScrollRect lootScroll;
         Button enterButton;
         /// <summary>Difficulty picked in the location window for the next run (GameState.Enter takes it, and Hell's keys).</summary>
         readonly Button[] difficultyButtons = new Button[3];
+        readonly Text[] difficultyNotes = new Text[3];
+        /// <summary>Normal, Hard, Hell: the skulls on the plates and the marks under a stop.</summary>
+        static readonly Color[] DifficultyColors = { new(0.66f, 0.96f, 0.94f), new(1f, 0.67f, 0.31f), new(1f, 0.35f, 0.35f) };
         MapLoc selected;
         RectTransform marker;
         readonly Dictionary<string, Image> nodeImages = new();
@@ -122,29 +127,93 @@ namespace Uncrowned.Scenes
         {
             var panel = UiKit.Frame(root, "Info", new Vector2(1, 0.5f), new Vector2(-PanelCover / 2f, 0), new Vector2(PanelCover - 40, 1000));
             var p = panel.transform;
-            // One text column, centred: the body and the loot share its left edge, 15 in from the inset.
-            // Boxes leave room for the next crisp size up (text is 1.5x bigger at the x2/3 UI step).
+            // From the top: the place itself, its name, what it is, what it is worth going to for; at the bottom the
+            // difficulty, the status and Enter.
             const float Col = PanelCover - 100;
-            infoRegion = UiKit.Text(p, "", 22, new Vector2(0.5f, 1), new Vector2(0, -48), new Vector2(Col, 32), color: UiKit.Muted);
-            infoTitle = UiKit.Text(p, "", 32, new Vector2(0.5f, 1), new Vector2(0, -94), new Vector2(Col, 56), color: UiKit.Accent);
-            infoTitle.font = UiKit.TitleFont;
-            infoTitle.resizeTextForBestFit = true;   // long names shrink to one line instead of running into the divider
-            infoTitle.resizeTextMaxSize = 32;
-            infoTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.Divider(p, new Vector2(0.5f, 1), new Vector2(0, -134), Col);
-            infoBody = UiKit.Text(p, "", 22, new Vector2(0.5f, 1), new Vector2(0, -205), new Vector2(Col, 120), TextAnchor.UpperLeft);
-            UiKit.Inset(p, "Loot Inset", new Vector2(0.5f, 1), new Vector2(0, -505), new Vector2(Col + 30, 450));
-            UiKit.Text(p, "LOOT", 22, new Vector2(0.5f, 1), new Vector2(0, -300), new Vector2(Col, 30), TextAnchor.MiddleLeft, UiKit.Muted);
-            infoLoot = UiKit.Text(p, "", 20, new Vector2(0.5f, 1), new Vector2(0, -522), new Vector2(Col, 390), TextAnchor.UpperLeft);
+            var top = new Vector2(0.5f, 1);
+            preview = UiKit.Image(p, "Preview", new Color(0.02f, 0.04f, 0.05f), top, new Vector2(0, -158), new Vector2(592, 268)).rectTransform;
+            preview.gameObject.AddComponent<RectMask2D>();
+            UiKit.Sliced(UiKit.Image(p, "Preview Rim", Color.white, top, new Vector2(0, -158), new Vector2(604, 280)), "tile_frame_9s4").raycastTarget = false;
+            infoTitle = UiKit.Banner(p, "", top, new Vector2(0, -306), 560, 32);
+            infoBody = UiKit.Text(p, "", 28, top, new Vector2(0, -398), new Vector2(Col, 80));   // three lines of the big size
+            infoBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+            infoBody.resizeTextForBestFit = true;   // the longer descriptions take the smaller size
+            infoBody.resizeTextMaxSize = 28;
+            infoBody.resizeTextMinSize = 16;
+            infoBody.color = UiKit.Muted;
+            lootHead = UiKit.Text(p, "WHAT THEY KEEP", 18, top, new Vector2(-Col / 4f, -462), new Vector2(Col / 2f, 26), TextAnchor.MiddleLeft, UiKit.Accent);
+            infoLevel = UiKit.Text(p, "", 18, top, new Vector2(Col / 4f, -462), new Vector2(Col / 2f, 26), TextAnchor.MiddleRight);
+            // Scrolls by wheel or drag; the window shows one row and the top of the next, so it reads as a list.
+            var view = UiKit.Image(p, "Loot View", Color.clear, top, new Vector2(0, -550), new Vector2(592, LootView));
+            view.gameObject.AddComponent<RectMask2D>();
+            lootCells = UiKit.Rect(view.transform, "Loot Cells", top, Vector2.zero, new Vector2(592, LootView));
+            lootCells.pivot = top;
+            lootScroll = view.gameObject.AddComponent<ScrollRect>();
+            lootScroll.content = lootCells;
+            lootScroll.horizontal = false;
+            lootScroll.movementType = ScrollRect.MovementType.Clamped;
+            lootScroll.inertia = false;   // no coasting: the wheel moves it slowly and it stops at once
+            lootScroll.scrollSensitivity = 5;   // x6 from the input module: 30 px a notch, a quarter of a row
+            var track = UiKit.Image(p, "Loot Track", new Color(0.05f, 0.09f, 0.11f), top, new Vector2(296, -550), new Vector2(8, LootView));
+            var thumb = UiKit.Image(track.transform, "Thumb", UiKit.Accent, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            var bar = track.gameObject.AddComponent<Scrollbar>();
+            bar.handleRect = thumb.rectTransform;
+            bar.targetGraphic = thumb;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            lootScroll.verticalScrollbar = bar;
+            lootScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            infoLoot = UiKit.Text(p, "", 18, top, new Vector2(0, -652), new Vector2(Col + 20, 60));
             infoLoot.supportRichText = true;
-            // Bottom block, centred: difficulty, status, Enter.
             for (int d = 0; d < difficultyButtons.Length; d++)
             {
                 int dd = d;
-                difficultyButtons[d] = UiKit.Button(p, "", new Vector2(0.5f, 0), new Vector2(-190 + d * 190, 236), new Vector2(180, 48), () => PickDifficulty(dd), 18);
+                var b = difficultyButtons[d] = UiKit.Button(p, "", new Vector2(0.5f, 0), new Vector2(-199 + d * 199, 234), new Vector2(188, 120), () => PickDifficulty(dd), 32);
+                b.transition = Selectable.Transition.None;   // ShowDifficulty picks the plate: the chosen one is lit
+                var name = b.GetComponentInChildren<Text>();
+                name.rectTransform.sizeDelta = new Vector2(172, 40);
+                name.rectTransform.anchoredPosition = new Vector2(0, -8);
+                for (int k = 0; k <= d; k++)
+                {
+                    var skull = UiKit.Image(b.transform, "Skull", DifficultyColors[d], new Vector2(0.5f, 1), new Vector2(-18 * d + k * 36, -26), new Vector2(28, 28), UiKit.Skin("i_skull"));
+                    skull.raycastTarget = false;
+                }
+                difficultyNotes[d] = UiKit.Text(b.transform, "", 16, new Vector2(0.5f, 0), new Vector2(0, 21), new Vector2(176, 24));
             }
-            infoStatus = UiKit.Text(p, "", 22, new Vector2(0.5f, 0), new Vector2(0, 176), new Vector2(Col, 40), color: UiKit.Muted);
-            enterButton = UiKit.Button(p, "Enter", new Vector2(0.5f, 0), new Vector2(0, 98), new Vector2(320, 72), Enter);
+            infoStatus = UiKit.Text(p, "", 22, new Vector2(0.5f, 0), new Vector2(0, 144), new Vector2(Col, 40), color: UiKit.Muted);
+            enterButton = UiKit.Button(p, "Enter", new Vector2(0.5f, 0), new Vector2(0, 76), new Vector2(400, 84), Enter, 32);
+        }
+
+        const float LootView = 142, LootRow = 124;
+        const int LootColumns = 5;
+
+        /// <summary>Fills the grid of drops and puts it back to its top row.</summary>
+        void ShowLoot(System.Collections.Generic.List<(string icon, string name, Color color)> loot)
+        {
+            foreach (Transform c in lootCells) Destroy(c.gameObject);
+            int rows = (loot.Count + LootColumns - 1) / LootColumns;
+            lootCells.sizeDelta = new Vector2(592, Mathf.Max(LootView, rows * LootRow));
+            lootScroll.StopMovement();
+            lootCells.anchoredPosition = Vector2.zero;
+            for (int i = 0; i < loot.Count; i++)
+            {
+                int inRow = rows == 1 ? loot.Count : LootColumns;   // a short list is centred
+                LootCell(new Vector2((i % LootColumns - (inRow - 1) / 2f) * 114f - (rows > 1 ? 6 : 0), -42 - i / LootColumns * LootRow), loot[i].icon, loot[i].name, loot[i].color);
+            }
+        }
+
+        /// <summary>One thing that drops here: its icon in a cell of its colour, its name under it.</summary>
+        void LootCell(Vector2 at, string icon, string name, Color color)
+        {
+            const float size = 80;
+            var top = new Vector2(0.5f, 1);
+            var cell = UiKit.Sliced(UiKit.Image(lootCells, "Cell", color, top, at, new Vector2(size, size)), "slot_9s4");
+            cell.raycastTarget = false;
+            UiKit.CellFill(cell.transform, color, size);
+            var img = UiKit.Image(cell.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(48, 48), ArtKit.Sprite(icon));
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            var t = UiKit.Text(lootCells, name.Length > 14 ? name.Replace("-", "-\n") : name, 16, top, at + new Vector2(0, -62), new Vector2(110, 36), TextAnchor.UpperCenter, Color.Lerp(color, Color.white, 0.35f));
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
         }
 
         // ---------------------------------------------------------------- map contents
@@ -215,6 +284,11 @@ namespace Uncrowned.Scenes
             else if (n.IsBoss && Cleared(n)) img.color = new Color(0.75f, 0.7f, 0.8f);
             img.gameObject.AddComponent<Button>().onClick.AddListener(() => Select(n));
             nodeImages[n.Id] = img;
+            // Which difficulties are behind it: a mark each, dark until it is cleared there.
+            if (!Cleared(n)) return;
+            for (int d = 0; d < DifficultyColors.Length; d++)
+                UiKit.Image(content, "Mark", GameState.IsClearedOn(n.Id, d) ? DifficultyColors[d] : new Color(0.25f, 0.32f, 0.35f), new Vector2(0, 1),
+                    At(n) + new Vector2((d - 1) * 6, n.IsBoss ? -11 : -9), new Vector2(7, 7), UiKit.Skin("map_pip")).raycastTarget = false;
         }
 
         void PlaceMarker(MapLoc n)
@@ -343,12 +417,15 @@ namespace Uncrowned.Scenes
             selected = n;
             if (n == null) return;
 
+            LocationPreview.Build(preview, n.zone, n.IsTown ? 0 : n.index, Unlocked(n));
+
             if (n.IsTown)
             {
                 var town = WorldMapData.Get(n.zone);
-                infoRegion.text = WorldMapData.Regions[town.region].ToUpperInvariant();
                 infoTitle.text = town.title.Replace("  ", " ");
                 infoBody.text = town.description;
+                lootHead.text = infoLevel.text = "";
+                ShowLoot(new());
                 infoLoot.text = "Town: rest, the forge and the merchant. No monsters.";
                 bool open = Unlocked(n);
                 var gate = MapLayout.Get(WorldMapData.TownGate(town) ?? "");
@@ -361,19 +438,25 @@ namespace Uncrowned.Scenes
 
             var zone = WorldMapData.Get(n.zone);
             bool unlocked = Unlocked(n);
-            infoRegion.text = WorldMapData.Regions[zone.region].ToUpperInvariant();
             infoTitle.text = WorldMapData.LocationName(zone, n.index);
-            int tier = WorldMapData.PowerTier(n.zone, n.index);
-            infoBody.text = (n.IsBoss ? "Boss lair: " + StageTheme.For(n.zone).bossName + ".\n" : "") + zone.description
-                            + $"\n<color=#a6c4cc>Monster level {LootTable.MonsterLevel(tier)}</color>";
-            infoBody.supportRichText = true;
-            infoLoot.text = LootTable.Preview(n.zone, n.index);
+            infoBody.text = n.IsBoss ? $"The lair of {Plain(StageTheme.For(n.zone).bossName)}. {zone.description}" : zone.description;
+            lootHead.text = n.IsBoss ? "WHAT THE BOSS KEEPS" : "WHAT THEY KEEP";
+            infoLevel.text = $"monster level {LootTable.MonsterLevel(WorldMapData.PowerTier(n.zone, n.index))}";
+            infoLoot.text = LootTable.Summary(n.zone, n.index);
+            ShowLoot(LootTable.Drops(n.zone, n.index));
 
             if (!WorldMapData.IsUnlocked(zone)) infoStatus.text = "Locked - clear " + WorldMapData.Get(zone.requires)?.title.Replace("  ", " ") + " first";
             else if (!unlocked) infoStatus.text = "Locked - clear a location next to it first";
             else infoStatus.text = Cleared(n) ? (n.IsBoss ? "Cleared - farm it again" : "Cleared") : "Not cleared";
             enterButton.interactable = unlocked && zone.playable;
             ShowDifficulty(true);
+        }
+
+        /// <summary>A boss's name inside a sentence: no capital "The", no title after a comma.</summary>
+        static string Plain(string boss)
+        {
+            boss = boss.Split(',')[0];
+            return boss.StartsWith("The ") ? "the " + boss[4..] : boss;
         }
 
         void PickDifficulty(int d)
@@ -390,10 +473,13 @@ namespace Uncrowned.Scenes
                 var b = difficultyButtons[d];
                 b.gameObject.SetActive(show);
                 if (!show) continue;
+                bool picked = d == GameState.Difficulty, cleared = GameState.IsClearedOn(selected.Id, d), shortOfKeys = d == 2 && GameState.Keys < GameState.HellKeys;
+                b.GetComponent<Image>().sprite = UiKit.Skin(picked ? "button_hover_9s5" : "button_down_9s5");
                 var label = b.GetComponentInChildren<Text>();
-                label.text = d == 2 ? $"{GameState.DifficultyNames[d]} {GameState.Keys}/{GameState.HellKeys}" : GameState.DifficultyNames[d];
-                label.color = d == GameState.Difficulty ? new Color(1f, 0.55f, 0.45f) : d == 2 && GameState.Keys < GameState.HellKeys ? UiKit.Muted : Color.white;
-                b.interactable = d != GameState.Difficulty;
+                label.text = GameState.DifficultyNames[d];
+                label.color = picked ? DifficultyColors[d] : UiKit.Muted;
+                difficultyNotes[d].text = d == 2 ? $"{GameState.Keys} / {GameState.HellKeys} keys" : cleared ? "cleared" : d == 1 ? "richer loot" : "";
+                difficultyNotes[d].color = shortOfKeys ? new Color(1f, 0.46f, 0.43f) : picked ? Color.white : UiKit.Dim;
             }
         }
 

@@ -77,15 +77,10 @@ namespace Uncrowned.Enemies
 
         Enemy SpawnOne(bool brute, float x, float floor, System.Random rng)
         {
-            floor = Mathf.Max(floor, Layout.FloorAt(x));
-            Enemy e;
-            if (brute) e = Enemy.Create(EnemyKind.Brute, new Vector2(x, floor + 2f), player, theme.brute);
-            else
-            {
-                string look = theme.grunts[rng.Next(theme.grunts.Length)];
-                bool flies = StageTheme.Flies(look);
-                e = Enemy.Create(EnemyKind.Grunt, new Vector2(x, floor + (flies ? 2.4f : 1.5f)), player, look, flies);
-            }
+            string look = brute ? theme.brute : theme.grunts[rng.Next(theme.grunts.Length)];
+            bool flies = !brute && StageTheme.Flies(look);
+            floor = Layout.Stand(ref x, floor, Enemy.BodySize(look).x / 2f * Enemy.EliteScale);
+            var e = Enemy.Create(brute ? EnemyKind.Brute : EnemyKind.Grunt, new Vector2(x, floor + (brute ? 2f : flies ? 2.4f : 1.5f)), player, look, flies);
             e.ApplyTier(Tier);
             return e;
         }
@@ -137,10 +132,13 @@ namespace Uncrowned.Enemies
             GameState.MarkCleared(WorldMapData.LocationId(stageId, locationIndex));
         }
 
-        /// <summary>A portal opens on the floor at x and lets out `count` enemies that already know where the hero is.</summary>
+        const float PortalHalf = 0.9f;   // half the portal's width, with a little room
+
+        /// <summary>A portal opens on the floor at x (or on top of the rock there) and lets out `count` enemies that already know where the hero is.</summary>
         IEnumerator PortalSpawn(float x, float floor, int count, List<Enemy> into)
         {
             var rng = new System.Random((int)(x * 13) + Tier);
+            floor = Layout.Stand(ref x, floor, PortalHalf);
             PortalFx.Open(new Vector2(x, floor), 0.6f + count * 0.45f);
             yield return new WaitForSeconds(0.5f);
             for (int i = 0; i < count; i++)
@@ -206,7 +204,8 @@ namespace Uncrowned.Enemies
         void Rescue(Enemy e, AmbushPlan a)
         {
             float x = Mathf.Clamp(player.transform.position.x + 3f, a.x0 + 1f, a.x1 - 1f);
-            var pos = new Vector2(x, Layout.FloorAt(x) + 1.5f);
+            float floor = Layout.Stand(ref x, Layout.FloorAt(x), PortalHalf);
+            var pos = new Vector2(x, floor + (e.Kind == EnemyKind.Brute ? 2f : 1.5f));
             e.transform.position = pos;
             if (e.TryGetComponent<Rigidbody2D>(out var rb)) { rb.position = pos; rb.linearVelocity = Vector2.zero; }
             e.aggroRange = 999f;

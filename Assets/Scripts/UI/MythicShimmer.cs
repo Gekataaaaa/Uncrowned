@@ -46,6 +46,9 @@ namespace Uncrowned.UI
         static readonly Color Dark = new(0.06f, 0.05f, 0.08f);
         UnityEngine.UI.Image frame, fill, lower;
 
+        /// <summary>One image that takes the rainbow colour as it is (a slider's bar).</summary>
+        public static void Follow(UnityEngine.UI.Image image) => image.gameObject.AddComponent<MythicTint>().frame = image;
+
         public static void On(GameObject cell, bool frameToo)
         {
             var t = cell.AddComponent<MythicTint>();

@@ -36,6 +36,14 @@ namespace Uncrowned.Core.Levels
 
         public static string Folder(string zone, int location) => Zones[zone].rooms + Mathf.Clamp(location, 1, 10);
 
+        /// <summary>Art paths of the location's own big pieces that stand on the floor (the map card's picture).</summary>
+        public static List<string> Standing(string zone, int location)
+        {
+            var list = new List<string>();
+            foreach (var p in Zones[zone].pieces(Mathf.Clamp(location, 1, 10))) if (p.on == On.Floor) list.Add(Zones[zone].art + p.name);
+            return list;
+        }
+
         static string Art;   // the zone being built
 
         enum On { Floor, Wall, Hook }

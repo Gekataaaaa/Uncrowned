@@ -3,6 +3,7 @@ using Uncrowned.Core;
 using Uncrowned.Player;
 using Uncrowned.UI;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Uncrowned.Items
@@ -12,6 +13,8 @@ namespace Uncrowned.Items
     /// purse), MATERIALS (the gem pouch, zone materials, relics, tomes, scrap) and AUTO-COLLECT (the master switch, a quality slider for every equipment slot, a tier slider for
     /// gems, switches for materials, tomes and potions); on the right the picked item and what the hero's own
     /// numbers would become if he wore it (ItemCompare). Every equipment cell shows its level and enchantment.
+    /// Everything in it can be dragged: bag items onto the hero (wear) or another cell (swap), worn gear into the bag,
+    /// and anything onto the empty screen around the windows, which throws it on the floor by the hero.
     /// Built in code, over everything; the stage pauses while it is open.
     /// </summary>
     public class InventoryUi : MonoBehaviour
@@ -53,8 +56,11 @@ namespace Uncrowned.Items
         static bool showAuto => tab == Tab.Auto;
         string matInfo;   // what the picked gem or material is, shown on the right
         Transform statRows;
-        Button actionButton, sellButton;
-        Text actionLabel;
+        Button actionButton, throwButton;
+        Text actionLabel, notice;
+        Transform emptyField, heroPanel, bagPanel;   // where a dragged thing can be let go
+        GemStone? matGem;      // the picked gem stack, or
+        string matRes;         // the picked material: what Throw away takes
         Item selected;
         bool selectedWorn;
 
@@ -64,6 +70,7 @@ namespace Uncrowned.Items
             root.SetParent(transform, false);
             var dim = UiKit.Fill(root, "Dim", new Color(0.007f, 0.026f, 0.032f, 0.97f));
             dim.raycastTarget = true;
+            emptyField = dim.transform;
 
             UiKit.Banner(root, "INVENTORY", new Vector2(0.5f, 1), new Vector2(0, -52), 520);
             UiKit.Button(root, "Passives (K)", new Vector2(1, 1), new Vector2(-230, -50), new Vector2(240, 56), () => SkillTreeUi.Open(), 22);
@@ -71,6 +78,7 @@ namespace Uncrowned.Items
 
             // Left: worn gear and stats.
             var left = UiKit.Frame(root, "Hero", new Vector2(0.5f, 0.5f), new Vector2(-650, -30), new Vector2(560, 920)).transform;
+            heroPanel = left;
             UiKit.Text(left, "WORN", 22, new Vector2(0.5f, 1), new Vector2(0, -30), new Vector2(500, 30), color: UiKit.Muted);
             // The hero himself between his gear, idling on a lit pedestal.
             var doll = UiKit.Rect(left, "Hero Preview", new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(500, 440));
@@ -97,6 +105,7 @@ namespace Uncrowned.Items
 
             // Middle: three tabs, the bag, gems and materials, and the auto-collect settings.
             var mid = UiKit.Frame(root, "Bag", new Vector2(0.5f, 0.5f), new Vector2(0, -30), new Vector2(680, 920)).transform;
+            bagPanel = mid;
             tabBag = UiKit.Button(mid, "BAG", new Vector2(0.5f, 1), new Vector2(-210, -40), new Vector2(200, 52), () => { tab = Tab.Bag; matInfo = null; Rebuild(); }, 20);
             tabMat = UiKit.Button(mid, "MATERIALS", new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(210, 52), () => { tab = Tab.Materials; Rebuild(); }, 20);
             tabAuto = UiKit.Button(mid, "AUTO-COLLECT", new Vector2(0.5f, 1), new Vector2(210, -40), new Vector2(200, 52), () => { tab = Tab.Auto; matInfo = null; Rebuild(); }, 20);
@@ -117,6 +126,9 @@ namespace Uncrowned.Items
             UiKit.Text(bagTab, "Sell at the Merchant, salvage at the Altar of Salvage (in every town).", 17, new Vector2(0.5f, 1), new Vector2(0, -745), new Vector2(620, 30), color: UiKit.Muted);
             UiKit.Text(bagTab, "Each cell: level bottom-left (red - too high for you), enchantment top-right.", 17, new Vector2(0.5f, 1), new Vector2(0, -780), new Vector2(620, 30), color: UiKit.Muted);
 
+            UiKit.Text(bagTab, "Drag an item onto the hero to wear it, out of the windows to throw it away.", 17, new Vector2(0.5f, 1), new Vector2(0, -815), new Vector2(620, 30), color: UiKit.Muted);
+            notice = UiKit.Text(root, "", 22, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(1200, 32), color: UiKit.Accent);
+
             // Auto-collect, as in Darkrise: the switch top-left of the screen too. Anything filtered out waits for E.
             autoButton = UiKit.Button(root, "", new Vector2(0, 1), new Vector2(160, -50), new Vector2(280, 56), () => Inventory.AutoCollect = !Inventory.AutoCollect, 22);
             autoLabel = autoButton.GetComponentInChildren<Text>();
@@ -128,10 +140,9 @@ namespace Uncrowned.Items
             tip.supportRichText = true;
             UiKit.Divider(right, new Vector2(0.5f, 1), new Vector2(0, -358), 480);
             compareRoot = UiKit.Rect(right, "Compare", new Vector2(0.5f, 1), new Vector2(0, -585), new Vector2(510, 440));
-            actionButton = UiKit.Button(right, "", new Vector2(0.5f, 0), new Vector2(0, 70), new Vector2(260, 60), DoAction, 24);
+            actionButton = UiKit.Button(right, "", new Vector2(0.5f, 0), new Vector2(-130, 70), new Vector2(240, 60), DoAction, 24);
             actionLabel = actionButton.GetComponentInChildren<Text>();
-            sellButton = UiKit.Button(right, "Sell", new Vector2(0.5f, 0), new Vector2(130, 70), new Vector2(240, 60), () => { }, 24);
-            sellButton.gameObject.SetActive(false);   // selling happens at the Merchant
+            throwButton = UiKit.Button(right, "Throw away", new Vector2(0.5f, 0), new Vector2(130, 70), new Vector2(240, 60), ThrowPicked, 24);
 
             Inventory.Changed += Rebuild;
             HeroProgress.Changed += Rebuild;
@@ -161,7 +172,7 @@ namespace Uncrowned.Items
             foreach (var (slot, pos) in EquipLayout)
             {
                 var it = Inventory.Equipped(slot);
-                Cell(equipRoot, pos, 92, it, () => Pick(it, true), it == null ? Item.SlotName(slot) : null);
+                Cell(equipRoot, pos, 92, it, () => Pick(it, true), it == null ? Item.SlotName(slot) : null, -1);
             }
 
             var bag = Inventory.Bag;
@@ -169,7 +180,7 @@ namespace Uncrowned.Items
             {
                 var it = i < bag.Count ? bag[i] : null;
                 var pos = new Vector2(-273 + (i % 8) * 78, 195 - (i / 8) * 78);
-                Cell(bagRoot, pos, 72, it, it != null ? () => Pick(it, false) : null, null);
+                Cell(bagRoot, pos, 72, it, it != null ? () => Pick(it, false) : null, null, i);
             }
             bagTitle.text = $"BAG  {bag.Count} / {Inventory.BagSize}";
             gold.text = GameState.Gold.ToString("N0");
@@ -213,7 +224,7 @@ namespace Uncrowned.Items
             return false;
         }
 
-        void Cell(Transform parent, Vector2 pos, float size, Item it, System.Action onClick, string emptyLabel)
+        void Cell(Transform parent, Vector2 pos, float size, Item it, System.Action onClick, string emptyLabel, int bagCell)
         {
             // Slot frame tinted with the quality colour; the picked one shines white.
             var border = it != null ? it.Color : new Color(0.3f, 0.38f, 0.42f);
@@ -233,6 +244,117 @@ namespace Uncrowned.Items
                 UiKit.Text(frame.transform, emptyLabel, 16, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size - 14, size - 14), color: new Color(0.45f, 0.42f, 0.5f))
                     .horizontalOverflow = HorizontalWrapMode.Wrap;   // "Chest Armor" on two lines inside the cell
             if (onClick != null) frame.gameObject.AddComponent<Button>().onClick.AddListener(() => onClick());
+            if (bagCell >= 0) frame.gameObject.AddComponent<BagCell>().index = bagCell;
+            if (it != null) Drag.On(frame.gameObject, root, it.IconPath, size - 16, over => DropItem(it, bagCell < 0, over));
+        }
+
+        // ---------------------------------------------------------------- drag and throw away
+
+        /// <summary>An item was let go over `over`.</summary>
+        void DropItem(Item it, bool worn, Transform over)
+        {
+            if (over == emptyField) ThrowItem(it);
+            else if (over.IsChildOf(heroPanel))
+            {
+                if (worn) return;
+                if (Inventory.Equip(it, HeroProgress.Level)) Pick(it, true);
+                else Notice($"You need level {it.RequiredLevel} to wear this");
+            }
+            else if (over.IsChildOf(bagPanel))
+            {
+                if (worn && !Inventory.Unequip(it.slot)) { Notice("The bag is full"); return; }
+                var cell = over.GetComponentInParent<BagCell>();
+                if (cell != null) Inventory.MoveInBag(it, cell.index);
+                Pick(it, false);
+            }
+        }
+
+        void ThrowItem(Item it)
+        {
+            if (!Inventory.CanThrow(it)) { Notice($"{it.DisplayName} cannot be thrown away"); return; }
+            if (!FloorHere() || !Inventory.Remove(it)) return;
+            ItemDrop.Throw(it);
+            Thrown(it.DisplayName);
+        }
+
+        void ThrowGem(GemStone g)
+        {
+            int n = Inventory.GemCount(g);
+            if (n == 0 || !FloorHere()) return;
+            matInfo = null;
+            if (!Inventory.TakeGem(g, n)) return;
+            ItemDrop.Throw(g, n);
+            Thrown($"{Gems.Name(g)} x{n}");
+        }
+
+        void ThrowRes(string id)
+        {
+            int n = Inventory.ResCount(id);
+            if (n == 0 || !FloorHere()) return;
+            matInfo = null;
+            if (!Inventory.TakeRes(id, n)) return;
+            ItemDrop.Throw(id, n);
+            Thrown($"{Crafting.Name(id)} x{n}");
+        }
+
+        void ThrowPicked()
+        {
+            if (selected != null) ThrowItem(selected);
+            else if (matGem.HasValue) ThrowGem(matGem.Value);
+            else if (matRes != null) ThrowRes(matRes);
+        }
+
+        bool FloorHere()
+        {
+            if (ItemDrop.CanThrowHere) return true;
+            Notice("Things can be thrown away only in a location or a town");
+            return false;
+        }
+
+        void Thrown(string what) => Notice($"Thrown on the floor: {what}. Press E by it to take it back; it is lost once you leave.");
+        void Notice(string s) => notice.text = s;
+
+        /// <summary>A cell of the bag grid, so a drop knows where it landed.</summary>
+        class BagCell : MonoBehaviour { public int index; }
+
+        /// <summary>A cell that can be dragged: a copy of its icon follows the pointer, then `drop` gets what lies under it.</summary>
+        class Drag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+        {
+            Transform layer;
+            string icon;
+            float size;
+            System.Action<Transform> drop;
+            Image ghost;
+
+            public static void On(GameObject cell, Transform layer, string icon, float size, System.Action<Transform> drop)
+            {
+                var d = cell.AddComponent<Drag>();
+                d.layer = layer; d.icon = icon; d.size = size; d.drop = drop;
+            }
+
+            public void OnBeginDrag(PointerEventData e)
+            {
+                if (e.button != PointerEventData.InputButton.Left) return;
+                ghost = UiKit.Image(layer, "Dragged", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, size), ArtKit.Sprite(icon));
+                ghost.raycastTarget = false;
+                OnDrag(e);
+            }
+
+            public void OnDrag(PointerEventData e)
+            {
+                if (ghost != null) ghost.transform.position = e.position;   // screen-space overlay canvas: screen = world
+            }
+
+            public void OnEndDrag(PointerEventData e)
+            {
+                if (ghost == null) return;
+                Destroy(ghost.gameObject);
+                ghost = null;
+                var over = e.pointerCurrentRaycast.gameObject;   // null outside the game window: nothing happens
+                if (over != null) drop(over.transform);
+            }
+
+            void OnDestroy() { if (ghost != null) Destroy(ghost.gameObject); }
         }
 
         /// <summary>Sort row over a grid: type, quality, level, newest.</summary>
@@ -275,7 +397,8 @@ namespace Uncrowned.Items
                 int v = Inventory.SlotMin(sl);
                 UiKit.Text(autoTab, Item.SlotName(sl), 19, new Vector2(0.5f, 1), new Vector2(-225, y), new Vector2(170, 30), TextAnchor.MiddleLeft, auto ? Color.white : UiKit.Muted);
                 var col = v >= Inventory.PickupOff ? new Color(0.28f, 0.35f, 0.39f) : Item.RarityColor((Rarity)v);
-                Slider(autoTab, new Vector2(20, y), 260, 0, Inventory.PickupOff, v, col, auto, x => Inventory.SetSlotMin(sl, x));
+                var bar = Slider(autoTab, new Vector2(20, y), 260, 0, Inventory.PickupOff, v, col, auto, x => Inventory.SetSlotMin(sl, x));
+                if (v == (int)Rarity.Legendary) MythicTint.Follow(bar.fillRect.GetComponent<Image>());   // moves like the name beside it
                 string hex = v >= Inventory.PickupOff ? "#7f9199" : Item.Hex((Rarity)v);
                 UiKit.Text(autoTab, $"<color={hex}>{FilterNames[v]}</color>", 19, new Vector2(0.5f, 1), new Vector2(240, y), new Vector2(160, 30), TextAnchor.MiddleLeft).supportRichText = true;
             }
@@ -321,7 +444,7 @@ namespace Uncrowned.Items
                 var c = pouch[i];
                 var g = new GemStone(c.kind, c.tier);
                 var pos = new Vector2(-245 + (i % 8) * step, y - size / 2 - (i / 8) * step);
-                MatCell(pos, size, Gems.Icon(g), c.count, new Color(0.75f, 0.6f, 0.95f),
+                MatCell(pos, size, Gems.Icon(g), c.count, g, null, new Color(0.75f, 0.6f, 0.95f),
                     $"<color={Gems.Hex(g)}>{Gems.Name(g)}</color>  x{c.count}\n<color=#94aab4>Gem  |  tier {g.tier} of {Gems.MaxTier}  |  fits {Gems.FitName(Gems.Info(g.kind).fit)}</color>\n{Gems.Bonus(g)}\n\n" +
                     "<color=#94aab4>At the Artisan: drag it into a socket, raise its tier with dust or shatter it into dust.</color>");
             }
@@ -349,19 +472,20 @@ namespace Uncrowned.Items
                     : r.id == GameState.KeyId ? $"An abyss key: {GameState.HellKeys} open one run of a location on Hell (pick it on the map)."
                     : "A zone material: crafts an item of that zone's level at the Armorer.";
                 var pos = new Vector2(-245 + (i % 8) * step, y - size / 2 - (i / 8) * step);
-                MatCell(pos, size, Crafting.Icon(r.id), r.count, col,
+                MatCell(pos, size, Crafting.Icon(r.id), r.count, null, r.id, col,
                     $"<color=#{ColorUtility.ToHtmlStringRGB(col)}>{Crafting.Name(r.id)}</color>  x{r.count}\n\n<color=#94aab4>{use}</color>");
             }
-            UiKit.Text(matTab, "Gems and materials take no room in the bag.", 17, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(620, 30), color: UiKit.Muted);
+            UiKit.Text(matTab, "They take no room in the bag. Drag a stack out of the windows to throw it away.", 17, new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(620, 30), color: UiKit.Muted);
         }
 
-        void MatCell(Vector2 pos, float size, string icon, int count, Color border, string info)
+        void MatCell(Vector2 pos, float size, string icon, int count, GemStone? gem, string res, Color border, string info)
         {
             bool sel = matInfo == info;
             var frame = UiKit.Sliced(UiKit.Image(matTab, "Cell", sel ? Color.white : border, new Vector2(0.5f, 1), pos, new Vector2(size, size)), "slot_9s4");
             UiKit.Image(frame.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), new Vector2(0, 3), new Vector2(size - 20, size - 20), ArtKit.Sprite(icon)).raycastTarget = false;
             UiKit.Text(frame.transform, "x" + count, 15, new Vector2(1, 0), new Vector2(-14, 11), new Vector2(40, 20), TextAnchor.MiddleRight);
-            frame.gameObject.AddComponent<Button>().onClick.AddListener(() => { selected = null; matInfo = info; Rebuild(); });
+            frame.gameObject.AddComponent<Button>().onClick.AddListener(() => { selected = null; matInfo = info; matGem = gem; matRes = res; Rebuild(); });
+            Drag.On(frame.gameObject, root, icon, size - 20, over => { if (over != emptyField) return; if (gem.HasValue) ThrowGem(gem.Value); else ThrowRes(res); });
         }
 
         void Pick(Item it, bool worn)
@@ -381,7 +505,8 @@ namespace Uncrowned.Items
                 tip.text = matInfo ?? "<color=#94aab4>Click an item to see it.</color>";
                 ItemCompare.Build(compareRoot, null, false, 500, 440);
                 actionButton.gameObject.SetActive(false);
-                sellButton.gameObject.SetActive(false);
+                throwButton.gameObject.SetActive(matInfo != null);
+                throwButton.interactable = ItemDrop.CanThrowHere;
                 return;
             }
             tip.text = selected.Tooltip(lvl);
@@ -390,7 +515,8 @@ namespace Uncrowned.Items
             actionButton.gameObject.SetActive(true);
             actionLabel.text = selectedWorn ? "Take off" : "Wear";
             actionButton.interactable = selectedWorn ? !Inventory.BagFull : lvl >= selected.RequiredLevel;
-            sellButton.gameObject.SetActive(false);
+            throwButton.gameObject.SetActive(true);
+            throwButton.interactable = Inventory.CanThrow(selected) && ItemDrop.CanThrowHere;
         }
 
         void DoAction()
@@ -399,14 +525,6 @@ namespace Uncrowned.Items
             if (selectedWorn) { Inventory.Unequip(selected.slot); selectedWorn = false; }
             else if (Inventory.Equip(selected, HeroProgress.Level)) selectedWorn = true;
             HeroStats.RefreshLiveHero();
-        }
-
-        void SellSelected()
-        {
-            if (selected == null || selectedWorn) return;
-            Inventory.Sell(selected);
-            selected = null;
-            Rebuild();
         }
 
         void SellUpTo(Rarity r)
@@ -448,13 +566,6 @@ namespace Uncrowned.Items
             s.interactable = on;
             s.onValueChanged.AddListener(v => set((int)v));
             return s;
-        }
-
-        /// <summary>Gear changed mid-level: health and speed follow right away.</summary>
-        static void RefreshHero()
-        {
-            var hp = LevelHero.Player;
-            if (hp != null) hp.SetMaxKeepFraction(HeroStats.Current.maxHealth);
         }
     }
 

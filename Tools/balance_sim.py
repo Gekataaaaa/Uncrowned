@@ -20,7 +20,7 @@ Three players per checkpoint (the boss of every zone, the hero as the Normal wal
   plain     wears drops one zone old, mostly lower quality, little forging, few gems, never enchants;
   invested  forges, enchants, fills sockets with gems of the zone's tier  <- the balance target;
   max       Legendary everything, +10, Perfect gems, ideal rolls.
-Targets (2026-12-15). Own level, invested hero: a grunt takes 3-4 blows (~1 s) early, 1.2-3 s by the last boss;
+Targets (2026-12-15). Own level, invested hero: a grunt takes 3-4 blows (~1 s) early, 1.2-3 s from level 50 on;
 a boss lives 40-75 s. The hero is tougher than the old bands (5000 health from the start). Five levels above is hard, ten is a wall ("gap" table). The hero
 arrives at every location at about its monster level (Normal 1..100, Nightmare ..125, Hell ..150).
 
@@ -82,7 +82,7 @@ def boss_boost(level):   # Balance.BossBoost
 
 
 def mob_health_share(level):   # Balance.MobHealthShare: grunts and brutes are softer early
-    return B["MobHealthEarly"] + (1 - B["MobHealthEarly"]) * min(1, (level - 1) / 149)
+    return B["MobHealthEarly"] + (1 - B["MobHealthEarly"]) * min(1, (level - 1) / (B["MobHealthFull"] - 1))
 
 
 def monster_hp(t, d, boss=False):

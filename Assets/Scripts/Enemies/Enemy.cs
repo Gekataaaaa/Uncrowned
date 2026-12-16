@@ -422,7 +422,15 @@ namespace Uncrowned.Enemies
             if (target == null || target.IsDead) return;
 
             Vector2 to = target.transform.position - transform.position;
-            bool Near() { var d = target.transform.position - transform.position; return Mathf.Abs(d.x) <= reach + 0.4f && Mathf.Abs(d.y) < 2f; }
+            // Sprites face left. The side is taken when a wind-up starts and kept until the swing is over (below): every blow and
+            // throw goes that way, so the hero can step behind the mob. Rings, waves both ways and what comes from above do not care.
+            void Face() { if (Mathf.Abs(to.x) > 0.1f) bodySr.flipX = to.x > 0; }
+            float Side() => bodySr.flipX ? 1f : -1f;
+            bool Ahead() => (target.transform.position.x - transform.position.x) * Side() > -0.2f;
+            bool Close() { var d = target.transform.position - transform.position; return Mathf.Abs(d.x) <= reach + 0.4f && Mathf.Abs(d.y) < 2f; }
+            bool Near() => Close() && Ahead();
+            // where a throw is aimed: at the hero, or as far ahead of the mob if he has got behind it
+            Vector2 Aim() => Ahead() ? (Vector2)target.transform.position : new Vector2(transform.position.x + Side() * Mathf.Max(Mathf.Abs(to.x), 1f), target.transform.position.y);
             void Strike()
             {
                 float before = target.Current;
@@ -452,10 +460,9 @@ namespace Uncrowned.Enemies
                 hitClock += Time.deltaTime;
                 if (hitClock >= extraHits[nextExtra]) { if (Near()) Strike(); if (++nextExtra >= extraHits.Length) hitClock = -1f; }
             }
-            // Sprites face left. A boss keeps the side it wound up toward until the swing is over: step behind it to dodge.
-            bool swinging = Kind == EnemyKind.Boss && (windupTimer >= 0 || anim?.Busy == true);
-            if (beamLeft > 0) { beamLeft -= Time.deltaTime; swinging = true; }   // nor does a mob turn round while its beam sweeps
-            if (Mathf.Abs(to.x) > 0.1f && !swinging) bodySr.flipX = to.x > 0;
+            bool swinging = windupTimer >= 0 || hitClock >= 0 || anim?.Busy == true;
+            if (beamLeft > 0) { beamLeft -= Time.deltaTime; swinging = true; }   // nor does it turn round while its beam sweeps
+            if (!swinging) Face();
             if (flying)
                 bodySr.transform.localPosition = new Vector3(0, bodyY - frameDrop + Mathf.Sin(Time.time * 3f + transform.position.x) * 0.15f, 0);
             if (!aggro && Mathf.Abs(to.x) < aggroRange) aggro = true;
@@ -470,6 +477,7 @@ namespace Uncrowned.Enemies
                 if (d > Balance.FlyerShootFrom && d < 11f && MayCast && !FalseWall.Between(transform.position, target.transform.position))
                 {
                     casters[look] = this;
+                    Face();
                     if (shotColor == Color.clear) shotColor = MobLights.ColorOf(look ?? "", bodySr != null ? bodySr.sprite : null);
                     Blow.Acting = Sign("Volley");
                     FlyerShot.Volley(transform.position, target, shotColor, damage * Balance.FlyerShotDamage);
@@ -487,31 +495,31 @@ namespace Uncrowned.Enemies
                 if (curMove != null && curMove.kind is MobMoves.Kind.Reach or MobMoves.Kind.Quake or MobMoves.Kind.Shot or MobMoves.Kind.Cloud or MobMoves.Kind.WavyShot or MobMoves.Kind.Scream or MobMoves.Kind.Lasso or MobMoves.Kind.Lob or MobMoves.Kind.Coals or MobMoves.Kind.CageDrop or MobMoves.Kind.Roll or MobMoves.Kind.Gaze or MobMoves.Kind.Splash or MobMoves.Kind.Beam or MobMoves.Kind.Puff or MobMoves.Kind.Roots && windupTimer >= curMove.windup)
                 {
                     // a long strike from where it stands; a quake hits what is next to it and sends its waves; a shot flies
-                    if (curMove.kind == MobMoves.Kind.Quake) { if (Near()) Strike(); QuakeWaves(); }
-                    else if (curMove.kind == MobMoves.Kind.Shot) HeadShot(Mathf.Sign(to.x));
+                    if (curMove.kind == MobMoves.Kind.Quake) { if (Close()) Strike(); QuakeWaves(); }
+                    else if (curMove.kind == MobMoves.Kind.Shot) HeadShot(Side());
                     else if (curMove.kind == MobMoves.Kind.WavyShot)
-                        FlyerShot.WavyVolley(transform.position, target, new Color(0.55f, 0.9f, 0.95f), damage * Balance.FlyerShotDamage);
+                        FlyerShot.WavyVolley(transform.position, Aim(), target, new Color(0.55f, 0.9f, 0.95f), damage * Balance.FlyerShotDamage);
                     else if (curMove.kind == MobMoves.Kind.CageDrop) MobCageDrop.Spawn(look, target, damage * 0.6f);
-                    else if (curMove.kind == MobMoves.Kind.Roll) MobRoll.Spawn(look, bodySr.transform, Mathf.Sign(to.x), target, damage * 0.6f);
+                    else if (curMove.kind == MobMoves.Kind.Roll) MobRoll.Spawn(look, bodySr.transform, Side(), target, damage * 0.6f);
                     else if (curMove.kind == MobMoves.Kind.Beam)
                     {
-                        MobBeam.Spawn(look, bodySr.transform, Health, Mathf.Sign(to.x), curMove.max, curMove.air, target, damage * 0.8f);
+                        MobBeam.Spawn(look, bodySr.transform, Health, Side(), curMove.max, curMove.air, target, damage * 0.8f);
                         beamLeft = curMove.air;
                     }
                     else if (curMove.kind == MobMoves.Kind.Splash)
-                        MobPuddle.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Mathf.Sign(to.x) * 1f, 0.9f), target, damage * 0.5f);
+                        MobPuddle.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Side() * 1f, 0.9f), Aim(), target, damage * 0.5f);
                     else if (curMove.kind == MobMoves.Kind.Gaze)
-                        MobGaze.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Mathf.Sign(to.x) * 0.3f, 0.7f), target, damage * 0.5f);
+                        MobGaze.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Side() * 0.3f, 0.7f), Aim(), target, damage * 0.5f);
                     else if (curMove.kind == MobMoves.Kind.Coals)
-                        MobCoals.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Mathf.Sign(to.x) * 0.4f, 0.3f), target, damage * 0.3f);
-                    else if (curMove.kind == MobMoves.Kind.Lob) MobLob.Spawn(look, bodySr.transform, Mathf.Sign(to.x), target, damage * 0.7f, curMove.fireTrail ? damage * 0.3f : 0f);
-                    else if (curMove.kind == MobMoves.Kind.Lasso) MobLasso.Spawn(look, bodySr.transform, Mathf.Sign(to.x), target, damage * 0.4f);
+                        MobCoals.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Side() * 0.4f, 0.3f), Aim(), target, damage * 0.3f);
+                    else if (curMove.kind == MobMoves.Kind.Lob) MobLob.Spawn(look, bodySr.transform, Side(), Aim(), target, damage * 0.7f, curMove.fireTrail ? damage * 0.3f : 0f);
+                    else if (curMove.kind == MobMoves.Kind.Lasso) MobLasso.Spawn(look, bodySr.transform, Side(), Ahead() ? null : Aim(), target, damage * 0.4f);
                     else if (curMove.kind == MobMoves.Kind.Roots) MobRoots.Spawn(look, target, damage * 0.8f);
-                    else if (curMove.kind == MobMoves.Kind.Puff) MobCloud.Puff(look, bodySr.transform.position, Mathf.Sign(to.x), target, damage * 0.35f);
+                    else if (curMove.kind == MobMoves.Kind.Puff) MobCloud.Puff(look, bodySr.transform.position, Side(), target, damage * 0.35f);
                     else if (curMove.kind == MobMoves.Kind.Cloud) MobCloud.Spawn(look, target.transform.position.x, target, damage * 0.35f);
                     else if (curMove.kind == MobMoves.Kind.Scream)
                     {
-                        var mouth = (Vector2)transform.position + new Vector2(Mathf.Sign(to.x) * 0.5f, 0.3f);
+                        var mouth = (Vector2)transform.position + new Vector2(Side() * 0.5f, 0.3f);
                         MobRing.Spawn(look, mouth, curMove.max);
                         if (to.magnitude <= curMove.max + 0.3f)
                         {
@@ -522,7 +530,7 @@ namespace Uncrowned.Enemies
                             else if (status != null) { if (curMove.slow) status.Slow(0.5f, 1.5f); else status.Root(0.6f); }
                         }
                     }
-                    else if (Mathf.Abs(to.x) <= curMove.max + 0.3f && Mathf.Abs(to.y) < 2f)
+                    else if (Ahead() && Mathf.Abs(to.x) <= curMove.max + 0.3f && Mathf.Abs(to.y) < 2f)
                     {
                         float before = target.Current;
                         Strike();
@@ -546,9 +554,10 @@ namespace Uncrowned.Enemies
                     bool flyer = curMove.kind is MobMoves.Kind.Dive or MobMoves.Kind.Swoop;
                     float vmax = flyer ? 20f : 12f;   // a dive covers up to 6 units in 0.3 s
                     // a swoop aims 2.5 units past the hero and flies through him; a leap or dive stops short of him
-                    float aimX = curMove.kind == MobMoves.Kind.Swoop ? to.x + Mathf.Sign(to.x) * 2.5f
-                        : curMove.kind == MobMoves.Kind.Charge ? to.x + Mathf.Sign(to.x) * (curMove.fireTrail ? 3f : 1.5f)   // the burning wolf runs on clear of him
-                        : to.x - Mathf.Sign(to.x) * reach * 0.75f;
+                    float dx = Aim().x - transform.position.x;
+                    float aimX = curMove.kind == MobMoves.Kind.Swoop ? dx + Side() * 2.5f
+                        : curMove.kind == MobMoves.Kind.Charge ? dx + Side() * (curMove.fireTrail ? 3f : 1.5f)   // the burning wolf runs on clear of him
+                        : dx - Side() * reach * 0.75f;
                     if (curMove.kind == MobMoves.Kind.Charge) vmax = curMove.fireTrail ? 20f : 16f;
                     leapVx = Mathf.Clamp(aimX / curMove.air, -vmax, vmax);
                     leapVy = flyer ? Mathf.Clamp((to.y + 0.3f) / curMove.air, -vmax, vmax) : curMove.kind == MobMoves.Kind.Charge ? 0f : 5f;
@@ -559,29 +568,27 @@ namespace Uncrowned.Enemies
                 }
                 else if (curMove == null && windupTimer >= windup)
                 {
-                    // a boss hits only in front of itself
-                    bool ahead = Kind != EnemyKind.Boss || to.x * (bodySr.flipX ? 1f : -1f) > -0.2f;
-                    if (ahead && Mathf.Abs(to.x) <= reach + 0.4f && Mathf.Abs(to.y) < 2f) Strike();
+                    if (Near()) Strike();
                     if (extraHits != null) { hitClock = 0f; nextExtra = 0; }
                     if (look == "living_cage")
                     {
                         // the cage banged down on the floor ahead of him: the ground shakes, dust rolls out from under it
                         GameFeel.Shake(0.18f, 0.2f);
-                        float side = Mathf.Sign(to.x);
+                        float side = Side();
                         MobDust.Spawn(look, new Vector2(transform.position.x + side * 2.1f, bodySr.transform.position.y), 1, 4);
                     }
                     if (look == "eye_hoarder")
                     {
                         // his whole mass drops with the palm: the ground shakes, dust from under him
                         GameFeel.Shake(0.15f, 0.18f);
-                        MobDust.Spawn(look, new Vector2(transform.position.x + Mathf.Sign(to.x) * 0.7f, bodySr.transform.position.y), 4, 4);
+                        MobDust.Spawn(look, new Vector2(transform.position.x + Side() * 0.7f, bodySr.transform.position.y), 4, 4);
                     }
                     if (MobMoves.EchoOf(look) is { } echo)
                     {
                         // it glides back out of its echo, which strikes again where it stood
                         MobEcho.Spawn(look, echo, bodySr, target, damage * 0.6f, reach);
                         driftLeft = 0.35f;
-                        driftDir = -Mathf.Sign(to.x);
+                        driftDir = -Side();
                     }
                     windupTimer = -1f;
                     cooldownTimer = attackCooldown;
@@ -592,6 +599,7 @@ namespace Uncrowned.Enemies
             else if (moves != null && moveTimer <= 0 && cooldownTimer <= 0 && (flying || Mathf.Abs(to.y) < 1.5f)
                      && !FalseWall.Between(transform.position, target.transform.position) && Pick(Mathf.Abs(to.x)) is { } m)   // not through a secret room's wall
             {
+                Face();   // a chained swing may start while the last one still holds its side
                 curMove = m;
                 if (m.max > Balance.RangedFrom) casters[look] = this;
                 windupTimer = 0f;
@@ -599,6 +607,7 @@ namespace Uncrowned.Enemies
             }
             else if (inReach && cooldownTimer <= 0)
             {
+                Face();
                 windupTimer = 0f;
                 ShowFrame(0);
                 anim?.Play(anim.Chain(anim.Strike));

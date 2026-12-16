@@ -216,7 +216,9 @@ namespace Uncrowned.Enemies
         Vector2 from, end;
         int phase;                // 0 flying, 1 pulling, 2 dropped / drawn back
 
-        public static void Spawn(string look, Transform mob, float dir, Health target, float damage)
+        Vector2? miss;            // he got behind the thrower: the noose flies here, ahead of it, and catches nothing
+
+        public static void Spawn(string look, Transform mob, float dir, Vector2? miss, Health target, float damage)
         {
             var sprite = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_0", warnIfMissing: false);
             if (sprite == null || target == null) return;
@@ -224,6 +226,7 @@ namespace Uncrowned.Enemies
             var l = go.AddComponent<MobLasso>();
             l.mob = mob;
             l.dir = dir;
+            l.miss = miss;
             l.target = target;
             l.damage = damage;
             var r = new GameObject("Rope");
@@ -250,11 +253,11 @@ namespace Uncrowned.Enemies
             from = Hand();
             if (phase == 0)
             {
-                end = Vector2.Lerp(from, Chest(), Mathf.Clamp01(age / Fly));
+                end = Vector2.Lerp(from, miss ?? Chest(), Mathf.Clamp01(age / Fly));
                 if (age >= Fly)
                 {
                     bool caught = false;
-                    if (!target.IsDead && Vector2.Distance(end, Chest()) < Catch && CombatUtil.Clear(from, end))
+                    if (miss == null && !target.IsDead && Vector2.Distance(end, Chest()) < Catch && CombatUtil.Clear(from, end))
                     {
                         float before = target.Current;
                         target.TakeDamage(damage, by: by);
@@ -317,7 +320,7 @@ namespace Uncrowned.Enemies
         float fire;   // what the flames it bursts into do a tick, 0 = it does not burst
 
         /// <summary>`fire` over 0: a flask of burning oil (the mob's fx 3; its fx 0-2 are the flames).</summary>
-        public static void Spawn(string look, Transform body, float dir, Health target, float damage, float fire = 0f)
+        public static void Spawn(string look, Transform body, float dir, Vector2 at, Health target, float damage, float fire = 0f)
         {
             var sprite = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_{(fire > 0 ? 3 : 0)}", warnIfMissing: false);
             if (sprite == null || target == null || body == null) return;
@@ -329,9 +332,9 @@ namespace Uncrowned.Enemies
             l.damage = damage;
             l.spin = -dir * 720f;
             // the floor where the hero is, which may be higher or lower than the mob's (the body sprite's pivot is at its feet)
-            float floor = Grounding.Floor(target.transform.position, 12f, out var under) ? under.y : body.position.y;
+            float floor = Grounding.Floor(at, 12f, out var under) ? under.y : body.position.y;
             l.from = (Vector2)body.position + new Vector2(dir * 0.3f, 2.2f);
-            l.to = new Vector2(target.transform.position.x, floor + 0.1f);
+            l.to = new Vector2(at.x, floor + 0.1f);
             go.transform.position = l.from;
             var p = new GameObject("Picture");   // the sprite stands on its bottom row: centre it to spin
             p.transform.SetParent(go.transform, false);
@@ -389,11 +392,11 @@ namespace Uncrowned.Enemies
         Health target;
         float damage, floorY, age, tick, centreX;
 
-        public static void Spawn(string look, Vector2 brazier, Health target, float damage)
+        public static void Spawn(string look, Vector2 brazier, Vector2 at, Health target, float damage)
         {
             var coal = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_0", warnIfMissing: false);
             if (coal == null || target == null) return;
-            var hit = Physics2D.Raycast(target.transform.position, Vector2.down, 12f, 1 << 0);
+            var hit = Physics2D.Raycast(at, Vector2.down, 12f, 1 << 0);
             float floor = hit.collider != null ? hit.point.y : Arena.GroundY;
             var go = new GameObject("Spilled Coals");
             var c = go.AddComponent<MobCoals>();
@@ -403,7 +406,7 @@ namespace Uncrowned.Enemies
             c.damage = damage;
             c.floorY = floor;
             c.from = brazier;
-            c.centreX = Grounding.FitX(target.transform.position.x, floor, 0.8f);
+            c.centreX = Grounding.FitX(at.x, floor, 0.8f);
             c.toX = new[] { c.centreX - 0.6f, c.centreX, c.centreX + 0.6f };
             c.coals = new Transform[3];
             for (int k = 0; k < 3; k++)
@@ -651,7 +654,7 @@ namespace Uncrowned.Enemies
         Vector2 vel;
         float damage, travelled, age;
 
-        public static void Spawn(string look, Vector2 eye, Health target, float damage)
+        public static void Spawn(string look, Vector2 eye, Vector2 at, Health target, float damage)
         {
             var f0 = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_0", warnIfMissing: false);
             if (f0 == null || target == null) return;
@@ -662,8 +665,7 @@ namespace Uncrowned.Enemies
             for (int k = 0; k < 3; k++) g.frames[k] = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_{k}", warnIfMissing: false) ?? f0;
             g.target = target;
             g.damage = damage;
-            var aim = (Vector2)target.transform.position;   // the middle of the hero's body
-            g.vel = (aim - eye).normalized * Speed;
+            g.vel = (at - eye).normalized * Speed;
             var pic = new GameObject("Picture");   // the sprite stands on its bottom row: centre it on the ring
             pic.transform.SetParent(go.transform, false);
             pic.transform.localPosition = new Vector3(0, -f0.rect.height / 2f / ArtKit.PPU, 0);
@@ -722,11 +724,11 @@ namespace Uncrowned.Enemies
         Collider2D body;
         float damage, floorY, centreX, age;
 
-        public static void Spawn(string look, Vector2 basin, Health target, float damage)
+        public static void Spawn(string look, Vector2 basin, Vector2 at, Health target, float damage)
         {
             var drop = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_0", warnIfMissing: false);
             if (drop == null || target == null) return;
-            var hit = Physics2D.Raycast(target.transform.position, Vector2.down, 12f, 1 << 0);
+            var hit = Physics2D.Raycast(at, Vector2.down, 12f, 1 << 0);
             var small = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_4", warnIfMissing: false) ?? drop;
             var go = new GameObject("Acid Tears");
             var p = go.AddComponent<MobPuddle>();
@@ -737,7 +739,7 @@ namespace Uncrowned.Enemies
             p.damage = damage;
             p.floorY = hit.collider != null ? hit.point.y : Arena.GroundY;
             p.from = basin;
-            p.centreX = Grounding.FitX(target.transform.position.x, p.floorY, 0.9f);
+            p.centreX = Grounding.FitX(at.x, p.floorY, 0.9f);
             p.drops = new Transform[5];
             for (int k = 0; k < p.drops.Length; k++)
             {

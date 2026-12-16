@@ -99,8 +99,9 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
 - An item keeps the look it dropped with: raising its level at the Forge does not change the icon.
 - Start: 5000 health, 5 passive points at level 1. Resting: 5 s without taking or dealing a hit, then 10% of
   maximum health a second (`Balance.RestDelay`, `RestRegen`); in a fight only gear and passives regenerate. The first locations fill the hero's empty slots, so he is
-  dressed after location 1 (`Balance.DressDropChance`). Grunts fall to 3-4 blows early and are at full health by 150.
-- A boss's plain swing locks its side when the wind-up starts and hits only in front, so the hero can step behind it.
+  dressed after location 1 (`Balance.DressDropChance`). Grunts fall to 3-4 blows early and are at full health from level 50 (`Balance.MobHealthFull`).
+- Mobs and bosses lock their side when a wind-up starts: plain swings, leaps and throws go only that way, so the hero can
+  step behind them. Rings, waves both ways and what falls from above are not aimed. New moves use `Side()` / `Aim()` in `Enemy.Act`.
 - Esc never leaves to the main menu by itself: in a location, a town and on the world map it opens the pause menu, and
   only its Main Menu tile goes there.
 - Inventory (I): everything can be dragged. Letting go on the empty screen around the windows (or Throw away) puts it on

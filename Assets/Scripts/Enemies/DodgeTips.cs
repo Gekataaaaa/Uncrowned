@@ -14,7 +14,7 @@ namespace Uncrowned.Enemies
         {
             [Kind.Leap] = "Roll as it springs: it comes down where you stand",
             [Kind.Dive] = "Roll as it drops on you",
-            [Kind.Reach] = "Back off as it winds up, or roll through the blow",
+            [Kind.Reach] = "It strikes only ahead: back off or get behind it",
             [Kind.Quake] = "Jump the waves running along the floor",
             [Kind.Shot] = "It flies at head height: roll under it, do not jump",
             [Kind.Cloud] = "Walk out of the cloud, it hurts all the while",
@@ -105,7 +105,7 @@ namespace Uncrowned.Enemies
         {
             if (!boss && KindOf(look, move) is { } kind && Mobs.TryGetValue(kind, out var tip)) return tip;
             if (move != null && Named.TryGetValue(move, out tip)) return tip;
-            return boss ? "It strikes only ahead: get behind it as it winds up" : "Back off as it winds up, or roll through the blow";
+            return "It strikes only ahead: get behind it as it winds up";
         }
     }
 }

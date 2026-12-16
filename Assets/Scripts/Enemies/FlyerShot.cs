@@ -39,10 +39,10 @@ namespace Uncrowned.Enemies
 
         /// <summary>`count` balls flying straight at the hero but weaving up and down about the line, out of step
         /// (the Murmur Moth's Wavy Volley): harder to jump than a straight volley.</summary>
-        public static void WavyVolley(Vector2 from, Health target, Color color, float damage, int count = 3)
+        public static void WavyVolley(Vector2 from, Vector2 at, Health target, Color color, float damage, int count = 3)
         {
             if (target == null) return;
-            Vector2 aim = ((Vector2)target.transform.position - from).normalized;
+            Vector2 aim = (at - from).normalized;
             for (int i = 0; i < count; i++)
             {
                 var s = Spawn(from - aim * i * 0.5f, aim * Speed, target, color, damage);

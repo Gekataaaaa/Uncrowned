@@ -29,10 +29,10 @@ namespace Uncrowned.Core
         public const float MobHealthA = 0.06f, MobHealthB = 0.0105f;
         /// <summary>
         /// Grunts and brutes (not bosses) have this share of their health at level 1, rising evenly to all of it at level
-        /// 150: a grunt falls to 3-4 blows early and is as tough as ever by the last boss (2026-12-15).
+        /// MobHealthFull: a grunt falls to 3-4 blows early and is at its full toughness from there on (2026-12-16: 50, was 150).
         /// </summary>
-        public const float MobHealthEarly = 0.42f;
-        public static float MobHealthShare(int level) => UnityEngine.Mathf.Lerp(MobHealthEarly, 1f, (level - 1) / 149f);
+        public const float MobHealthEarly = 0.42f, MobHealthFull = 50f;
+        public static float MobHealthShare(int level) => UnityEngine.Mathf.Lerp(MobHealthEarly, 1f, (level - 1) / (MobHealthFull - 1f));
         public const float MobDamageA = 0.1f, MobDamageB = 0.0042f;
         /// <summary>Every monster's health and damage on top (2026-12-09): the real passive tree (Tools/tree_build.py) is
         /// far stronger than the averaged one the curves were fitted to; the tree was cut a little, the monsters raised a little.</summary>

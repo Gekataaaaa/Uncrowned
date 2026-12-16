@@ -473,7 +473,7 @@ def fight_hud():
     mob(cv, 1560, "Mobs/drowned_mourner", 17)
     mob(cv, 1330, "Mobs/mother_brood", 18, .8, elite=True)
     mob(cv, 1080, "Mobs/weeping_sentinel", 17, .35, .62)
-    hero(cv, 860, "angry_atkA2")
+    hero(cv, 860, "atkA2")
     text(cv, 1130, 620, "1,284", 48, (255, 236, 160), "c")
     vitals(cv, 6120, 7480, .9, statuses=(("s_warcry", "6", True), ("s_slow", "1.4", False)))
 
@@ -520,9 +520,9 @@ def fight_hud():
 # ------------------------------------------------------------------ 2: the boss fight
 def boss_fight():
     cv = scene("3-3_ThroneRoom", ["0_sky", "1_back", "3_ground"], .8)
-    king = trimmed("Bosses/KingAurelian/idle_p1")
+    king = trimmed("Bosses/KingAurelian/idle/idle_0")
     cv.alpha_composite(big(king, WORLD), (1080, GROUND - king.height * WORLD))
-    hero(cv, 720, "angry_idle0")
+    hero(cv, 720, "idle0")
 
     # nearly dead: the edges of the screen close in, in dithered steps
     v = Image.new("RGBA", (320, 180))
@@ -540,10 +540,10 @@ def boss_fight():
     bar(cv, x, y - 24, w, 48, .63, BOSS, .70)
     put(cv, big(skin("gem"), 5), x + w * .5, y)
     text(cv, x + w * .5, y + 46, "the mantle falls", 32, TEAL, "c")
-    put(cv, big(skin("tree_hex"), 4), x - 14, y - 2)
+    put(cv, big(skin("tree_hex"), 3), x - 14, y - 2)
     cell = Image.new("RGBA", (34, 34), (22, 36, 42, 255))
-    cell.alpha_composite(king.crop((5, 0, 39, 34)), (0, 2))
-    inner = skin("tree_hex_fill").getchannel("A").resize((26, 26), Image.NEAREST)
+    cell.alpha_composite(king.crop((17, 0, 51, 34)), (0, 2))
+    inner = skin("tree_hex").getchannel("A").resize((26, 26), Image.NEAREST)
     m = Image.new("L", (34, 34))
     m.paste(inner, (4, 4))
     cell.putalpha(m)

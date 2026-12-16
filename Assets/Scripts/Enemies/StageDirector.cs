@@ -108,6 +108,7 @@ namespace Uncrowned.Enemies
                         Boss.aggroRange = 999f;
                         if (Boss.TryGetComponent<BossMoves>(out var moves)) moves.minionPool = theme.grunts;
                         GameFeel.Shake(0.25f, 0.4f);
+                        PlayLog.Add("boss");
                     }
                     else if (!HasBoss && px > Layout.exitX - 1f)
                     {
@@ -129,7 +130,10 @@ namespace Uncrowned.Enemies
         void Clear()
         {
             Current = State.Cleared;
-            GameState.MarkCleared(WorldMapData.LocationId(stageId, locationIndex));
+            string id = WorldMapData.LocationId(stageId, locationIndex);
+            GameState.MarkCleared(id);
+            Tries.Cleared(id);
+            PlayLog.Add("clear");
         }
 
         const float PortalHalf = 0.9f;   // half the portal's width, with a little room

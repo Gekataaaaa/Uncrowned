@@ -28,6 +28,7 @@ namespace Uncrowned.UI
         public static void Load(string scene, string number = null, string title = null, string subtitle = null)
         {
             if (active != null) return;
+            if (Core.PlayLog.Stage != null) Core.PlayLog.Add("leave");
             var go = new GameObject("Scene Transition");
             DontDestroyOnLoad(go);
             active = go.AddComponent<SceneTransition>();

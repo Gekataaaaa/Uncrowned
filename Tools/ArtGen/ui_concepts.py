@@ -2,7 +2,8 @@
 Interface ideas as full 1920x1080 mock screens, put together from the game's own sprites, Hollows skin and font.
 Nothing here is loaded by the game: it only reads Assets/Resources and writes to
 
-  Art/Concepts/UI/1_fight_hud.png, 2_boss_fight.png, 3_item_compare.png, 4_map_card.png, 5_death.png, 6_cleared.png
+  Art/Concepts/UI/1_fight_hud.png, 2_boss_fight.png, 3_item_compare.png, 4_map_card.png, 5_death.png, 6_cleared.png,
+  7_town_service.png, 8_death_boss.png
 
 Run:  python Tools/ArtGen/ui_concepts.py [number ...]
 """
@@ -12,6 +13,8 @@ import re
 import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFont
+
+from dodge_icons import draw as dodge
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RES = os.path.join(ROOT, "Assets", "Resources")
@@ -155,7 +158,10 @@ def key(k, s=U):
                 if c:
                     im.putpixel((x, y), c)
         return big(im, s)
-    gl = [GLYPHS[0][k]] if len(k) == 1 and k in GLYPHS[0] else [GLYPHS[1][c] for c in k.upper() if c in GLYPHS[1]]
+    if k == "SPACE":   # the bar's own sign: the small glyphs have no P or A
+        gl = [["#.............#", "#.............#", "###############"]]
+    else:
+        gl = [GLYPHS[0][k]] if len(k) == 1 and k in GLYPHS[0] else [GLYPHS[1][c] for c in k.upper() if c in GLYPHS[1]]
     w, h = sum(len(g[0]) for g in gl) + len(gl) - 1 + 8, 15
     im = Image.new("RGBA", (w, h))
     d = ImageDraw.Draw(im)
@@ -674,33 +680,112 @@ def map_card():
 
 
 # ------------------------------------------------------------------ 5: death
-def death():
+def death(look="Mobs/weeping_sentinel", name="Weeping Sentinel", level="17", blow="Tear of Light", tip="roll", keycap="CTRL",
+          part=.46, best=.31, boss=False):
+    """Pictures for words: who, with what, how to get away from it, how far, and the two ways on."""
     cv = shade(ImageEnhance.Color(scene(*HOLLOWS)).enhance(.35), .45)
-    hero(cv, 460, "angry_death5")
-    mob(cv, 640, "Mobs/weeping_sentinel")
-    x, y, w = 860, 170, 900
-    box(cv, "panel_9s8", x, y, w, 740)
-    ribbon(cv, x + w // 2, y - 40, 620, "YOU HAVE FALLEN", 48)
-    box(cv, "inset_9s4", x + 42, y + 72, 252, 300)
-    put(cv, big(trimmed("Mobs/weeping_sentinel"), 6), x + 168, y + 222)
-    text(cv, x + 330, y + 86, "SLAIN BY", 16, TEAL)
-    text(cv, x + 330, y + 124, "Weeping Sentinel", 48, (255, 150, 140))
-    text(cv, x + 330, y + 168, "level 17", 32, MUTED)
-    text(cv, x + 330, y + 222, "THE LAST BLOWS", 16, TEAL)
-    for i, (n, v) in enumerate((("Spear lunge", 2140), ("Mourner's wail", 1870), ("Thrown tear", 1310))):
-        yy = y + 256 + i * 46
-        ImageDraw.Draw(cv).rectangle([x + 330, yy + 18, x + 330 + int(520 * v / 2140), yy + 22], fill=HP if i == 0 else (110, 40, 46))
-        text(cv, x + 330, yy, n, 32, WHITE if i == 0 else MUTED)
-        text(cv, x + 850, yy, f"{v:,}", 32, (255, 150, 140) if i == 0 else MUTED, "r")
-    divider(cv, x + w // 2, y + 408, w - 100)
-    text(cv, x + w // 2, y + 444, "46% of Weeping Hollows IV behind you", 32, MUTED, "c")
-    bar(cv, x + 130, y + 474, w - 260, 32, .46, XP)
-    put(cv, big(art("WorldMap/Icons/hero_marker"), 3), x + 130 + (w - 260) * .46, y + 484)
-    button(cv, x + w // 2, y + 572, 520, "Rise again for 8", "E", "button_hover_9s5", 84)
-    put(cv, big(skin("i_crystal"), 2), x + w // 2 + width("Rise again for 8") / 2 + 46, y + 570)
-    text(cv, x + w // 2, y + 630, "full health, right here   |   you have 1,836", 16, MUTED, "c")
-    button(cv, x + w // 2, y + 686, 420, "Return to Lastlight")
+    if not boss:
+        hero(cv, 360, "death5")
+        mob(cv, 560, look)
+    purse(cv, 1880, 110)
+    w, h = 660, 640
+    x, y = (W - w) // 2, 200
+    c = x + w // 2
+    box(cv, "panel_9s8", x, y, w, h)
+    ribbon(cv, c, y - 44, 560, name, 48)
+    # who: the picture, his level in its corner
+    box(cv, "inset_9s4", x + 42, y + 72, 270, 250)
+    im = trimmed(look)
+    put(cv, big(im, max(1, min(6, 234 // im.width, 214 // im.height))), x + 177, y + 197)
+    box(cv, "pill_9s7", x + 54, y + 278, 66, 34, 2)
+    text(cv, x + 87, y + 294, level, 32, SOFT, "c")
+    # with what, and the way out of it
+    text(cv, x + 474, y + 100, blow, 32, (255, 150, 140), "c")
+    box(cv, "inset_9s4", x + 342, y + 130, 264, 192)
+    put(cv, big(dodge(tip), 5), x + 474, y + 206)
+    if keycap:
+        put(cv, key(keycap), x + 474, y + 296)
+    # how far: the bar, the best try's mark, what waits at the end
+    bar(cv, x + 60, y + 370, w - 160, 32, part, BOSS if boss else XP)
+    bx = x + 60 + int((w - 160) * best)
+    ImageDraw.Draw(cv).rectangle([bx - 3, y + 366, bx + 3, y + 405], fill=WHITE, outline=INK)
+    if not boss:
+        put(cv, big(art("WorldMap/Icons/hero_marker"), 3), x + 60 + (w - 160) * part, y + 380)
+    put(cv, big(skin("i_skull" if boss else "icon_door"), 3), x + w - 62, y + 386)
+    # up again here, or the town
+    button(cv, c, y + 478, 420, "Revive   7", None, "button_hover_9s5", 84)
+    put(cv, big(skin("i_crystal"), 3), c + width("Revive   7") // 2 + 34, y + 476)
+    button(cv, c, y + 570, 420, "    Lastlight", None, h=66)
+    put(cv, big(skin("icon_town"), 2), c - width("    Lastlight") // 2 + 6, y + 568)
     return cv
+
+
+def death_boss():
+    return death("Mobs/grave_gnawer", "The Grave Gnawer", "10", "Grave Quake", "jump", "SPACE", .12, .34, True)
+
+
+# ------------------------------------------------------------------ 7: a town service with the words taken out
+def service():
+    """The Enchanter: what was said in words (docs: Docs/Screens/npc_Enchanter.png) told by icons and places."""
+    cv = shade(scene(*HOLLOWS), .3)
+    x, y, w, h = 60, 150, 600, 800
+    ribbon(cv, W // 2, 24, 560, "THE ENCHANTER", 48)
+    purse(cv, 420, 70)
+    for px, pw in ((x, w), (x + 630, 520), (x + 1180, 620)):
+        box(cv, "panel_9s8", px, y, pw, h)
+    # the item on the table
+    slot(cv, x + 100, y + 110, "Items/amulet_5_0", "Legendary", 6)
+    text(cv, x + 180, y + 74, "Grasping Bone Talisman", 32, RAR["Legendary"])
+    text(cv, x + 180, y + 108, "of the Hunt", 32, RAR["Legendary"])
+    text(cv, x + 152, y + 158, "11", 16, WHITE, "r")
+    d = ImageDraw.Draw(cv)
+    for k in range(2):   # its sockets
+        d.rectangle([x + 182 + k * 44, y + 134, x + 214 + k * 44, y + 166], fill=INK, outline=TEAL, width=3)
+    divider(cv, x + w // 2, y + 200, w - 90)
+    put(cv, big(skin("i_health"), 3), x + 70, y + 246)
+    text(cv, x + 106, y + 246, "Health", 32, WHITE)
+    text(cv, x + w - 100, y + 246, "+333", 32, WHITE, "r")
+    put(cv, big(skin("i_lock"), 2), x + w - 62, y + 244)   # the first stat stays
+    for i, (ic, n, v) in enumerate((("i_mana", "Mana regen", "+0.4"), ("i_move", "Pickup radius", "+13%"),
+                                    ("i_skull", "Elite damage", "+8%"), ("i_regen", "Health regen", "+22"))):
+        yy = y + 306 + i * 56
+        put(cv, big(skin(ic), 3), x + 70, yy)
+        text(cv, x + 106, yy, n, 32, (150, 200, 255))
+        text(cv, x + w - 100, yy, v, 32, (150, 200, 255), "r")
+        put(cv, ability_roll(), x + w - 62, yy)        # these are re-rolled
+    button(cv, x + w // 2, y + 640, 420, "Enchant", None, "button_hover_9s5", 84)
+    for dx, ic, n, col in ((-90, "i_gold", "130", GOLD), (60, "i_crystal", "4", (209, 168, 255))):
+        put(cv, big(skin(ic), 2), x + w // 2 + dx, y + 716)
+        text(cv, x + w // 2 + dx + 24, y + 716, n, 32, col)
+    # worn: no title, the figure says it
+    put(cv, big(trimmed("Hero/knight_idle0"), 6), x + 890, y + 390)
+    worn = (("helmet_5_0", "Epic"), ("armor_3_0", "Common"), ("gloves_3_0", "Rare"), ("boots_5_0", "Epic"))
+    for i, (ic, r) in enumerate(worn):
+        slot(cv, x + 720, y + 160 + i * 130, f"Items/{ic}", r, 4)
+    for i, (ic, r) in enumerate((("amulet_3_0", "Rare"), ("ring_5_0", "Rare"), ("weapon_3_0", "Epic"))):
+        slot(cv, x + 1060, y + 160 + i * 195, f"Items/{ic}", r, 4)
+    # the bag: cells, and how full it is by the icon
+    names = ["amulet_3_0", "gloves_3_0", "helmet_5_0", "ring_5_0", "weapon_3_0", "boots_5_0", "amulet_5_0"]
+    for i in range(42):
+        cx, cy = x + 1236 + i % 6 * 102, y + 90 + i // 6 * 92
+        if i < 17:
+            slot(cv, cx, cy, "Items/" + names[i * 5 % 7], ("Common", "Rare", "Common", "Epic", "Rare")[i % 5], 4)
+        else:
+            box(cv, "slot_9s4", cx - 42, cy - 42, 84, 84)
+    put(cv, big(skin("icon_bag"), 2), x + 1440, y + h - 52)
+    text(cv, x + 1470, y + h - 52, "17 / 48", 32, MUTED)
+    return cv
+
+
+def ability_roll():
+    """Two little arrows going round: this line is rolled again."""
+    im = Image.new("RGBA", (11, 11))
+    d = ImageDraw.Draw(im)
+    d.arc([1, 1, 9, 9], 200, 340, fill=TEAL)
+    d.arc([1, 1, 9, 9], 20, 160, fill=TEAL)
+    d.polygon([(7, 4), (10, 4), (10, 1)], fill=TEAL)
+    d.polygon([(0, 9), (0, 6), (3, 6)], fill=TEAL)
+    return big(im, 3)
 
 
 # ------------------------------------------------------------------ 6: the location is cleared
@@ -752,7 +837,8 @@ def cleared():
 
 
 SCREENS = [("1_fight_hud", fight_hud), ("2_boss_fight", boss_fight), ("3_item_compare", item_compare),
-           ("4_map_card", map_card), ("5_death", death), ("6_cleared", cleared)]
+           ("4_map_card", map_card), ("5_death", death), ("6_cleared", cleared),
+           ("7_town_service", service), ("8_death_boss", death_boss)]
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

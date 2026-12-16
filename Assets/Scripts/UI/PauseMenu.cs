@@ -103,7 +103,8 @@ namespace Uncrowned.UI
             Tile(g, 0, 2, 4, 1, "Crown Shop", UiKit.Skin("i_crystal"), Crystal,
                 () => { Close(); ShopUi.Open(); }, "Crystals, gold and relics");
             Tile(g, 4, 2, 2, 1, "World Map", UiKit.Skin("icon_map"), Slate,
-                () => { Close(); WorldMapBootstrap.OpenOverlay(); });
+                () => { Close(); WorldMapBootstrap.OpenOverlay(); },
+                enabled: UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != GameState.WorldMapScene);   // already there
             Tile(g, 0, 3, 2, 1, "Journal", UiKit.Skin("icon_scroll"), Slate, ShowJournal,
                 main != null ? main.title : null);
             Tile(g, 2, 3, 1, 1, "To Town", UiKit.Skin("icon_town"), DeepSlate, ReturnToTown,

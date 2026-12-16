@@ -120,12 +120,14 @@ namespace Uncrowned.Core
             PlayerPrefs.DeleteKey(K("uncrowned.difficulty"));
             PlayerPrefs.DeleteKey(K("uncrowned.maxdifficulty"));   // (old saves)
             PlayerPrefs.DeleteKey(K("uncrowned.scrap"));
+            Tries.Reset();
             Items.ItemDrop.ForgetCrown();
             Story.Quests.ResetAll();
             foreach (Player.Potion p in System.Enum.GetValues(typeof(Player.Potion))) PlayerPrefs.DeleteKey(K("uncrowned.potion." + p.ToString().ToLowerInvariant()));
             Items.Inventory.Reset();
             Player.HeroProgress.Reset();
             PlayerPrefs.SetInt(K(SaveKey), 1);
+            PlayLog.Add("newgame");
             SaveSlots.Touch(force: true);
             PlayerPrefs.Save();
         }

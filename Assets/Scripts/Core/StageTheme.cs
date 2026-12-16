@@ -98,7 +98,7 @@ namespace Uncrowned.Core
                 folder = "Backgrounds/2-1_AshenWilds",
                 groundProps = new[] { new PropArt("Backgrounds/Props/charred_stump"), new PropArt("Backgrounds/Props/ember_pile") },
                 wallProp = new PropArt("Backgrounds/Props/burnt_tree"),
-                grunts = new[] { "cinder_wolf", "ash_wraith", "scorched_deserter" },
+                grunts = new[] { "cinder_wolf", "ash_wraith", "scorched_deserter", "smoulder_spore" },
                 brute = "ember_treant",
                 boss = "ashen_stag",
                 bossName = "The Ashen Stag",

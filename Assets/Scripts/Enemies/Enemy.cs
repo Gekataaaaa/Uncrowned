@@ -484,7 +484,7 @@ namespace Uncrowned.Enemies
             if (windupTimer >= 0)
             {
                 windupTimer += Time.deltaTime;
-                if (curMove != null && curMove.kind is MobMoves.Kind.Reach or MobMoves.Kind.Quake or MobMoves.Kind.Shot or MobMoves.Kind.Cloud or MobMoves.Kind.WavyShot or MobMoves.Kind.Scream or MobMoves.Kind.Lasso or MobMoves.Kind.Lob or MobMoves.Kind.Coals or MobMoves.Kind.CageDrop or MobMoves.Kind.Roll or MobMoves.Kind.Gaze or MobMoves.Kind.Splash or MobMoves.Kind.Beam or MobMoves.Kind.Puff && windupTimer >= curMove.windup)
+                if (curMove != null && curMove.kind is MobMoves.Kind.Reach or MobMoves.Kind.Quake or MobMoves.Kind.Shot or MobMoves.Kind.Cloud or MobMoves.Kind.WavyShot or MobMoves.Kind.Scream or MobMoves.Kind.Lasso or MobMoves.Kind.Lob or MobMoves.Kind.Coals or MobMoves.Kind.CageDrop or MobMoves.Kind.Roll or MobMoves.Kind.Gaze or MobMoves.Kind.Splash or MobMoves.Kind.Beam or MobMoves.Kind.Puff or MobMoves.Kind.Roots && windupTimer >= curMove.windup)
                 {
                     // a long strike from where it stands; a quake hits what is next to it and sends its waves; a shot flies
                     if (curMove.kind == MobMoves.Kind.Quake) { if (Near()) Strike(); QuakeWaves(); }
@@ -506,6 +506,7 @@ namespace Uncrowned.Enemies
                         MobCoals.Spawn(look, (Vector2)bodySr.transform.position + new Vector2(Mathf.Sign(to.x) * 0.4f, 0.3f), target, damage * 0.3f);
                     else if (curMove.kind == MobMoves.Kind.Lob) MobLob.Spawn(look, bodySr.transform, Mathf.Sign(to.x), target, damage * 0.7f, curMove.fireTrail ? damage * 0.3f : 0f);
                     else if (curMove.kind == MobMoves.Kind.Lasso) MobLasso.Spawn(look, bodySr.transform, Mathf.Sign(to.x), target, damage * 0.4f);
+                    else if (curMove.kind == MobMoves.Kind.Roots) MobRoots.Spawn(look, target, damage * 0.8f);
                     else if (curMove.kind == MobMoves.Kind.Puff) MobCloud.Puff(look, bodySr.transform.position, Mathf.Sign(to.x), target, damage * 0.35f);
                     else if (curMove.kind == MobMoves.Kind.Cloud) MobCloud.Spawn(look, target.transform.position.x, target, damage * 0.35f);
                     else if (curMove.kind == MobMoves.Kind.Scream)

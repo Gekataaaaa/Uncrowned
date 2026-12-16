@@ -9,8 +9,6 @@ namespace Uncrowned.Enemies
     {
         public static readonly Dictionary<string, int> BelowFeet = new()
         {
-            ["scorched_deserter"] = 0,
-            ["ember_treant"] = 0,
             ["hollow_legionnaire"] = 0,
             ["carrion_crow"] = 8,
             ["trench_rat"] = 0,

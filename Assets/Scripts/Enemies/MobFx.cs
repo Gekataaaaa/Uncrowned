@@ -57,7 +57,7 @@ namespace Uncrowned.Enemies
             transform.position = new Vector3(Mathf.Lerp(startX, endX, 1f - Mathf.Pow(1f - Mathf.Clamp01(age / Sink), 2f)), y, 0);
             sr.sprite = frames[(int)(age * 8) % frames.Length];
             float a = age < 0.2f ? age / 0.2f : age > Sink + Hang ? 1f - (age - Sink - Hang) / Fade : 1f;
-            sr.color = new Color(1, 1, 1, Mathf.Clamp01(a) * 0.9f);
+            sr.color = new Color(1, 1, 1, Mathf.Clamp01(a) * (startY > floorY ? 0.9f : 0.6f));   // breathed ash is thin: the fight shows through
             if (age > Sink + Hang + Fade) { Destroy(gameObject); return; }
             if (target == null || target.IsDead || age > Sink + Hang) return;
             if ((tick -= Time.deltaTime) > 0) return;
@@ -1133,6 +1133,71 @@ namespace Uncrowned.Enemies
             if (i >= frames.Length) { Destroy(gameObject); return; }
             sr.sprite = frames[i];
             glow.intensity = 2.2f * (1f - i / (float)frames.Length);
+        }
+    }
+
+    /// <summary>
+    /// The Ember Treant's Burning Roots (MobMoves.Kind.Roots): the floor cracks under the hero for `Warn` seconds (the mob's
+    /// fx 0-1, embers glowing in the cracks), then three roots burst out of it (fx 2-5) and hurt him once if he is still
+    /// standing there; they hold a moment and sink back.
+    /// </summary>
+    public class MobRoots : MonoBehaviour
+    {
+        readonly Blow by = Blow.Acting;   // who threw it
+        const float Warn = 0.6f, Rise = 0.06f, Hold = 0.45f, Sink = 0.12f, HalfWidth = 1f, Height = 1.7f;
+
+        Sprite[] pics;
+        SpriteRenderer sr;
+        Light2D glow;
+        Health target;
+        Collider2D body;
+        float damage, age;
+        bool burst;
+
+        public static void Spawn(string look, Health target, float damage)
+        {
+            if (target == null || !Grounding.Floor(target.transform.position, 12f, out var floor)) return;
+            var pics = new Sprite[6];
+            for (int k = 0; k < 6; k++) pics[k] = ArtKit.Sprite($"Mobs/Anim/{look}/fx/{look}_fx_{k}", warnIfMissing: false);
+            if (pics[0] == null) return;
+            var go = new GameObject("Roots");
+            go.transform.position = new Vector3(Grounding.FitX(floor.x, floor.y, 0.9f), floor.y - 0.06f, 0);
+            var r = go.AddComponent<MobRoots>();
+            r.pics = pics;
+            r.sr = SpriteFactory.AddRenderer(go, pics[0], Color.white, 17);
+            r.target = target;
+            r.body = target.GetComponent<Collider2D>();
+            r.damage = damage;
+            r.glow = go.AddComponent<Light2D>();
+            r.glow.lightType = Light2D.LightType.Point;
+            r.glow.color = new Color(1f, 0.5f, 0.2f);
+            r.glow.pointLightOuterRadius = 1.8f;
+            r.glow.falloffIntensity = 0.6f;
+        }
+
+        void Update()
+        {
+            age += Time.deltaTime;
+            if (age < Warn)
+            {
+                sr.sprite = pics[age < Warn * 0.4f ? 0 : 1];
+                glow.intensity = 1.1f * age / Warn;
+                return;
+            }
+            float t = age - Warn;
+            if (!burst)
+            {
+                burst = true;
+                GameFeel.Shake(0.12f, 0.14f);
+                if (target != null && !target.IsDead && !target.Invulnerable)
+                {
+                    float up = (body != null ? body.bounds.min.y : target.transform.position.y - 0.9f) - transform.position.y;
+                    if (Mathf.Abs(target.transform.position.x - transform.position.x) < HalfWidth && up > -0.4f && up < Height) target.TakeDamage(damage, by: by);
+                }
+            }
+            if (t > Rise + Hold + Sink) { Destroy(gameObject); return; }
+            sr.sprite = pics[t < Rise ? 2 : t < Rise + 0.12f ? 3 : t < Rise + Hold ? 4 : 5];
+            glow.intensity = 1.1f * (1f - t / (Rise + Hold + Sink));
         }
     }
 }

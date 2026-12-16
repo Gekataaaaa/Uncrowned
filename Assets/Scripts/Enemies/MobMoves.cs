@@ -62,6 +62,9 @@ namespace Uncrowned.Enemies
             /// <summary>A breath of hot ash (MobCloud.Puff): the cloud rolls out ahead of the mob and hangs there, hurting
             /// the hero while he stays in it.</summary>
             Puff,
+            /// <summary>Roots out of the ground under the hero (MobRoots): the floor cracks where he stands, a moment later
+            /// they burst up and hurt whoever is still there.</summary>
+            Roots,
         }
 
         public class Move
@@ -161,6 +164,9 @@ namespace Uncrowned.Enemies
             // Smouldering Sporeling: its plain swing is the Cap Butt; up to 2.8 units it swells up 0.6 s and breathes out a
             // cloud of hot ash. Dead, it swells for a second and bursts (MobBurst): run.
             ["smoulder_spore"] = new[] { new Move { anim = "puff", name = "Ash Breath", kind = Kind.Puff, min = 0f, max = 2.8f, cooldown = 6f, windup = 0.6f } },
+            // Ember Treant (heavy): its plain swing is the Branch Sweep (reach 2.2); from 1.5-8 units it pushes its hands into
+            // the ground 0.8 s and its Roots burst up where the hero stands, the floor cracking 0.6 s before.
+            ["ember_treant"] = new[] { new Move { anim = "roots", name = "Burning Roots", kind = Kind.Roots, min = 1.5f, max = 8f, cooldown = 6f, windup = 0.8f } },
             ["chainbound_ghoul"] = new[] { new Move { anim = "lash", name = "Chain Lash", kind = Kind.Reach, min = 1.8f, max = 3.2f, cooldown = 3f, windup = 0.6f } },
         };
 
@@ -181,6 +187,7 @@ namespace Uncrowned.Enemies
             ["living_cage"] = 2.4f,
             ["spine_crawler"] = 1.8f,
             ["eye_hoarder"] = 2f,
+            ["ember_treant"] = 2.2f,
         };
 
         /// <summary>What the death screen calls a mob's plain swing; "Strike" for the rest.</summary>
@@ -190,9 +197,17 @@ namespace Uncrowned.Enemies
             ["brazier_imp"] = "Brazier Bash", ["escaped_prisoner"] = "Shackle Flail", ["brander"] = "Iron Thrust",
             ["turnkey"] = "Cudgel", ["abyss_bellringer"] = "Bell Slam", ["bridge_hanged"] = "Rope Lash",
             ["eye_courtier"] = "Platter Swipe", ["lidless_eye"] = "Ram", ["spine_crawler"] = "Tail Lash",
-            ["tear_bearer"] = "Basin Bash", ["cinder_wolf"] = "Bite", ["smoulder_spore"] = "Cap Butt", ["scorched_deserter"] = "Broken Blade", ["ash_wraith"] = "Ashen Touch", ["eye_hoarder"] = "Palm Slam",
+            ["tear_bearer"] = "Basin Bash", ["cinder_wolf"] = "Bite", ["ember_treant"] = "Branch Sweep", ["smoulder_spore"] = "Cap Butt", ["scorched_deserter"] = "Broken Blade", ["ash_wraith"] = "Ashen Touch", ["eye_hoarder"] = "Palm Slam",
         };
         public static string SwingOf(string look) => look != null && Swings.TryGetValue(look, out var s) ? s : "Strike";
+
+        /// <summary>What kind of move `name` is for this mob, null for a plain swing (DodgeTips).</summary>
+        public static Kind? KindOf(string look, string name)
+        {
+            if (look != null && Table.TryGetValue(look, out var moves))
+                foreach (var m in moves) if (m.name == name) return m.kind;
+            return null;
+        }
 
         /// <summary>"weeping_sentinel" as the player reads it.</summary>
         public static string NameOf(string look) => look == "mother_brood" ? "Mother's Brood"

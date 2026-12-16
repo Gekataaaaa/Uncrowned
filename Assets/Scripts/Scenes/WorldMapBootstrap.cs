@@ -105,9 +105,9 @@ namespace Uncrowned.Scenes
             regionHeader = UiKit.Banner(root, "", new Vector2(0.5f, 1), new Vector2(-PanelCover / 2f, -52), 640, 28);
 
             BuildPanel(root);
-            // No buttons or purse on the map: Esc (main menu / back), I, K and M work from the keyboard.
+            // No buttons or purse on the map: Esc (pause menu / back), I, K and M work from the keyboard.
             if (overlay) UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), CloseOverlay);
-            var hint = UiKit.Text(root, "Drag - move the map   |   Wheel - zoom   |   Enter - play   |   I - inventory   |   K - passives   |   " + (overlay ? "M - back" : "Esc - main menu"), 20,
+            var hint = UiKit.Text(root, "Drag - move the map   |   Wheel - zoom   |   Enter - play   |   I - inventory   |   K - passives   |   " + (overlay ? "M - back" : "Esc - menu"), 20,
                 new Vector2(0.5f, 0), new Vector2(-PanelCover / 2f, 30), new Vector2(1200, 30), color: UiKit.Muted);
             hint.horizontalOverflow = HorizontalWrapMode.Overflow;   // one line, at any UI scale step
             TextPlate.Add(hint);
@@ -399,7 +399,7 @@ namespace Uncrowned.Scenes
                     return;
                 }
             }
-            else if (kb.escapeKey.wasPressedThisFrame) SceneTransition.Load(GameState.MainMenuScene);
+            else if (kb.escapeKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame) { PauseMenu.Open(); return; }
             if (kb.enterKey.wasPressedThisFrame && enterButton.interactable) Enter();
             Vector2 move = Vector2.zero;
             if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x += 1;

@@ -29,6 +29,8 @@ namespace Uncrowned.UI
         float deadFor;
 
         Transform story;   // the part about this death, built anew each time
+        Tries.Entry before;   // this location's falls before this one, null for the first
+        string Place => WorldMapData.LocationId(zone, location);
         StageDirector stage;
 
         struct Struck { public string look, name, move; public int level; public float amount; }
@@ -61,9 +63,9 @@ namespace Uncrowned.UI
             root.SetParent(transform, false);
             var shade = UiKit.Image(root, "Shade", new Color(0.02f, 0, 0.03f, 0.55f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4000, 3000));
             panel = shade.gameObject;
-            var frame = UiKit.Frame(shade.transform, "Panel", new Vector2(0.5f, 0.5f), new Vector2(0, 10), new Vector2(900, 740)).transform;
+            var frame = UiKit.Frame(shade.transform, "Panel", new Vector2(0.5f, 0.5f), new Vector2(0, 10), new Vector2(900, 820)).transform;
             UiKit.Banner(frame, "YOU HAVE FALLEN", new Vector2(0.5f, 1), new Vector2(0, 0), 620, 48);
-            story = UiKit.Rect(frame, "Story", new Vector2(0.5f, 1), new Vector2(0, -260), new Vector2(900, 520));
+            story = UiKit.Rect(frame, "Story", new Vector2(0.5f, 1), new Vector2(0, -300), new Vector2(900, 600));
             reviveButton = UiKit.Button(frame, "", new Vector2(0.5f, 0), new Vector2(0, 168), new Vector2(520, 84), Revive, 32);
             reviveLabel = reviveButton.GetComponentInChildren<Text>();
             reviveLabel.supportRichText = true;
@@ -75,9 +77,21 @@ namespace Uncrowned.UI
             if (hero != null)
             {
                 hero.Struck += Remember;
+                hero.Died += Fell;
                 hero.Revived += blows.Clear;
             }
             panel.SetActive(false);
+        }
+
+        bool InBossFight => stage != null && stage.Current == StageDirector.State.BossFight && stage.Boss != null;
+        float BossLeft => stage.Boss.Health.Current / stage.Boss.Health.max;
+
+        void Fell()
+        {
+            var last = blows.Count > 0 ? blows[^1] : default;
+            // come in from the far end, the road behind him says nothing about how far he got
+            int falls = stage == null ? 0 : Tries.Fell(Place, stage.FromExit ? -1f : stage.Progress, InBossFight ? BossLeft : 2f, out before).deaths;
+            PlayLog.Add("death", last.look, last.move, falls);
         }
 
         void Update()
@@ -176,18 +190,44 @@ namespace Uncrowned.UI
 
             UiKit.Divider(story, left, new Vector2(450, -408), 800);
             if (stage == null || stage.Layout == null) return;
-            bool boss = stage.Current == StageDirector.State.BossFight && stage.Boss != null;
-            float part = boss ? stage.Boss.Health.Current / stage.Boss.Health.max : stage.Progress;
+            bool boss = InBossFight;
+            float part = boss ? BossLeft : stage.Progress;
             int pct = boss ? Mathf.CeilToInt(part * 100) : Mathf.FloorToInt(part * 100);
-            var road = Line(boss ? $"{stage.bossName} had {pct}% health left" : $"{pct}% of {stage.LocationLabel} behind you", 32, 50, -442, 800, TextAnchor.MiddleCenter, UiKit.Muted);
+            if (last.move != null)
+            {
+                var tip = Line(DodgeTips.For(last.look, last.move, last.look == stage.theme.boss), 32, 50, -442, 800, TextAnchor.MiddleCenter, UiKit.Accent);
+                tip.resizeTextForBestFit = true;
+                tip.resizeTextMaxSize = 32;
+                tip.resizeTextMinSize = 16;
+            }
+            var road = Line(boss ? $"{stage.bossName} had {pct}% health left" : $"{pct}% of {stage.LocationLabel} behind you", 32, 50, -488, 800, TextAnchor.MiddleCenter, UiKit.Muted);
             road.resizeTextForBestFit = true;
             road.resizeTextMaxSize = 32;
             road.resizeTextMinSize = 16;
-            var strip = Hud.Bar(story, "Road", left, new Vector2(450, -484), new Vector2(640, 32), boss ? Hud.BossColor : Hud.XpColor, out var fill);
+            var strip = Hud.Bar(story, "Road", left, new Vector2(450, -530), new Vector2(640, 32), boss ? Hud.BossColor : Hud.XpColor, out var fill);
             fill.fillAmount = part;
+            float best = before == null ? -1f : boss ? before.bossLeft : before.road;
+            if (best > 0f && best <= 1f)
+            {
+                // a mark where the best try before this one ended
+                UiKit.Image(strip.transform, "Best", Color.white, new Vector2(0, 0.5f), new Vector2(best * 640f, 0), new Vector2(4, 32)).raycastTarget = false;
+            }
+            string than = Versus(boss, part, best);
+            if (than != null) Line(than, 16, 50, -570, 800, TextAnchor.MiddleCenter, UiKit.Accent);
             if (!boss)
                 UiKit.Image(strip.transform, "Hero", Color.white, new Vector2(0, 0.5f), new Vector2(part * 640f, 6), new Vector2(33, 39),
                     ArtKit.Sprite("WorldMap/Icons/hero_marker")).raycastTarget = false;
+        }
+
+        /// <summary>This try beside the best one before it: "best" is the boss's health left or the share of the road.</summary>
+        string Versus(bool boss, float now, float best)
+        {
+            if (before == null || stage.FromExit) return null;
+            if (boss && best > 1f) return "Your first try that reached the boss";
+            if (!boss && before.bossLeft <= 1f) return "Your best try reached the boss";
+            int was = boss ? Mathf.CeilToInt(best * 100) : Mathf.FloorToInt(best * 100), is_ = boss ? Mathf.CeilToInt(now * 100) : Mathf.FloorToInt(now * 100);
+            bool better = boss ? is_ < was : is_ > was;
+            return better ? $"Your best try here! Before: {was}%" : $"Your best try: {was}%";
         }
 
         void Revive()
@@ -196,6 +236,7 @@ namespace Uncrowned.UI
             if (!hero.IsDead || GameState.Crystals < price) return;
             if (price == 0) rebirthUsed = true;
             else { GameState.Crystals -= price; revives++; }
+            PlayLog.Add("revive", n: price);
             hero.Revive();
             StartCoroutine(Shield());
         }

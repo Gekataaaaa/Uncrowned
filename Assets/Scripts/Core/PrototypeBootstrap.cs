@@ -49,6 +49,8 @@ namespace Uncrowned.Core
             stage.theme = theme;
             if (Levels.ZoneScenery.Has(stage.stageId)) theme.folder = Levels.ZoneScenery.Folder(stage.stageId, stage.locationIndex);   // each location is its own room
             stage.Init();
+            PlayLog.Stage = stage;
+            PlayLog.Add("enter");
 
             var layout = stage.Layout;
             float end = layout.length;

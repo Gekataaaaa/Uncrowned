@@ -3853,13 +3853,13 @@ def spore_frame(p=SPORE_IDLE, W=SPW, ox=0):
 BARK = ramp("#a88870", "#74594c", "#4a3834")
 BARK_FAR = ramp("#74594c", "#584440", "#3a2d2e")
 HEART = ramp("#6c3a2c", "#4a2a28", "#321e22")       # burnt wood round the hollow
-ETW, ETH = 56, 60        # the still sprite; body column 28, floor row 59
+ETW, ETH = 64, 60        # the still sprite; body column 34, floor row 59
 
 TREANT_IDLE = dict(
     dx=0, bob=0,          # the trunk and all that grows on it
     lean=0,               # its top carried forward (pixels, + back); the roots stay
-    near_elbow=(45, 36), near_hand=(37, 46),
-    far_elbow=(9, 33), far_hand=(7, 44),
+    near_elbow=(49, 37), near_hand=(41, 47),
+    far_elbow=(7, 34), far_hand=(4, 45),
     near_spread=1, far_spread=0,          # the twig fingers opened (pixels)
     roots=(0, 0, 0),      # the front, middle and back root: shifted along the floor
     lift=(0, 0, 0),       # and lifted
@@ -3879,7 +3879,7 @@ def treant_frame(p=TREANT_IDLE, W=ETW, ox=0):
     rng = random.Random(21)
 
     def T(x, y):
-        return (rnd(x + ox), rnd(y + top))
+        return (rnd(x + 6 + ox), rnd(y + top))
 
     def U(x, y):   # the trunk bends from the roots up
         k = max(0.0, min(1.0, (50 - y) / 34))
@@ -3910,55 +3910,55 @@ def treant_frame(p=TREANT_IDLE, W=ETW, ox=0):
 
     ne, nh, fe, fh = U(*p["near_elbow"]), U(*p["near_hand"]), U(*p["far_elbow"]), U(*p["far_hand"])
 
-    def trunk(t):   # flaring at the foot, waisted, knotted at the shoulders, snapped off at the top in splinters
-        t.poly([U(14, 50), U(17, 43), U(18.5, 36), U(16.5, 29), U(17, 22), U(19, 17), U(20, 11), U(22.5, 14), U(24, 9), U(27, 14), U(30, 12), U(32, 16),
-                U(35, 13), U(36.5, 19), U(39, 25), U(38.5, 32), U(36.5, 38), U(38, 44), U(42, 50), U(34, 52), U(22, 52)], BARK)
+    o = p["maw"]
 
-    def hollow(t):   # the burnt-out mouth, wider when it roars
-        o = p["maw"]
-        t.poly([U(20.5, 31 - o), U(23, 32.5 - o), U(26, 31 - o), U(30, 32 - o), U(31.5, 34), U(30, 36 + o * 2), U(27, 35.5 + o * 3), U(24, 37 + o * 3), U(21.5, 35.5 + o * 2)], HEART)
+    def trunk(t):
+        t.poly([U(14, 50), U(17, 43), U(18.5, 36), U(15, 30), U(15, 22), U(18, 17), U(19, 11), U(21.5, 14), U(23, 9), U(26, 14), U(29, 12), U(31, 16),
+                U(34, 13), U(36.5, 19), U(40, 25), U(40, 32), U(37.5, 38), U(38, 44), U(42, 50), U(34, 52), U(22, 52)], BARK)
 
-    crown_f = limb([U(21, 17), U(17, 9), U(12, 5)], 2.6, 1.0, BARK_FAR, [(U(17, 9), U(17, 1), 1.2), (U(14, 6.5), U(8, 8), 1.0)])
-    crown_n = limb([U(33, 18), U(38, 10), U(37, 3)], 3.2, 1.2, BARK, [(U(38, 10), U(45, 5), 1.5), (U(42, 7), U(46, 10), 1.0), (U(38, 6), U(33, 1), 1.0)])
-    farm = limb([U(19, 26), fe, fh], 3.2, 1.8, BARK_FAR, hand(fh, fe, p["far_spread"], BARK_FAR))
-    narm = limb([U(36, 25), ne, nh], 5.2, 3.0, BARK, hand(nh, ne, p["near_spread"], BARK) + [(ne, (ne[0] + 5, ne[1] - 4), 1.6)])   # a snag at the elbow
+    def hollow(t):
+        t.poly([U(17, 31 - o), U(19.5, 32.5 - o), U(22.5, 31 - o), U(26.5, 32 - o), U(28.5, 34), U(27, 36 + o * 2), U(24, 35.5 + o * 3), U(21, 37 + o * 3), U(18, 35.5 + o * 2)], HEART)
+
+    crown_f = limb([U(20, 17), U(18, 9), U(13, 5)], 2.6, 1.0, BARK_FAR, [(U(18, 9), U(20, 1), 1.2), (U(15, 6.5), U(9, 8), 1.0)])
+    crown_n = limb([U(31, 19), U(37, 11), U(37, 4)], 3.2, 1.2, BARK, [(U(37, 11), U(45, 7), 1.5), (U(42, 8.5), U(47, 11), 1.0), (U(37, 7), U(32, 2), 1.0)])
+    farm = limb([U(18, 26), fe, fh], 3.2, 1.8, BARK_FAR, hand(fh, fe, p["far_spread"], BARK_FAR))
+    narm = limb([U(39.5, 27), ne, nh], 4.8, 2.8, BARK, hand(nh, ne, p["near_spread"], BARK) + [(ne, (ne[0] + 5, ne[1] - 4), 1.6)])   # a snag at the elbow
 
     img = Image.new("RGBA", (W, ETH + top))
     for fn in (farm, crown_f, root(1, 27, 29, BARK_FAR), root(0, 19, 9, BARK), root(2, 36, 47, BARK), trunk, crown_n):
         img = tpart(img, fn, T)
     m = TDraw(img, T)
-    for pts in ((U(20, 40), U(21, 46)), (U(26, 42), U(25, 48)), (U(31, 39), U(32, 45)), (U(34, 21), U(35, 28)), (U(28, 16), U(28, 20)), (U(22, 16), U(21, 20)), (U(35, 43), U(37, 48))):
+    for pts in ((U(27, 43), U(26, 49)), (U(32, 42), U(33, 48)), (U(27, 16), U(27, 20)), (U(20, 16), U(20, 19)), (U(34, 20), U(35, 23))):
         m.line(pts, RAMPS[BARK][2])                         # the grain of the bark, broken
         m.point((pts[0][0] - 1, pts[0][1] + 1), RAMPS[BARK][0])
     img = tpart(img, hollow, T, outline=False)
     m = TDraw(img, T)
-    g, o = p["glow"], p["maw"]
+    g = p["glow"]
     H0, H2 = RAMPS[HOT][0], RAMPS[HOT][2]
-    for x, w in ((21, 3), (28, 3)):                          # the eyes: burnt knots, an ember deep in each, heavy brows
-        m.rectangle((*U(x, 24), *U(x + w, 26)), RAMPS[HEART][2])
+    for x in (17, 25):
+        m.rectangle((*U(x, 24), *U(x + 3, 26)), RAMPS[HEART][2])
         if g:
             m.line([U(x + 1, 25), U(x + 2, 25)], H0); m.point(U(x + 1, 26), HOT)
-            if g == 2:
-                m.line([U(x + 1, 24), U(x + 2, 24)], HOT)
-    m.line([U(19, 22), U(24, 24)], OUT); m.line([U(27, 24), U(32, 22)], OUT)
-    m.line([U(19, 21), U(23, 22.6)], RAMPS[BARK][0]); m.line([U(28, 22.6), U(32, 21)], RAMPS[BARK][0])
+    m.line([U(15, 22), U(20, 24)], OUT); m.line([U(24, 24), U(30, 22)], OUT)
+    m.line([U(15, 21), U(19, 22.6)], RAMPS[BARK][0]); m.line([U(25, 22.6), U(30, 21)], RAMPS[BARK][0])
+    m.line([U(21, 25), U(21, 28)], RAMPS[BARK][2]); m.point(U(22, 28), RAMPS[BARK][0])
     if g:   # the fire in the hollow: tongues off its floor
-        for k, x in enumerate(range(22, 31)):
-            fl = 35 + o * 2 + (1 if 23 <= x <= 25 else 0)
+        for k, x in enumerate(range(18, 28)):
+            fl = 35 + o * 2 + (1 if 20 <= x <= 22 else 0)
             h = (1 + (k * 2 + p["phase"]) % 3) + o * 2 + (g - 1)
             for q in range(h):
                 if fl - q >= 33 - o:
                     m.point(U(x, fl - q), H0 if q == 0 else HOT if q < h - 1 else H2)
-        for pts in ((U(24, 39 + o * 3), U(23, 43), U(25, 46)), (U(34, 31), U(35, 35)), (U(17.5, 30), U(18.5, 33))):   # cracks
+        for pts in ((U(22, 41 + o * 2), U(21, 44), U(23, 48)), (U(33, 28), U(34, 32), U(33, 35)), (U(35, 44), U(36, 47))):   # cracks
             m.line(pts, HOT if (p["phase"] + len(pts)) % 3 or g == 2 else H2)
             m.point(pts[len(pts) // 2], H0)
     img = tpart(img, narm, T)
     m = TDraw(img, T)
-    mid = ((U(36, 25)[0] + ne[0]) / 2, (U(36, 25)[1] + ne[1]) / 2)
+    mid = ((U(39.5, 27)[0] + ne[0]) / 2, (U(39.5, 27)[1] + ne[1]) / 2)
     m.line([mid, (mid[0] + 2, mid[1] + 4)], RAMPS[BARK][2])
     if g:
         m.line([(ne[0] - 1, ne[1] + 2), (ne[0] - 2, ne[1] + 5)], HOT); m.point((ne[0] - 2, ne[1] + 3), H0)
-        for x, y in (U(12, 5), U(17, 1), U(37, 3), U(45, 5)):      # the ends of the crown still smoulder
+        for x, y in (U(13, 5), U(20, 1), U(37, 4), U(45, 7)):      # the ends of the crown still smoulder
             m.point((x, y), H0 if p["phase"] % 2 else HOT); m.point((x, y - 1), HOT if p["phase"] % 2 else H2)
     # ash on the upward faces of the bark
     a = np.array(img)
@@ -5257,6 +5257,77 @@ def spore_fx():
     return out
 
 
+# Ember Treant: every arm pose keeps its bones (near 13.5 + 12.5, far 13.5 + 11.5 px); only the trunk bends.
+_ET_BACK = dict(dx=2, lean=3, near_elbow=(51, 34), near_hand=(60, 26), near_spread=2, far_elbow=(6, 33), far_hand=(1, 43), maw=1, glow=2)
+_ET_SWEPT = dict(dx=-7, lean=-4, near_elbow=(34, 39.5), near_hand=(22, 46), near_spread=3, far_elbow=(8, 35), far_hand=(8, 46),
+                 maw=1, glow=2, roots=(-7, -2, 1))
+_ET_PLANT = dict(bob=4, lean=-4, near_elbow=(49, 37), near_hand=(47, 49), near_spread=2, far_elbow=(8, 35), far_hand=(6, 47), far_spread=2, glow=2)
+_ET_DEAD = dict(bob=14, lean=-4, near_elbow=(50, 35), near_hand=(42, 44), far_elbow=(7, 33), far_hand=(-1, 42), near_spread=2, glow=0,
+                roots=(-4, 0, 4))
+
+
+def _et_walk(i):
+    """Three roots for legs: the front and the back one step together, the middle one between them."""
+    a, b_ = _steps(-2, -2, 0)[i]
+    return dict(roots=(a[0], b_[0], a[0]), lift=(-a[1] * 2, -b_[1] * 2, -a[1] * 2), bob=[0, -1, 0, 0, -1, 0][i], phase=i,
+                near_hand=(41 + [0, 1, 2, 1, 0, -1][i], 47), far_hand=(4 + [0, -1, -2, -1, 0, 1][i], 45))
+
+
+TREANT_ANIMS = {
+    "idle": ([P(), P(phase=1), P(phase=2, bob=1, far_hand=(5, 45)), P(phase=3, bob=1, far_hand=(5, 45))], [280] * 4, None),
+    "walk": ([P(**_et_walk(i)) for i in range(6)], [130] * 6, None),
+    "hit": ([P(dx=1, lean=3, maw=1, phase=1, far_hand=(6, 45)), P(lean=1, phase=2)], [90, 180], None),
+    # Branch Sweep: the great arm drawn out behind him, the fire roaring up in the hollow (held), then one low swing
+    # across the floor in front of him, his weight going after it
+    "sweep": ([P(lean=1, near_elbow=(51, 36), near_hand=(50, 48), phase=1), P(**_ET_BACK, phase=2), P(**_ET_BACK, phase=3),
+               P(dx=-2, lean=-1, near_elbow=(44, 40), near_hand=(36, 49), near_spread=3, maw=1, glow=2, phase=0, roots=(-3, 0, 1)),
+               P(**_ET_SWEPT, phase=1), P(**_ET_SWEPT, phase=2), P(dx=-2, lean=-2, near_elbow=(42, 40), near_hand=(32, 46), roots=(-2, 0, 1), phase=3)],
+              [130, 160, 160, 60, 170, 110, 160], (1, 2)),
+    # Roots: both hands pushed down into the ground (held), a roar; the roots coming up under the hero are fx
+    "roots": ([P(bob=1, lean=-2, near_hand=(45, 48), near_elbow=(50, 36), phase=1), P(**_ET_PLANT, phase=2), P(**{**_ET_PLANT, "bob": 5}, phase=3),
+               P(**{**_ET_PLANT, "bob": 6}, maw=1, phase=0), P(**{**_ET_PLANT, "bob": 6}, maw=1, phase=1), P(bob=2, lean=-1, phase=2)],
+              [140, 160, 160, 120, 220, 160], (1, 2)),
+    "death": ([P(dx=1, lean=4, maw=1, phase=1), P(**_ET_DEAD), P(**_ET_DEAD, alpha=0.45)], [110, 280, 150], None),
+}
+
+
+def treant_fx():
+    """The Ember Treant's fx: 0-1 the ground cracking under the hero (34x5, on the floor, embers in the cracks, growing);
+    2-5 three burnt roots bursting out of it (34x34, standing on the floor): tips, full height, full height with the
+    sparks gone, sinking back."""
+    H0, H2 = RAMPS[HOT][0], RAMPS[HOT][2]
+    out = []
+    for half in (8, 15):
+        c = Canvas(34, 5)
+        for x in range(17 - half, 18 + half):
+            y = 3 + (1 if (x * 5) % 7 < 3 else 0)
+            c.px(x, y, OUT); c.px(x, y - 1, [HOT, H2, H0, H2][x % 4] if abs(x - 17) < half - 2 else OUT)
+        for x in (17 - half + 3, 17, 17 + half - 4):   # clods pushed up
+            c.px(x, 1, RAMPS[CHARRED][0]); c.px(x + 1, 1, RAMPS[CHARRED][1])
+        out.append(c.img)
+    # (foot x, bend, height, thickness at the foot)
+    ROOTS = ((8, -3, 20, 2.6), (26, 4, 22, 2.8), (17, -2, 31, 3.6))
+    for k, up in enumerate((0.4, 1.0, 1.0, 0.45)):
+        img = Image.new("RGBA", (34, 34))
+        T = lambda x, y: (rnd(x), rnd(y))
+        for i, (x, bend, h, th) in enumerate(ROOTS):
+            def root(t, x=x, bend=bend, h=h * up, th=th):
+                tube(t, [(x, 35), (x + bend, 34 - h * 0.5), (x - bend * 0.4, 35 - h)], th, 0.5, BARK if i else BARK_FAR, 14)
+                if up == 1:   # a side shoot
+                    tube(t, [(x + bend * 0.9, 34 - h * 0.45), (x + bend * 2.2, 34 - h * 0.7)], 1.2, 0.4, BARK if i else BARK_FAR, 6)
+            img = tpart(img, root, T)
+            m = TDraw(img, T)
+            m.point((x - bend * 0.4, 35 - h * up), H0 if k < 2 else HOT); m.point((x - bend * 0.4, 36 - h * up), HOT)
+        m = TDraw(img, T)
+        for x in range(3, 32, 2):   # broken ground at the foot
+            m.line([(x, 33), (x + 1, 33)], RAMPS[CHARRED][1 + x % 2]); m.point((x, 32 - (x * 3) % 2), RAMPS[CHARRED][0])
+        if k in (0, 1):
+            for x, y in (((4, 22), (13, 17), (22, 20), (30, 25)), ((3, 12), (12, 5), (24, 8), (31, 14)))[k]:
+                m.point((x, y), HOT); m.point((x, y + 1), H2)
+        out.append(img)
+    return out
+
+
 def export(name, frame_fn, anims, base_w, centre, fx=None, still_only=False):
     """Renders every frame on a wide canvas, crops them all to one box symmetric about the body column, and writes
     the game copies (Resources/Art/Mobs/Anim/<name>/<anim>/<anim>_N.png, timings.txt with holds), the still sprite
@@ -5395,6 +5466,9 @@ def main():
     if "tear" in sys.argv:
         half = export("tear_bearer", tear_frame, TEAR_ANIMS, TBW, 15, tear_bearer_fx())
         print("tear_bearer: frames", 2 * half, "x", TBH)
+    if "treant" in sys.argv:
+        half = export("ember_treant", treant_frame, TREANT_ANIMS, ETW, 34, treant_fx())
+        print("ember_treant: frames", 2 * half, "x", ETH)
     if "treant_base" in sys.argv:
         g = treant_frame()
         g.save(os.path.join(CONCEPTS, "ember_treant_base.png"))

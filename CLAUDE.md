@@ -101,6 +101,8 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
   maximum health a second (`Balance.RestDelay`, `RestRegen`); in a fight only gear and passives regenerate. The first locations fill the hero's empty slots, so he is
   dressed after location 1 (`Balance.DressDropChance`). Grunts fall to 3-4 blows early and are at full health by 150.
 - A boss's plain swing locks its side when the wind-up starts and hits only in front, so the hero can step behind it.
+- Esc never leaves to the main menu by itself: in a location, a town and on the world map it opens the pause menu, and
+  only its Main Menu tile goes there.
 - Inventory (I): everything can be dragged. Letting go on the empty screen around the windows (or Throw away) puts it on
   the floor by the hero: auto-collect leaves it, E takes it back, leaving the location loses it. Crown Shop relics and
   Aurelian's Crown cannot be thrown away.
@@ -115,6 +117,11 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
   there, rarest first (`LootTable.Drops`).
 - Every monster attack has a name, shown on the death screen: `name` in `MobMoves.Move`, `MobMoves.Swings` for plain
   swings. An effect that hurts the hero keeps `readonly Blow by = Blow.Acting` and passes it to `TakeDamage`.
+- Death screen: a tip on how to avoid the fatal blow (`Enemies/DodgeTips.cs`; a new attack or a changed hit test needs its
+  line there), and this try beside the best one (`Core/Tries.cs`). No offer to make the game easier after falls: the user
+  rejected it (2026-12-16).
+- Goal: a higher median play time. Sessions are logged on the player's machine only, nothing is sent
+  (`Core/PlayLog.cs`, `Tools/play_log.py`, `Docs/PlayLog.md`).
 - Keep only what the game uses: when art or a mechanic is replaced, delete the old files and code in the same change. A
   mob that gets `Mobs/Anim/<mob>/` loses its `Mobs/Attacks/<mob>/`.
 - Hero: Ctrl rolls (0.36 s, 4.8 units, invulnerable, 4 s cooldown), Space jumps. Ask before moving keys.

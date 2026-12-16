@@ -459,7 +459,7 @@ def divider(cv, cx, y, w):
     put(cv, big(skin("divider"), U), cx, y)
 
 
-def button(cv, cx, cy, w, s, k=None, kind="button_9s5", h=66):
+def button(cv, cx, cy, w, s, k=None, kind="button_9s7", h=66):
     box(cv, kind, cx - w // 2, cy - h // 2, w, h)
     kw = key(k).width + 14 if k else 0
     text(cv, cx + kw / 2, cy - 2, s, 32, TEAL, "c")
@@ -615,7 +615,7 @@ def item_compare():
         text(cv, x + 40, 500 + i * 46, n, 32, SOFT)
         text(cv, x + w - 40, 500 + i * 46, v, 32, GOOD if up else BAD, "r")
     text(cv, 960, 736, "a ruby is still set in the worn blade", 16, (255, 210, 130), "c")
-    button(cv, 960, 796, 300, "Wear", "E", "button_hover_9s5", 78)
+    button(cv, 960, 796, 300, "Wear", "E", "button_hover_9s7", 78)
     text(cv, 960, 1012, "\"Wet with someone else's tears.\"", 32, RAR["Unique"], "c")
     ribbon(cv, 960, 36, 520, "COMPARE")
     return cv
@@ -668,14 +668,14 @@ def map_card():
     for i, (n, sub, col, on) in enumerate((("Normal", "cleared", (168, 244, 240), False), ("Hard", "richer loot", (255, 170, 80), True),
                                            ("Hell", "4 / 10", (255, 90, 90), False))):
         cx = x + 126 + i * 219
-        box(cv, "button_hover_9s5" if on else "button_down_9s5", cx - 102, y + 750, 204, 132)
+        box(cv, "button_hover_9s7" if on else "button_down_9s7", cx - 102, y + 750, 204, 132)
         for p in range(i + 1):
             put(cv, big(tint(skin("i_skull"), col), 2), cx - 18 * i + p * 36, y + 786)
         text(cv, cx, y + 824, n, 32, col if on else MUTED, "c")
         if i == 2:
             put(cv, art("Craft/abyss_key").resize((32, 32), Image.NEAREST), cx - 38, y + 856)
         text(cv, cx + (6 if i == 2 else 0), y + 856, sub, 16, BAD if i == 2 else WHITE if on else DIM, "c")
-    button(cv, x + w // 2, y + 954, 400, "Enter", "E", "button_hover_9s5", 84)
+    button(cv, x + w // 2, y + 954, 400, "Enter", "E", "button_hover_9s7", 84)
     return cv
 
 
@@ -713,7 +713,7 @@ def death(look="Mobs/weeping_sentinel", name="Weeping Sentinel", level="17", blo
         put(cv, big(art("WorldMap/Icons/hero_marker"), 3), x + 60 + (w - 160) * part, y + 380)
     put(cv, big(skin("i_skull" if boss else "icon_door"), 3), x + w - 62, y + 386)
     # up again here, or the town
-    button(cv, c, y + 478, 420, "Revive   7", None, "button_hover_9s5", 84)
+    button(cv, c, y + 478, 420, "Revive   7", None, "button_hover_9s7", 84)
     put(cv, big(skin("i_crystal"), 3), c + width("Revive   7") // 2 + 34, y + 476)
     button(cv, c, y + 570, 420, "    Lastlight", None, h=66)
     put(cv, big(skin("icon_town"), 2), c - width("    Lastlight") // 2 + 6, y + 568)
@@ -753,7 +753,7 @@ def service():
         text(cv, x + 106, yy, n, 32, (150, 200, 255))
         text(cv, x + w - 100, yy, v, 32, (150, 200, 255), "r")
         put(cv, ability_roll(), x + w - 62, yy)        # these are re-rolled
-    button(cv, x + w // 2, y + 640, 420, "Enchant", None, "button_hover_9s5", 84)
+    button(cv, x + w // 2, y + 640, 420, "Enchant", None, "button_hover_9s7", 84)
     for dx, ic, n, col in ((-90, "i_gold", "130", GOLD), (60, "i_crystal", "4", (209, 168, 255))):
         put(cv, big(skin(ic), 2), x + w // 2 + dx, y + 716)
         text(cv, x + w // 2 + dx + 24, y + 716, n, 32, col)
@@ -831,7 +831,7 @@ def cleared():
         ic = "node_boss" if n == "B" else "node_stage_" + ("cleared" if i < 4 else "open" if i == 4 else "locked")
         put(cv, big(art("WorldMap/Icons/" + ic), 4 if i == 4 else 3), cx, y + 610)
         text(cv, cx, y + 652, "Lair" if n == "B" else n, 32, TEAL if i == 4 else MUTED if i < 4 else DIM, "c")
-    button(cv, x + w // 2 - 190, y + 730, 440, "Onward to V", "E", "button_hover_9s5", 84)
+    button(cv, x + w // 2 - 190, y + 730, 440, "Onward to V", "E", "button_hover_9s7", 84)
     button(cv, x + w // 2 + 230, y + 730, 340, "World map", "M", h=84)
     return cv
 

@@ -13,12 +13,11 @@ What the free player does (a careful player, not a perfect one):
     and at the Blacksmith raising old items (RaiseGold), always the step that gains most per gold;
   - sets the gems he finds (Gems.Roll; a wrong kind is shattered for dust, so a gem counts 75%);
   - buys back 2 healing draughts per location; reads every tome into his main skill;
-  - never re-rolls stats or prefixes, never buys from the Merchant ("reroll": re-rolls until two of the
-    slot's wanted stats are on; it costs the gold the forge needs and comes out weaker).
+  - never buys from the Merchant.
   - Before a zone boss that is a wall (boss_ttk > WALL_S or fewer than WALL_HITS hits to die) he farms the
     zone's last location again, up to MAX_FARM times: the count of such repeats is the grind the game asks.
 
-Run:  python Tools/free_run.py [runs] [reroll]        (default 200 runs; prints median and the unlucky 10% per zone boss)
+Run:  python Tools/free_run.py [runs]        (default 200 runs; prints median and the unlucky 10% per zone boss)
 """
 import math
 import random
@@ -40,7 +39,6 @@ SIDE = {0: (90, 3), 3: (250, 8), 5: (420, 10), 7: (600, 20)}         # side ques
 WALL_S, WALL_HITS, MAX_FARM = 150.0, 3.0, 40
 HARD_S, HARD_HITS = 110.0, 4.0
 FORGE = B["UpgradeGold"]   # TownServices.UpgradeGold
-REROLL = "reroll" in sys.argv
 
 
 # ---------------------------------------------------------------- items
@@ -94,7 +92,7 @@ class Run:
         self.zone_seen = -1
         starter = dict(slot="weapon", q=0, lvl=1, up=0, aff=[], sock=0, raised=0, rar=0)
         self.eq = {"weapon": starter}
-        self.spent = dict(upgrade=0, raise_=0, craft=0, reroll=0, potions=0)
+        self.spent = dict(upgrade=0, raise_=0, craft=0, potions=0)
         self.farm = 0
         self.cry = dict(elite=0, boss=0, chest=0, secret=0, salvage=0, quest=0, spent_forge=0)
 
@@ -238,21 +236,6 @@ class Run:
                 if g > gain:
                     best, gain = it, g
             self.offer(best)
-        # re-roll stats (TownServices.Enchant) until at least two of the slot's wanted stats are on the item
-        if REROLL:
-            for s, it in self.eq.items():
-                want = min(it["q"], 2)
-                tries = 0
-                while it["rar"] in (1, 2, 3, 4) and sum(a in bs.WANTS[s] for a in it["aff"]) < want and tries < 40:
-                    cost, cry = 10 * it["lvl"] + 20, 1 + it["rar"]
-                    if self.gold < cost or self.crystals < cry:
-                        break
-                    self.gold -= cost
-                    self.crystals -= cry
-                    self.spent["reroll"] += cost
-                    it = dict(it, aff=self.rng.sample(ALL_STATS, it["q"]))
-                    self.eq[s] = it
-                    tries += 1
         # forge and raise: the best gain per gold, while gold lasts
         while True:
             base = self.power(self.eq)

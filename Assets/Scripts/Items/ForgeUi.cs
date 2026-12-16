@@ -13,46 +13,55 @@ namespace Uncrowned.Items
     public class ForgeUi : TownWindow
     {
         protected override Service Kind => Service.Forge;
+        protected override bool ShowLevel => true;   // gear is raised up to it
         protected override Tab[] Tabs => new[] { Tab.Bag };
-        protected override string BagHint => "Click an item to put it on the anvil.";
 
         int target;      // the level the slider stands at...
         Item targetOf;   // ...for this item
 
         protected override void BuildLeft(Transform t)
         {
-            if (item == null)
-            {
-                Title(t, "ANVIL");
-                Hint(t, "Pick a piece of gear:\nworn - in the middle,\nin the bag - on the right.\n\nThe smith raises its level up to yours,\nand its stats with it.\nEvery level costs more than the last.");
-                return;
-            }
-            ItemHeader(t, item);
-            Stats(t, item, -222, 380);
+            item ??= FirstPiece();
+            if (item == null) { EmptyBench(t); return; }
+            ItemCard.Header(t, item, Inner);
+            var rows = UiKit.Rect(t, "Rows", new Vector2(0.5f, 1), new Vector2(0, -410), new Vector2(Inner, 420));
             int room = TownServices.RaiseRoom(item);
-            if (room == 0)
-            {
-                Note(t, "<color=#eed878>It is as high as you are.</color>\n<color=#94aab4>Come back when you have grown.</color>");
-                return;
-            }
             // The slider keeps its place while the window redraws, until another item or a raise.
             if (targetOf != item || target <= item.level || target > HeroProgress.Level) target = item.level + 1;
             targetOf = item;
-            var price = Note(t, "", 330);
-            price.fontSize = 24;
-            UiKit.Text(t, item.level.ToString(), 22, new Vector2(0, 1), new Vector2(50, -640), new Vector2(60, 30), color: UiKit.Muted);
-            UiKit.Text(t, HeroProgress.Level.ToString(), 22, new Vector2(1, 1), new Vector2(-50, -640), new Vector2(60, 30), color: UiKit.Muted);
-            var pay = Action(t, "", 0, () => Run(() => TownServices.Raise(item, target - item.level)), true, 420);
-            var label = pay.GetComponentInChildren<Text>();
+            if (room == 0)
+            {
+                ItemCard.Rows(rows, item, Inner, 0, 420);
+                Levels(t, 250, item.level.ToString(), null);
+                Action(t, "As high as you", 70, () => { }, false);
+                return;
+            }
+            UnityEngine.UI.Text to = Levels(t, 250, item.level.ToString(), "");
+            var pay = Action(t, "", 70, () => Run(() => TownServices.Raise(item, target - item.level)), true);
+            var label = pay.GetComponentInChildren<UnityEngine.UI.Text>();
             void Show()
             {
+                foreach (Transform c in rows) Destroy(c.gameObject);
+                var next = JsonUtility.FromJson<Item>(JsonUtility.ToJson(item));
+                ItemGen.SetLevel(next, target);
+                ItemCard.Rows(rows, item, Inner, 0, 420, target > item.level ? next : null);
                 int gold = TownServices.RaiseGold(item, target - item.level);
-                price.text = target > item.level ? $"Level {item.level} -> <color=#eed878>{target}</color>" : $"Level {item.level}";
-                label.text = target > item.level ? $"Raise for {gold:N0} ¤" : "Pick a level";
+                to.text = target.ToString();
+                label.text = $"Raise  {UiKit.Price(gold)}";
                 pay.interactable = target > item.level && GameState.Gold >= gold;
             }
-            InventoryUi.Slider(t, new Vector2(0, -640), 420, item.level, HeroProgress.Level, target, UiKit.Accent, true, v => { target = v; Show(); });
+            InventoryUi.Slider(t, new Vector2(0, -730), 480, item.level, HeroProgress.Level, target, UiKit.Accent, true, v => { target = v; Show(); });
             Show();
+        }
+
+        /// <summary>"60 > 74": the item's level and what it will be. Returns the second number.</summary>
+        static UnityEngine.UI.Text Levels(Transform t, float y, string now, string then)
+        {
+            var at = new Vector2(0.5f, 0);
+            if (then == null) { UiKit.Text(t, now, 48, at, new Vector2(0, y), new Vector2(160, 60), color: UiKit.Muted); return null; }
+            UiKit.Text(t, now, 48, at, new Vector2(-110, y), new Vector2(160, 60), color: UiKit.Muted);
+            UiKit.Icon(t, UiKit.Skin("i_next"), at, new Vector2(0, y), 42);
+            return UiKit.Text(t, then, 48, at, new Vector2(110, y), new Vector2(160, 60), color: UiKit.Teal);
         }
     }
 }

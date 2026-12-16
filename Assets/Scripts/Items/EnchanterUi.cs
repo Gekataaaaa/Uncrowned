@@ -1,63 +1,48 @@
 using Uncrowned.Core;
+using Uncrowned.UI;
 using UnityEngine;
 
 namespace Uncrowned.Items
 {
     /// <summary>
-    /// The Enchanter, three works on one item: enchant it (+1 to +10, every level adds 8% to its stats; sure up to
-    /// +5, then it can fail and only the price is lost), re-roll its random stats (the main one stays), roll a prefix.
+    /// The Enchanter: +1 to +10 on one item, every level adds 8% to its stats; sure up to +5, then it can fail and only
+    /// the price is lost. Nothing in the game rolls an item's stats or prefix again.
     /// </summary>
     public class EnchanterUi : TownWindow
     {
         protected override Service Kind => Service.Enchanter;
         protected override Tab[] Tabs => new[] { Tab.Bag };
-        protected override string BagHint => "Click an item to put it on the table.";
 
         protected override void BuildLeft(Transform t)
         {
-            if (item == null)
+            item ??= FirstPiece();
+            if (item == null) { EmptyBench(t); return; }
+            ItemCard.Header(t, item, Inner);
+            bool can = !ItemCatalog.IsCrown(item) && item.upgrade < TownServices.MaxUpgrade;
+            Item next = null;
+            if (can)
             {
-                Title(t, "ENCHANTING TABLE");
-                Hint(t, "Pick a piece of gear:\nworn - in the middle,\nin the bag - on the right.\n\nEnchant it up to +10,\nre-roll its random stats\nor roll a prefix.");
+                next = JsonUtility.FromJson<Item>(JsonUtility.ToJson(item));
+                next.upgrade++;
+            }
+            ItemCard.Rows(t, item, Inner, -204, 420, next);
+
+            var at = new Vector2(0.5f, 0);
+            if (!can)
+            {
+                UiKit.Text(t, $"+{item.upgrade}", 48, at, new Vector2(0, 220), new Vector2(160, 60), color: UiKit.Gold);
+                Action(t, item.upgrade >= TownServices.MaxUpgrade ? "Fully enchanted" : "Takes no enchantment", 70, () => { }, false);
                 return;
             }
-            ItemHeader(t, item);
-            Stats(t, item, -222, 280);
-
-            if (ItemCatalog.IsCrown(item)) Work(t, 350, "<color=#94aab4>The crown takes no enchantment</color>", null, "Enchant", false, null);
-            else if (item.upgrade >= TownServices.MaxUpgrade) Work(t, 350, "<color=#eed878>Fully enchanted</color>", null, "+10", false, null);
-            else
-            {
-                float chance = TownServices.UpgradeChance(item);
-                int gold = TownServices.UpgradeGold(item), crystals = TownServices.UpgradeCrystals(item);
-                Work(t, 350, Price(gold, crystals), chance >= 1f ? "<color=#9fe09f>sure</color>" : $"<color=#ffb070>{chance * 100:0}% chance</color>",
-                    $"Enchant  +{item.upgrade + 1}", CanPay(gold, crystals), () => TownServices.Upgrade(item));
-            }
-
-            if (!TownServices.CanEnchant(item)) Work(t, 278, "<color=#94aab4>No random stats</color>", null, "Re-roll stats", false, null);
-            else
-            {
-                int gold = TownServices.EnchantGold(item), crystals = TownServices.EnchantCrystals(item);
-                Work(t, 278, Price(gold, crystals), "<color=#94aab4>the main stat stays</color>", "Re-roll stats", CanPay(gold, crystals), () => TownServices.Enchant(item));
-            }
-
-            if (!TownServices.CanPrefix(item)) Work(t, 206, "<color=#94aab4>Uniques take no prefix</color>", null, "Roll prefix", false, null);
-            else
-            {
-                int gold = TownServices.PrefixGold(item), crystals = TownServices.PrefixCrystals(item);
-                string now = string.IsNullOrEmpty(item.prefix) ? "no prefix yet" : $"replaces {item.prefix}";
-                Work(t, 206, Price(gold, crystals), $"<color=#94aab4>{now}</color>", "Roll prefix", CanPay(gold, crystals), () => TownServices.RollPrefix(item));
-            }
-        }
-
-        static string Price(int gold, int crystals) => $"{gold:N0} ¤" + (crystals > 0 ? $", {crystals} crystals" : "");
-        static bool CanPay(int gold, int crystals) => GameState.Gold >= gold && GameState.Crystals >= crystals;
-
-        /// <summary>One line of work, y from the bottom: what it costs on the left, its button on the right.</summary>
-        void Work(Transform t, float y, string price, string detail, string label, bool on, System.Func<string> act)
-        {
-            UI.UiKit.Text(t, detail == null ? price : price + "\n" + detail, 20, new Vector2(0.5f, 0), new Vector2(-140, y), new Vector2(270, 60), TextAnchor.MiddleLeft);
-            Action(t, label, 145, () => Run(act), on, 270, y);
+            UiKit.Text(t, $"+{item.upgrade}", 48, at, new Vector2(-110, 220), new Vector2(160, 60), color: UiKit.Muted);
+            UiKit.Icon(t, UiKit.Skin("i_next"), at, new Vector2(0, 220), 42);
+            UiKit.Text(t, $"+{next.upgrade}", 48, at, new Vector2(110, 220), new Vector2(160, 60), color: UiKit.Gold);
+            float chance = TownServices.UpgradeChance(item);
+            if (chance < 1f)
+                Tip.On(UiKit.Text(t, $"{chance * 100:0}% chance", 32, at, new Vector2(0, 150), new Vector2(Inner, 44), color: new Color(1f, 0.69f, 0.44f)).gameObject,
+                    "A failed try costs the price, the item stays whole");
+            int gold = TownServices.UpgradeGold(item), crystals = TownServices.UpgradeCrystals(item);
+            Action(t, $"Enchant  {UiKit.Price(gold, crystals)}", 70, () => Run(() => TownServices.Upgrade(item)), GameState.Gold >= gold && GameState.Crystals >= crystals);
         }
     }
 }

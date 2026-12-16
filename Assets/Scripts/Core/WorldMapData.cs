@@ -80,35 +80,11 @@ namespace Uncrowned.Core
             return loc != null && loc.parents.Length > 0 ? loc.parents[0] : town.requires;
         }
 
-        /// <summary>The town that clearing this location ("1-4#6") opens, if any: the hero walks straight there.</summary>
+        /// <summary>The town that clearing this location ("1-4#6") opens, if any.</summary>
         public static MapNode TownAfter(string locationId)
         {
             foreach (var n in Nodes) if (n.kind == NodeKind.Town && TownGate(n) == locationId) return n;
             return null;
-        }
-
-        /// <summary>Climb order of a location id "zone#index" (or a zone id: its first location).</summary>
-        static int TierOf(string id)
-        {
-            int h = id.IndexOf('#');
-            return h < 0 ? Tier(id, 1) : Tier(id.Substring(0, h), int.TryParse(id.Substring(h + 1), out var i) ? i : 1);
-        }
-
-        /// <summary>Where a fallen hero goes back to: the open town that lies furthest along the climb but not
-        /// past this zone (Lastlight if nothing else).</summary>
-        public static MapNode HomeTown(string zone)
-        {
-            MapNode best = Get("town");
-            var node = Get(zone);
-            int here = node != null && node.kind != NodeKind.Town ? Tier(zone, LocationsPerZone) : int.MaxValue, bestTier = -1;
-            foreach (var n in Nodes)
-            {
-                var gate = n.kind == NodeKind.Town ? TownGate(n) : null;
-                if (gate == null || !IsUnlocked(n)) continue;
-                int t = TierOf(gate);
-                if (t <= here && t > bestTier) { best = n; bestTier = t; }
-            }
-            return best;
         }
 
         public static bool IsUnlocked(MapNode n)

@@ -6,76 +6,87 @@ using UnityEngine;
 namespace Uncrowned.Items
 {
     /// <summary>
-    /// The Merchant: his eight wares and the potion shelf on the left. Click a ware to look at it (what it would
-    /// change on you) and buy it; click your own bag item to look at it, right-click it to sell it. New wares for gold; bulk selling of
-    /// Common (or Rare and lower) bag items. A potion goes onto the belt with one click.
+    /// The Merchant: his eight wares with their prices and the potion shelf on the left; new wares for gold. A click on a
+    /// ware or on a bag item shows it in the middle: its stats, what it would change on the hero, and the button to buy or
+    /// sell. A right click sells a bag item at once, the button under the bag all Common and Rare ones. A
+    /// potion goes onto the belt with one click.
     /// </summary>
     public class MerchantUi : TownWindow
     {
         protected override Service Kind => Service.Shop;
         protected override Tab[] Tabs => new[] { Tab.Bag };
-        protected override string BagHint => "Right-click an item to sell it.";
-        protected override string DollHint => "Take gear off (I) before selling it.";
+
+        protected override float BagShift => -16;
 
         Item ware;          // the picked ware
-        Potion? potion;     // the potion just looked at
 
-        protected override void OnWornItem(Item it) => Say("Take it off first to sell it (I - inventory)");
-        protected override void OnBagItem(Item it) { ware = null; potion = null; PutOnBench(it); }
+        protected override void OnWornItem(Item it) => Say("Take it off first to sell it");
+        protected override void OnBagItem(Item it) { if (it == item) return; ware = null; PutOnBench(it); }
+        protected override void OnBagItemRight(Item it) => Run(() => Sell(it));
 
-        protected override void OnBagItemRight(Item it) => Run(() =>
-            Inventory.IsShopRelic(it) || ItemCatalog.IsCrown(it) ? $"{it.DisplayName} cannot be sold" : $"Sold for {Inventory.Sell(it):N0} ¤");
+        static bool Kept(Item it) => Inventory.IsShopRelic(it) || ItemCatalog.IsCrown(it);
+        static string Sell(Item it) => Kept(it) ? $"{it.DisplayName} cannot be sold" : $"+{Inventory.Sell(it):N0} {UiKit.Coin}";
+        static string SellAll(Rarity upTo) { int g = Inventory.SellUpTo(upTo); return g > 0 ? $"+{g:N0} {UiKit.Coin}" : ""; }
 
         protected override void BuildLeft(Transform t)
         {
             if (ware != null && !TownServices.Stock.Contains(ware)) ware = null;
-            Title(t, "WARES");
-            ItemGrid(t, TownServices.Stock, 8, 4, -186, -120, 104, 124, w => { ware = ware == w ? null : w; item = null; potion = null; Say(""); Rebuild(); }, ware);
+            var top = new Vector2(0.5f, 1);
+            for (int i = 0; i < TownServices.Stock.Count; i++)
+            {
+                var w = TownServices.Stock[i];
+                var pos = new Vector2(-204 + i % 4 * 136, -96 - i / 4 * 168);
+                Cell(t, top, pos, 112, w, () => { if (ware == w) return; ware = w; item = null; Say(""); Rebuild(); }, ware);
+                Cost(t, TownServices.BuyPrice(w), pos - new Vector2(0, 78));
+            }
+            var fresh = Action(t, "", 364, () => { ware = null; Run(TownServices.PaidRestock); }, GameState.Gold >= TownServices.RefreshPrice, 300);
+            UiKit.Icon(fresh.transform, UiKit.Skin("i_reroll"), new Vector2(0, 0.5f), new Vector2(50, 2), 42);
+            UiKit.Text(fresh.transform, UiKit.Price(TownServices.RefreshPrice), 32, new Vector2(0.5f, 0.5f), new Vector2(30, 2), new Vector2(190, 50), color: UiKit.Gold);
+            Tip.On(fresh.gameObject, "New wares");
+            UiKit.Divider(t, new Vector2(0.5f, 0), new Vector2(0, 286), Inner);
 
             // The potion shelf: a click buys one onto the belt.
-            UiKit.Text(t, "POTIONS  |  click to buy one for the belt (keys 1-2)", 18, new Vector2(0.5f, 1), new Vector2(0, -320), new Vector2(580, 26), color: UiKit.Muted);
             for (int i = 0; i < PotionBelt.Count; i++)
             {
                 var p = (Potion)i;
                 var pi = PotionBelt.All[i];
-                var pos = new Vector2(-(PotionBelt.Count - 1) * 92 / 2f + i * 92, -375);
-                var frame = UiKit.Sliced(UiKit.Image(t, "Potion", PotionBelt.Full(p) ? Dim : PotionBelt.Tint(p), new Vector2(0.5f, 1), pos, new Vector2(72, 72)), "slot_9s4");
-                UiKit.CellFill(frame.transform, PotionBelt.Tint(p), 72);
-                UiKit.Image(frame.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(52, 52), UiKit.Skin(pi.icon)).raycastTarget = false;
-                UiKit.Text(frame.transform, $"{PotionBelt.Have(p)}/{pi.stack}", 15, new Vector2(1, 0), new Vector2(-20, 12), new Vector2(50, 20), TextAnchor.MiddleRight);
-                UiKit.Text(t, $"{PotionBelt.Price(p)} ¤", 17, new Vector2(0.5f, 1), pos + new Vector2(0, -50), new Vector2(90, 24), color: UiKit.Gold);
-                frame.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() =>
-                {
-                    potion = p; ware = null; item = null;
-                    Run(() => PotionBelt.Buy(p));
-                });
+                var pos = new Vector2(-(PotionBelt.Count - 1) * 190 / 2f + i * 190, -724);
+                bool full = PotionBelt.Full(p);
+                var frame = UiKit.Sliced(UiKit.Image(t, "Potion", full ? Dim : PotionBelt.Tint(p), top, pos, new Vector2(128, 128)), "slot_9s4");
+                UiKit.CellFill(frame.transform, PotionBelt.Tint(p), 128);
+                UiKit.Icon(frame.transform, UiKit.Skin(pi.icon), new Vector2(0.5f, 0.5f), new Vector2(0, 14), 70);
+                UiKit.Text(frame.transform, $"{PotionBelt.Have(p)} / {pi.stack}", 24, new Vector2(0.5f, 0), new Vector2(0, 24), new Vector2(120, 30), color: full ? UiKit.Muted : Color.white);
+                Cost(t, PotionBelt.Price(p), pos - new Vector2(0, 86));
+                Tip.On(frame.gameObject, $"{pi.name}\n<color=#94aab4>{pi.desc}</color>");
+                if (!full) ItemCard.Clickable(frame, () => Run(() => PotionBelt.Buy(p)));
             }
-            UiKit.Divider(t, new Vector2(0.5f, 1), new Vector2(0, -448), 560);
+        }
 
-            // What is picked: a ware (price and the comparison), a bag item (its sell price) or a potion.
+        static void Cost(Transform t, int gold, Vector2 pos) =>
+            UiKit.Text(t, UiKit.Price(gold), 24, new Vector2(0.5f, 1), pos, new Vector2(140, 34), color: UiKit.Gold);
+
+        protected override bool BuildMiddle(Transform t)
+        {
             var look = ware ?? item;
-            if (look != null)
-            {
-                var info = UiKit.Text(t, look.Tooltip(HeroProgress.Level), 18, new Vector2(0.5f, 1), new Vector2(-140, -545), new Vector2(270, 170), TextAnchor.UpperLeft);
-                info.resizeTextForBestFit = true; info.resizeTextMinSize = 12; info.resizeTextMaxSize = 18;
-                var cmp = UiKit.Text(t, ItemCompare.Inline(look), 17, new Vector2(0.5f, 1), new Vector2(140, -545), new Vector2(270, 170), TextAnchor.UpperLeft);
-                cmp.resizeTextForBestFit = true; cmp.resizeTextMinSize = 12; cmp.resizeTextMaxSize = 17;
-            }
-            else if (potion.HasValue)
-            {
-                var pi = PotionBelt.All[(int)potion.Value];
-                UiKit.Text(t, $"{pi.name}  |  {PotionBelt.Price(potion.Value)} ¤\n{pi.desc}\n<color=#94aab4>Cooldown {pi.cooldown:0} s  |  the belt holds {pi.stack}</color>",
-                    19, new Vector2(0.5f, 1), new Vector2(0, -545), new Vector2(560, 170), TextAnchor.UpperLeft);
-            }
-            else Hint(t, "Click a ware to look at it,\nor right-click an item of yours to sell it.", -150);
-
+            if (look == null) return false;
+            const float w = 496;
+            ItemCard.Header(t, look, w);
+            float y = ItemCard.Rows(t, look, w, -204, 300);
+            if (!Worn(look)) ItemCompare.Build(t, look, w, y - 10, 900 + y - 10 - 130);
             if (ware != null)
-                Action(t, $"Buy  {TownServices.BuyPrice(ware):N0} ¤", -140, () => { var w = ware; ware = null; Run(() => TownServices.Buy(w)); },
-                    GameState.Gold >= TownServices.BuyPrice(ware) && !Inventory.BagFull, 250, 232);
-            else Action(t, "Buy", -140, () => { }, false, 250, 232);
-            Action(t, $"New wares ({TownServices.RefreshPrice} ¤)", 140, () => { ware = null; Run(TownServices.PaidRestock); }, GameState.Gold >= TownServices.RefreshPrice, 250, 232);
-            Action(t, "Sell all Common", -140, () => Run(() => { int g = Inventory.SellUpTo(Rarity.Common); return g > 0 ? $"Sold for {g} ¤" : "Nothing to sell"; }), true, 250);
-            Action(t, "Sell Rare and lower", 140, () => Run(() => { int g = Inventory.SellUpTo(Rarity.Magic); return g > 0 ? $"Sold for {g} ¤" : "Nothing to sell"; }), true, 250);
+            {
+                int price = TownServices.BuyPrice(ware);
+                Action(t, $"Buy  {UiKit.Price(price)}", 70, () => { var b = ware; ware = null; Run(() => TownServices.Buy(b)); }, GameState.Gold >= price && !Inventory.BagFull, w);
+            }
+            else Action(t, $"Sell  {look.SellPrice:N0} {UiKit.Coin}", 70, () => Run(() => Sell(look)), !Kept(look), w);
+            return true;
+        }
+
+        protected override void BuildBagFooter(Transform t)
+        {
+            var coin = UiKit.Skin("i_gold");
+            Bulk(t, -90, Rarity.Magic, coin, "Sell every Common and Rare item in the bag", () => SellAll(Rarity.Magic));
+            ClickSign(t, 120, "RMB", coin, "A right click sells the item");
         }
     }
 }

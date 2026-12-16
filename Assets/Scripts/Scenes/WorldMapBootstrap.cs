@@ -31,7 +31,7 @@ namespace Uncrowned.Scenes
 
         RectTransform viewport, content;
         float zoom = 2f;
-        Text regionHeader, infoTitle, infoBody, infoStatus, infoLoot, infoLevel, lootHead;
+        Text regionHeader, infoTitle, infoBody, infoStatus, infoLoot, infoLevel;
         RectTransform preview, lootCells;
         ScrollRect lootScroll;
         Button enterButton;
@@ -107,10 +107,10 @@ namespace Uncrowned.Scenes
             BuildPanel(root);
             // No buttons or purse on the map: Esc (pause menu / back), I, K and M work from the keyboard.
             if (overlay) UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), CloseOverlay);
-            var hint = UiKit.Text(root, "Drag - move the map   |   Wheel - zoom   |   Enter - play   |   I - inventory   |   K - passives   |   " + (overlay ? "M - back" : "Esc - menu"), 20,
-                new Vector2(0.5f, 0), new Vector2(-PanelCover / 2f, 30), new Vector2(1200, 30), color: UiKit.Muted);
-            hint.horizontalOverflow = HorizontalWrapMode.Overflow;   // one line, at any UI scale step
-            TextPlate.Add(hint);
+            KeyIcons.Place(root, "LMB", Vector2.zero, new Vector2(44, 40));
+            UiKit.Icon(root, UiKit.Skin("i_drag"), Vector2.zero, new Vector2(92, 40), 42);
+            KeyIcons.Place(root, "Wheel", Vector2.zero, new Vector2(160, 40));
+            UiKit.Icon(root, UiKit.Skin("i_magicfind"), Vector2.zero, new Vector2(206, 40), 42);
 
             bool inTown = WorldMapData.Get(GameState.CurrentStageId)?.kind == NodeKind.Town;
             var start = MapLayout.Get(inTown ? GameState.CurrentStageId + "#0" : GameState.CurrentLocationId)
@@ -141,10 +141,10 @@ namespace Uncrowned.Scenes
             infoBody.resizeTextMaxSize = 28;
             infoBody.resizeTextMinSize = 16;
             infoBody.color = UiKit.Muted;
-            lootHead = UiKit.Text(p, "WHAT THEY KEEP", 18, top, new Vector2(-Col / 4f, -462), new Vector2(Col / 2f, 26), TextAnchor.MiddleLeft, UiKit.Accent);
-            infoLevel = UiKit.Text(p, "", 18, top, new Vector2(Col / 4f, -462), new Vector2(Col / 2f, 26), TextAnchor.MiddleRight);
+            var pill = UiKit.Pill(p, top, new Vector2(-236, -58), new Vector2(104, 48));   // on the picture: what level lives there
+            infoLevel = UiKit.Text(pill.transform, "", 32, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(120, 44));
             // Scrolls by wheel or drag; the window shows one row and the top of the next, so it reads as a list.
-            var view = UiKit.Image(p, "Loot View", Color.clear, top, new Vector2(0, -550), new Vector2(592, LootView));
+            var view = UiKit.Image(p, "Loot View", Color.clear, top, new Vector2(0, -540), new Vector2(592, LootView));
             view.gameObject.AddComponent<RectMask2D>();
             lootCells = UiKit.Rect(view.transform, "Loot Cells", top, Vector2.zero, new Vector2(592, LootView));
             lootCells.pivot = top;
@@ -154,7 +154,7 @@ namespace Uncrowned.Scenes
             lootScroll.movementType = ScrollRect.MovementType.Clamped;
             lootScroll.inertia = false;   // no coasting: the wheel moves it slowly and it stops at once
             lootScroll.scrollSensitivity = 5;   // x6 from the input module: 30 px a notch, a quarter of a row
-            var track = UiKit.Image(p, "Loot Track", new Color(0.05f, 0.09f, 0.11f), top, new Vector2(296, -550), new Vector2(8, LootView));
+            var track = UiKit.Image(p, "Loot Track", new Color(0.05f, 0.09f, 0.11f), top, new Vector2(296, -540), new Vector2(8, LootView));
             var thumb = UiKit.Image(track.transform, "Thumb", UiKit.Accent, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             var bar = track.gameObject.AddComponent<Scrollbar>();
             bar.handleRect = thumb.rectTransform;
@@ -162,8 +162,8 @@ namespace Uncrowned.Scenes
             bar.direction = Scrollbar.Direction.BottomToTop;
             lootScroll.verticalScrollbar = bar;
             lootScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-            infoLoot = UiKit.Text(p, "", 18, top, new Vector2(0, -652), new Vector2(Col + 20, 60));
-            infoLoot.supportRichText = true;
+            infoLoot = UiKit.Text(p, "", 32, top, new Vector2(0, -644), new Vector2(Col + 20, 44));
+            Tip.On(infoLoot.gameObject, "What quality the gear here is");
             for (int d = 0; d < difficultyButtons.Length; d++)
             {
                 int dd = d;
@@ -171,16 +171,20 @@ namespace Uncrowned.Scenes
                 b.transition = Selectable.Transition.None;   // ShowDifficulty picks the plate: the chosen one is lit
                 var name = b.GetComponentInChildren<Text>();
                 name.rectTransform.sizeDelta = new Vector2(172, 40);
-                name.rectTransform.anchoredPosition = new Vector2(0, -8);
+                name.rectTransform.anchoredPosition = new Vector2(0, 0);
                 for (int k = 0; k <= d; k++)
                 {
                     var skull = UiKit.Image(b.transform, "Skull", DifficultyColors[d], new Vector2(0.5f, 1), new Vector2(-18 * d + k * 36, -26), new Vector2(28, 28), UiKit.Skin("i_skull"));
                     skull.raycastTarget = false;
                 }
-                difficultyNotes[d] = UiKit.Text(b.transform, "", 16, new Vector2(0.5f, 0), new Vector2(0, 21), new Vector2(176, 24));
+                difficultyNotes[d] = UiKit.Text(b.transform, "", 24, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(176, 34));
             }
-            infoStatus = UiKit.Text(p, "", 22, new Vector2(0.5f, 0), new Vector2(0, 144), new Vector2(Col, 40), color: UiKit.Muted);
+            infoStatus = UiKit.Text(p, "", 32, new Vector2(0.5f, 0), new Vector2(0, 144), new Vector2(Col, 44), color: UiKit.Muted);
+            infoStatus.resizeTextForBestFit = true;
+            infoStatus.resizeTextMaxSize = 32;
+            infoStatus.resizeTextMinSize = 16;
             enterButton = UiKit.Button(p, "Enter", new Vector2(0.5f, 0), new Vector2(0, 76), new Vector2(400, 84), Enter, 32);
+            KeyIcons.Place(enterButton.transform, "Enter", new Vector2(1, 0.5f), new Vector2(-48, 2));
         }
 
         const float LootView = 142, LootRow = 124;
@@ -424,13 +428,12 @@ namespace Uncrowned.Scenes
                 var town = WorldMapData.Get(n.zone);
                 infoTitle.text = town.title.Replace("  ", " ");
                 infoBody.text = town.description;
-                lootHead.text = infoLevel.text = "";
+                infoLevel.transform.parent.gameObject.SetActive(false);
                 ShowLoot(new());
-                infoLoot.text = "Town: rest, the forge and the merchant. No monsters.";
+                infoLoot.text = "";
                 bool open = Unlocked(n);
                 var gate = MapLayout.Get(WorldMapData.TownGate(town) ?? "");
-                infoStatus.text = open ? "A safe place to rest"
-                    : "Locked - clear " + (gate != null ? WorldMapData.LocationName(WorldMapData.Get(gate.zone), gate.index) : "the road to it") + " first";
+                infoStatus.text = open ? "" : $"{UiKit.Lock} " + (gate != null ? WorldMapData.LocationName(WorldMapData.Get(gate.zone), gate.index) : "");
                 enterButton.interactable = open;
                 ShowDifficulty(false);
                 return;
@@ -440,14 +443,14 @@ namespace Uncrowned.Scenes
             bool unlocked = Unlocked(n);
             infoTitle.text = WorldMapData.LocationName(zone, n.index);
             infoBody.text = n.IsBoss ? $"The lair of {Plain(StageTheme.For(n.zone).bossName)}. {zone.description}" : zone.description;
-            lootHead.text = n.IsBoss ? "WHAT THE BOSS KEEPS" : "WHAT THEY KEEP";
-            infoLevel.text = $"monster level {LootTable.MonsterLevel(WorldMapData.PowerTier(n.zone, n.index))}";
+            infoLevel.transform.parent.gameObject.SetActive(true);
+            infoLevel.text = $"{UiKit.Skull} {LootTable.MonsterLevel(WorldMapData.PowerTier(n.zone, n.index))}";
             infoLoot.text = LootTable.Summary(n.zone, n.index);
             ShowLoot(LootTable.Drops(n.zone, n.index));
 
-            if (!WorldMapData.IsUnlocked(zone)) infoStatus.text = "Locked - clear " + WorldMapData.Get(zone.requires)?.title.Replace("  ", " ") + " first";
-            else if (!unlocked) infoStatus.text = "Locked - clear a location next to it first";
-            else infoStatus.text = Cleared(n) ? (n.IsBoss ? "Cleared - farm it again" : "Cleared") : "Not cleared";
+            if (!WorldMapData.IsUnlocked(zone)) infoStatus.text = $"{UiKit.Lock} " + WorldMapData.Get(zone.requires)?.title.Replace("  ", " ");   // what to clear first
+            else if (!unlocked) infoStatus.text = UiKit.Lock + " Clear the one before it";
+            else infoStatus.text = "";
             enterButton.interactable = unlocked && zone.playable;
             ShowDifficulty(true);
         }
@@ -474,11 +477,11 @@ namespace Uncrowned.Scenes
                 b.gameObject.SetActive(show);
                 if (!show) continue;
                 bool picked = d == GameState.Difficulty, cleared = GameState.IsClearedOn(selected.Id, d), shortOfKeys = d == 2 && GameState.Keys < GameState.HellKeys;
-                b.GetComponent<Image>().sprite = UiKit.Skin(picked ? "button_hover_9s5" : "button_down_9s5");
+                b.GetComponent<Image>().sprite = UiKit.Skin(picked ? "button_hover_9s7" : "button_down_9s7");
                 var label = b.GetComponentInChildren<Text>();
                 label.text = GameState.DifficultyNames[d];
                 label.color = picked ? DifficultyColors[d] : UiKit.Muted;
-                difficultyNotes[d].text = d == 2 ? $"{GameState.Keys} / {GameState.HellKeys} keys" : cleared ? "cleared" : d == 1 ? "richer loot" : "";
+                difficultyNotes[d].text = (d == 2 ? $"{GameState.Keys} / {GameState.HellKeys} {UiKit.Key}" : "") + (cleared ? (d == 2 ? "  " : "") + UiKit.Check : "");
                 difficultyNotes[d].color = shortOfKeys ? new Color(1f, 0.46f, 0.43f) : picked ? Color.white : UiKit.Dim;
             }
         }
@@ -487,7 +490,7 @@ namespace Uncrowned.Scenes
         bool PayDifficulty()
         {
             if (GameState.Enter(GameState.Difficulty)) return true;
-            infoStatus.text = $"<color=#ff7a7a>Hell needs {GameState.HellKeys} abyss keys, you have {GameState.Keys}. Monsters drop them.</color>";
+            infoStatus.text = $"<color={UiKit.Short}>{GameState.Keys} / {GameState.HellKeys}</color> {UiKit.Key}";
             infoStatus.supportRichText = true;
             return false;
         }

@@ -126,7 +126,7 @@ namespace Uncrowned.Items
             if (!Inventory.TakeGem(g, 1)) return "";
             GameState.Dust += DustFrom(g.tier);
             Inventory.Touched();
-            return $"+{DustFrom(g.tier)} dust";
+            return $"+{DustFrom(g.tier)} {UI.UiKit.Dust}";
         }
 
         public static string CraftNew(GemKind k)
@@ -144,7 +144,7 @@ namespace Uncrowned.Items
             if (!GameState.Pay(SocketGold(it), SocketCrystals(it))) return "Not enough gold or crystals";
             it.sockets++;
             Inventory.Touched();
-            return "A new socket";
+            return "";
         }
 
         public static string Insert(Item it, GemStone g)

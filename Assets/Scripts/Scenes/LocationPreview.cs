@@ -16,7 +16,7 @@ namespace Uncrowned.Scenes
     {
         const float S = 2f;          // screen units per art pixel
         const float Ground = 44f;    // the road's top over the picture's bottom edge
-        const float DrawnGround = 30f * S;   // where the backdrops' own ground line is
+        const float DrawnGround = 30f;       // where the backdrops' own ground line is, art pixels
 
         /// <summary>Fills `frame` (a masked box; cleared first).</summary>
         public static void Build(RectTransform frame, string zone, int index, bool open)
@@ -28,19 +28,8 @@ namespace Uncrowned.Scenes
             var light = open ? Color.white : new Color(0.3f, 0.33f, 0.36f);   // a place not reached yet stays in the dark
 
             var theme = town ? null : StageTheme.For(zone);
-            string folder = town ? zone switch { "town2" => "Towns/GallowsRest", "town3" => "Towns/Cinderwatch", "town4" => "Towns/Lowgate", _ => "Town" }
-                : lair ? theme.arena : ZoneScenery.Has(zone) ? ZoneScenery.Folder(zone, index) : theme.folder;
-
-            float along = (float)rng.NextDouble();
-            foreach (var layer in new[] { "0_sky", "1_far", "1_back", "2_mid" })
-            {
-                var s = ArtKit.Sprite(folder + "/" + layer, warnIfMissing: false);
-                if (s == null) continue;
-                var size = s.rect.size * S;
-                var img = UiKit.Image(frame, layer, light, Vector2.zero, new Vector2(-(size.x - w) * (size.x > w * 2f ? along : 0.5f), Ground - DrawnGround), size, s);
-                img.rectTransform.pivot = Vector2.zero;
-                img.raycastTarget = false;
-            }
+            string folder = FolderOf(zone, index);
+            Layers(frame, folder, light, S, Ground, (float)rng.NextDouble());
 
             if (town)
             {
@@ -59,14 +48,7 @@ namespace Uncrowned.Scenes
                 if (pieces.Count > 1) Stand(frame, pieces[(first + 1 + rng.Next(pieces.Count - 1)) % pieces.Count], w * 0.8f, dim);
             }
 
-            var tile = ArtKit.Sprite(folder + "/ground_tile", warnIfMissing: false);
-            if (tile != null)
-                for (float x = 0; x < w; x += tile.rect.width * S)
-                {
-                    var g = UiKit.Image(frame, "Ground", light, Vector2.zero, new Vector2(x, Ground), tile.rect.size * S, tile);
-                    g.rectTransform.pivot = new Vector2(0, 1);
-                    g.raycastTarget = false;
-                }
+            Road(frame, folder, light, S, Ground);
 
             if (town) Stand(frame, "Hero/knight_idle0", w * 0.4f, light, -3f);
             else if (lair) Stand(frame, "Mobs/" + theme.boss, w * 0.58f, light, -3f);
@@ -78,6 +60,45 @@ namespace Uncrowned.Scenes
                 float mid = 0.44f + 0.08f * (float)rng.NextDouble();
                 Stand(frame, "Mobs/" + a, w * (mid - 0.09f), light, StageTheme.Flies(a) ? 46f : -3f, flip: true);
                 if (b != a) Stand(frame, "Mobs/" + b, w * (mid + 0.13f), light, StageTheme.Flies(b) ? 54f : -3f);
+            }
+        }
+
+        static string FolderOf(string zone, int index) =>
+            index == 0 ? zone switch { "town2" => "Towns/GallowsRest", "town3" => "Towns/Cinderwatch", "town4" => "Towns/Lowgate", _ => "Town" }
+            : WorldMapData.IsBossLocation(index) ? StageTheme.For(zone).arena
+            : ZoneScenery.Has(zone) ? ZoneScenery.Folder(zone, index) : StageTheme.For(zone).folder;
+
+        /// <summary>Only the location's backdrop and road, `k` units per art pixel, the road's top `ground` over the bottom edge.</summary>
+        public static void Backdrop(RectTransform frame, string zone, int index, Color light, float k, float ground)
+        {
+            string folder = FolderOf(zone, index);
+            Layers(frame, folder, light, k, ground, 0.5f);
+            Road(frame, folder, light, k, ground);
+        }
+
+        static void Layers(RectTransform frame, string folder, Color light, float k, float ground, float along)
+        {
+            float w = frame.sizeDelta.x;
+            foreach (var layer in new[] { "0_sky", "1_far", "1_back", "2_mid" })
+            {
+                var s = ArtKit.Sprite(folder + "/" + layer, warnIfMissing: false);
+                if (s == null) continue;
+                var size = s.rect.size * k;
+                var img = UiKit.Image(frame, layer, light, Vector2.zero, new Vector2(-(size.x - w) * (size.x > w * 2f ? along : 0.5f), ground - DrawnGround * k), size, s);
+                img.rectTransform.pivot = Vector2.zero;
+                img.raycastTarget = false;
+            }
+        }
+
+        static void Road(RectTransform frame, string folder, Color light, float k, float ground)
+        {
+            var tile = ArtKit.Sprite(folder + "/ground_tile", warnIfMissing: false);
+            if (tile == null) return;
+            for (float x = 0; x < frame.sizeDelta.x; x += tile.rect.width * k)
+            {
+                var g = UiKit.Image(frame, "Ground", light, Vector2.zero, new Vector2(x, ground), tile.rect.size * k, tile);
+                g.rectTransform.pivot = new Vector2(0, 1);
+                g.raycastTarget = false;
             }
         }
 

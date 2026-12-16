@@ -13,77 +13,88 @@ namespace Uncrowned.Items
     {
         protected override Service Kind => Service.Craft;
         protected override Tab[] Tabs => new[] { Tab.Materials, Tab.Bag };
-        protected override string PurseExtra => $"      Scrap {GameState.Scrap:N0}";
-        protected override string BagHint => "Crafted items land here.";
-        protected override string DollHint => "What you wear now, to compare.";
-        protected override void OnBagItem(Item it) => Say(it.DisplayName);
-        protected override void OnWornItem(Item it) => Say(it.DisplayName);
+        protected override bool ShowScrap => true;
+        protected override void OnBagItem(Item it) { }
+        protected override void OnWornItem(Item it) { }
 
         string zone;
         Slot slot = Slot.Weapon;
+
+        static bool Open(string z) => WorldMapData.Get(z) is { } node && WorldMapData.IsUnlocked(node);
 
         protected override void OnMaterial(string id)
         {
             int i = System.Array.IndexOf(Crafting.Zones, id.Substring(id.IndexOf('_') + 1));
             if (i >= 0 && (id.StartsWith("mat_") || id.StartsWith("relic_"))) { zone = Crafting.Zones[i]; Say(""); Rebuild(); }
-            else base.OnMaterial(id);
         }
 
         protected override void BuildLeft(Transform t)
         {
-            Title(t, "RECIPES");
+            if (zone == null) foreach (var z in Crafting.Zones) if (Open(z) && Inventory.ResCount(Crafting.Mat(z)) >= Crafting.CraftMats) zone = z;   // the furthest he can craft from
+            zone ??= Crafting.Zones[0];
+            var top = new Vector2(0.5f, 1);
+            // A recipe per zone: its material with the count, the boss's relic if he holds one, the level it makes.
             for (int i = 0; i < Crafting.Zones.Length; i++)
             {
                 string z = Crafting.Zones[i];
-                bool open = WorldMapData.Get(z) is { } node && WorldMapData.IsUnlocked(node);
-                float y = -92 - i * 46;
-                var row = UiKit.Sliced(UiKit.Image(t, "Recipe " + z, z == zone ? Color.white : new Color(0.55f, 0.5f, 0.65f),
-                    new Vector2(0.5f, 1), new Vector2(0, y), new Vector2(570, 42)), "slot_9s4");
-                UiKit.Image(row.transform, "Mat", Color.white, new Vector2(0, 0.5f), new Vector2(26, 0), new Vector2(30, 30), ArtKit.Sprite(Crafting.Icon(Crafting.Mat(z)))).raycastTarget = false;
-                UiKit.Text(row.transform, $"{Crafting.Name(Crafting.Mat(z))}  x{Inventory.ResCount(Crafting.Mat(z))}", 18, new Vector2(0, 0.5f), new Vector2(180, 0), new Vector2(270, 36),
-                    TextAnchor.MiddleLeft, open ? Color.white : UiKit.Muted);
-                UiKit.Image(row.transform, "Relic", Color.white, new Vector2(0, 0.5f), new Vector2(340, 0), new Vector2(30, 30), ArtKit.Sprite(Crafting.Icon(Crafting.Relic(z)))).raycastTarget = false;
-                UiKit.Text(row.transform, $"x{Inventory.ResCount(Crafting.Relic(z))}", 18, new Vector2(0, 0.5f), new Vector2(390, 0), new Vector2(60, 36), TextAnchor.MiddleLeft, UiKit.Muted);
-                UiKit.Text(row.transform, $"lv {Crafting.ZoneLevel(z)}", 17, new Vector2(1, 0.5f), new Vector2(-50, 0), new Vector2(80, 36), TextAnchor.MiddleRight, UiKit.Muted);
-                row.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() => { zone = z; Say(""); Rebuild(); });
+                var row = UiKit.Sliced(UiKit.Image(t, "Recipe " + z, z == zone ? Color.white : new Color(0.4f, 0.5f, 0.54f), top, new Vector2(-140 + i % 2 * 280, -62 - i / 2 * 72), new Vector2(268, 64)), "slot_9s4");
+                var left = new Vector2(0, 0.5f);
+                var ink = Open(z) ? Color.white : new Color(1, 1, 1, 0.4f);
+                UiKit.Icon(row.transform, ArtKit.Sprite(Crafting.Icon(Crafting.Mat(z))), left, new Vector2(36, 0), 42).color = ink;
+                UiKit.Text(row.transform, Inventory.ResCount(Crafting.Mat(z)).ToString(), 32, left, new Vector2(104, 0), new Vector2(80, 44), TextAnchor.MiddleLeft, ink);
+                if (Inventory.ResCount(Crafting.Relic(z)) > 0) UiKit.Icon(row.transform, ArtKit.Sprite(Crafting.Icon(Crafting.Relic(z))), left, new Vector2(168, 0), 42);
+                UiKit.Text(row.transform, Crafting.ZoneLevel(z).ToString(), 24, new Vector2(1, 0.5f), new Vector2(-38, 0), new Vector2(56, 36), TextAnchor.MiddleRight, UiKit.Muted);
+                Tip.On(row.gameObject, $"{Crafting.Name(Crafting.Mat(z))}\n<color=#94aab4>Makes gear of level {Crafting.ZoneLevel(z)}</color>");
+                ItemCard.Clickable(row, () => { zone = z; Say(""); Rebuild(); });
             }
+            UiKit.Divider(t, top, new Vector2(0, -406), Inner);
 
-            // The slot to craft for: one cell per slot with its icon, the picked one framed white.
+            // The slot to craft for.
             var slots = (Slot[])System.Enum.GetValues(typeof(Slot));
             for (int i = 0; i < slots.Length; i++)
             {
                 var s = slots[i];
-                var cell = UiKit.Sliced(UiKit.Image(t, "Slot " + s, s == slot ? Color.white : Dim, new Vector2(0.5f, 1), new Vector2(-234 + i * 78, -580), new Vector2(68, 68)), "slot_9s4");
-                if (s == slot) UiKit.CellFill(cell.transform, Teal, 68);
-                var icon = UiKit.Image(cell.transform, "Icon", s == slot ? Color.white : new Color(1, 1, 1, 0.55f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(52, 52),
-                    ArtKit.Sprite($"Items/{s.ToString().ToLowerInvariant()}_0_1"));
-                icon.raycastTarget = false;
-                cell.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() => { slot = s; Rebuild(); });
+                var cell = UiKit.Sliced(UiKit.Image(t, "Slot " + s, s == slot ? Color.white : Dim, top, new Vector2(-234 + i * 78, -458), new Vector2(70, 70)), "slot_9s4");
+                if (s == slot) UiKit.CellFill(cell.transform, Teal, 70);
+                UiKit.Icon(cell.transform, ArtKit.Sprite(ItemCard.SlotIcon(s)), new Vector2(0.5f, 0.5f), Vector2.zero, 56).color = new Color(1, 1, 1, s == slot ? 1f : 0.55f);
+                Tip.On(cell.gameObject, Item.SlotName(s));
+                ItemCard.Clickable(cell, () => { slot = s; Rebuild(); });
             }
 
-            if (zone == null)
+            var mat = ArtKit.Sprite(Crafting.Icon(Crafting.Mat(zone)));
+            var scrap = ArtKit.Sprite("Craft/scrap");
+            int mats = Inventory.ResCount(Crafting.Mat(zone));
+            Work(t, -572, ItemCard.SlotIcon(slot), Rarity.Rare, "Epic or better", "Craft", Crafting.CanCraft(zone), () => Crafting.Craft(zone, slot),
+                (mat, mats, Crafting.CraftMats), (scrap, GameState.Scrap, Crafting.CraftScrap(zone)), (UiKit.Skin("i_gold"), GameState.Gold, Crafting.CraftGold(zone)));
+            if (ItemCatalog.BossUnique(zone) is { } u)
+                Work(t, -752, $"Items/{u.slot.ToString().ToLowerInvariant()}_{u.variant}_{ItemGen.TierFor(Crafting.ZoneLevel(zone))}", Rarity.Unique, u.name, "Craft", Crafting.CanCraftUnique(zone), () => Crafting.CraftUnique(zone),
+                    (ArtKit.Sprite(Crafting.Icon(Crafting.Relic(zone))), Inventory.ResCount(Crafting.Relic(zone)), 1), (mat, mats, Crafting.UniqueMats),
+                    (scrap, GameState.Scrap, Crafting.UniqueScrap(zone)), (UiKit.Skin("i_crystal"), GameState.Crystals, Crafting.UniqueCrystals));
+        }
+
+        /// <summary>One craft, y down from the top: the thing, its name, what it takes (short ones red) and the button.</summary>
+        void Work(Transform t, float y, string icon, Rarity rarity, string name, string label, bool can, System.Func<string> act, params (Sprite icon, int have, int need)[] cost)
+        {
+            var top = new Vector2(0.5f, 1);
+            var color = Item.RarityColor(rarity);
+            var cell = UiKit.Sliced(UiKit.Image(t, "Result", color, top, new Vector2(-222, y), new Vector2(104, 104)), "slot_9s4");
+            UiKit.CellFill(cell.transform, color, 104);
+            UiKit.Icon(cell.transform, ArtKit.Sprite(icon), new Vector2(0.5f, 0.5f), Vector2.zero, 84);
+            var n = UiKit.Text(t, name, 32, top, new Vector2(-30, y + 30), new Vector2(264, 44), TextAnchor.MiddleLeft, color);
+            n.resizeTextForBestFit = true;
+            n.resizeTextMaxSize = 32;
+            n.resizeTextMinSize = 16;
+            var b = UiKit.Button(t, label, top, new Vector2(192, y + 30), new Vector2(164, 60), () => Run(act), 32);
+            b.interactable = can;
+            if (!can) b.GetComponentInChildren<UnityEngine.UI.Text>().color = UiKit.Dim;
+            float x = -146;
+            foreach (var (pic, have, need) in cost)
             {
-                UiKit.Text(t, "<color=#94aab4>Pick a zone's recipe (or its material on the right) and a slot.\nFive of the material, scrap (from the Altar of Salvage) and gold craft an Epic or better item of that zone's level. A boss's relic crafts its unique.</color>",
-                    18, new Vector2(0.5f, 1), new Vector2(0, -680), new Vector2(560, 100), TextAnchor.UpperLeft);
+                string s = need.ToString("N0");
+                UiKit.Icon(t, pic, top, new Vector2(x + 14, y - 32), 28);
+                UiKit.Text(t, s, 24, top, new Vector2(x + 82, y - 32), new Vector2(100, 34), TextAnchor.MiddleLeft, have >= need ? Color.white : new Color(1f, 0.48f, 0.48f));
+                x += 54 + s.Length * 15;
             }
-            else
-            {
-                string z = zone;
-                string Need(bool ok, string s) => ok ? $"<color=#9fe09f>{s}</color>" : $"<color=#ff8a8a>{s}</color>";
-                var u = ItemCatalog.BossUnique(z);
-                var req = UiKit.Text(t,
-                    $"{Item.SlotName(slot)} of {Crafting.Name(Crafting.Mat(z))}, level {Crafting.ZoneLevel(z)}:  " +
-                    $"{Need(Inventory.ResCount(Crafting.Mat(z)) >= Crafting.CraftMats, $"{Crafting.CraftMats} material")}, " +
-                    $"{Need(GameState.Scrap >= Crafting.CraftScrap(z), $"{Crafting.CraftScrap(z)} scrap")}, {Need(GameState.Gold >= Crafting.CraftGold(z), $"{Crafting.CraftGold(z):N0} ¤")}" +
-                    (u == null ? "" :
-                    $"\n<color={Item.Hex(Rarity.Unique)}>{u.name}</color> ({Item.SlotName(u.slot)}):  " +
-                    $"{Need(Inventory.ResCount(Crafting.Relic(z)) >= 1, "the relic")}, {Need(Inventory.ResCount(Crafting.Mat(z)) >= Crafting.UniqueMats, $"{Crafting.UniqueMats} material")}, " +
-                    $"{Need(GameState.Scrap >= Crafting.UniqueScrap(z), $"{Crafting.UniqueScrap(z)} scrap")}, {Need(GameState.Crystals >= Crafting.UniqueCrystals, $"{Crafting.UniqueCrystals} crystals")}"),
-                    18, new Vector2(0.5f, 1), new Vector2(0, -680), new Vector2(560, 100), TextAnchor.UpperLeft);
-                req.resizeTextForBestFit = true; req.resizeTextMinSize = 13; req.resizeTextMaxSize = 18;
-            }
-            Action(t, "Craft", -140, () => Run(() => Crafting.Craft(zone, slot)), zone != null && Crafting.CanCraft(zone), 250);
-            Action(t, "Craft unique", 140, () => Run(() => Crafting.CraftUnique(zone)), zone != null && Crafting.CanCraftUnique(zone), 250);
         }
     }
 }

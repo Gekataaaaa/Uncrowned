@@ -4,10 +4,10 @@ code) in the colours of the Weeping Hollows (1-2), for the main menu: wet slate 
 crystal instead of the gold trim, a deep teal ribbon instead of the crimson one. Faces are flat: no speckle.
 
   Assets/Resources/Art/UI/Hollows/
-    panel_9s8, inset_9s4, button_9s5, button_hover_9s5, button_down_9s5, button_off_9s5, ribbon_9s10, divider,
-    tile_frame_9s4 (the pause menu's tiles use this skin too)
+    panel_9s8, inset_9s4, button_9s7, button_hover_9s7, button_down_9s7, button_off_9s7, ribbon_9s10, divider,
+    tile_frame_9s4 (the map card's picture), tile_face_9s7, tile_rim_9s7 (the pause menu's tiles)
     round_*, pill_*: round_hud.py's HUD pieces recoloured (the HUD uses this skin)
-    slot_9s4, bar_back_9s3, bar_frame_9s3, gem, round_slot, tree_*: window pieces (the whole game uses this skin)
+    slot_9s4, bar_back_9s3, gem, round_slot, tree_*: window pieces (the whole game uses this skin)
   Art/Previews/menu_skin.png
 
 Run:  python Tools/ArtGen/menu_skin.py
@@ -52,23 +52,60 @@ def flat_fill(im, x0, y0, x1, y1, base, hi, lo, seed=1):
     ImageDraw.Draw(im).rectangle([x0, y0, x1, y1], fill=base)
 
 
+RIM = {"up": ("#a8f4f0", "#4fc4c8", "#22707c"), "hover": ("#e6fffd", "#a8f4f0", "#4fc4c8"),
+       "down": ("#22707c", "#4fc4c8", "#a8f4f0"), "off": ("#5a6a70", "#3e4c52", "#2a3438")}
+FACES = {"up": ("#2a4048", "#203238"), "hover": ("#36545e", "#2a424a"), "down": ("#172529", "#203238"), "off": ("#1e2629", "#171d20")}
+
+
+def rounded(d, x0, y0, x1, y1, r, fill):
+    d.rounded_rectangle([x0, y0, x1, y1], radius=r, fill=fill)
+
+
+def rim(im, w, h, tones):
+    """Ink edge and a rim lit from the top left, round at the ends."""
+    d = ImageDraw.Draw(im)
+    hi, mid, lo = (hexc(c) for c in tones)
+    rounded(d, 0, 0, w - 1, h - 1, 7, u.INK)
+    rounded(d, 1, 1, w - 2, h - 2, 6, lo)
+    rounded(d, 1, 1, w - 3, h - 3, 6, hi)
+    d.line([(w - 2, 6), (w - 2, h - 7)], fill=mid)
+    for x, y in ((w - 3, 4), (w - 4, 3), (3, h - 4), (4, h - 3)):   # where light turns into shade
+        d.point((x, y), fill=mid)
+
+
 def button(state):
-    """ui_skin.button in slate and crystal: a crystal rim, a slate face lit at the top."""
+    """Every button that is not a circle: round ends, a crystal rim, a slate face lit at the top."""
     w, h = 24, 16
     im = u.img(w, h)
-    d = ImageDraw.Draw(im)
-    rim = {"up": (u.GOLD, u.GOLD_MID, u.GOLD_LO), "hover": (hexc("#e6fffd"), u.GOLD, u.GOLD_MID),
-           "down": (u.GOLD_LO, u.GOLD_MID, u.GOLD), "off": (hexc("#5a6a70"), hexc("#3e4c52"), hexc("#2a3438"))}[state]
-    face = {"up": (hexc("#2a4048"), hexc("#203238")), "hover": (hexc("#36545e"), hexc("#2a424a")),
-            "down": (hexc("#172529"), hexc("#203238")), "off": (hexc("#1e2629"), hexc("#171d20"))}[state]
-    d.rectangle([0, 0, w - 1, h - 1], fill=u.INK)
-    u.trim(im, 1, 1, w - 2, h - 2, *rim)
-    for y in range(2, h - 2):
-        d.line([(2, y), (w - 3, y)], fill=face[0] if y < h // 2 else face[1])
+    rim(im, w, h, RIM[state])
+    top, low = (hexc(c) for c in FACES[state])
+    face = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(face).rounded_rectangle([2, 2, w - 3, h - 3], radius=5, fill=255)
+    fill = Image.new("RGBA", (w, h), low)
+    d = ImageDraw.Draw(fill)
+    d.rectangle([0, 0, w, h // 2 - 1], fill=top)
     if state != "down":
-        d.line([(2, 2), (w - 3, 2)], fill=tuple(min(255, c + 30) for c in face[0][:3]) + (255,))
-    for cx in (2, w - 3):
-        d.point((cx, 2), fill=rim[0])
+        d.line([(0, 2), (w, 2)], fill=tuple(min(255, c + 30) for c in top[:3]) + (255,))
+    im.paste(fill, (0, 0), face)
+    return im
+
+
+def tile_face():
+    """The pause menu's tile in white and greys, for the code to tint: round corners, lit at the top."""
+    w = h = 20
+    im = u.img(w, h)
+    d = ImageDraw.Draw(im)
+    rounded(d, 0, 0, w - 1, h - 1, 7, hexc("#b4b4b4"))
+    rounded(d, 1, 1, w - 2, h - 4, 6, hexc("#dcdcdc"))
+    return im
+
+
+def tile_rim():
+    """Its rim, laid over the face: clear in the middle."""
+    w = h = 20
+    im = u.img(w, h)
+    rim(im, w, h, RIM["up"])
+    ImageDraw.Draw(im).rounded_rectangle([2, 2, w - 3, h - 3], radius=5, fill=(0, 0, 0, 0))
     return im
 
 
@@ -78,8 +115,9 @@ def main():
     u.noise_fill = flat_fill
     os.makedirs(OUT, exist_ok=True)
     parts = {"panel_9s8": u.panel(), "inset_9s4": u.inset(), "ribbon_9s10": u.ribbon(), "divider": u.divider(),
-             "button_9s5": button("up"), "button_hover_9s5": button("hover"),
-             "button_down_9s5": button("down"), "button_off_9s5": button("off"),
+             "button_9s7": button("up"), "button_hover_9s7": button("hover"),
+             "button_down_9s7": button("down"), "button_off_9s7": button("off"),
+             "tile_face_9s7": tile_face(), "tile_rim_9s7": tile_rim(),
              "tile_frame_9s4": u.tile_frame()}
     # The round HUD pieces (round_hud.py) in the same colours: the HUD wears this skin too.
     import round_hud as r
@@ -93,10 +131,10 @@ def main():
     # Item cells, small bars, the bullet gem, skill-tree nodes and effect cells: the windows wear this skin too.
     # Their own scripts keep a few dark violets of the game skin; SWAP turns those into slate.
     import status_icons, tree_nodes
-    parts.update({"slot_9s4": u.slot(), "bar_back_9s3": u.bar_back(), "bar_frame_9s3": u.bar_frame(), "gem": u.gem(),
+    parts.update({"slot_9s4": u.slot(), "bar_back_9s3": u.bar_back(), "gem": u.gem(),
                   "round_slot": status_icons.round_slot(), "tree_minor": tree_nodes.minor(),
                   "tree_notable": tree_nodes.notable(), "tree_hex": tree_nodes.hex_frame(),
-                  "tree_hex_fill": tree_nodes.hex_fill(), "tree_diamond": tree_nodes.diamond()})
+                  "tree_diamond": tree_nodes.diamond()})
     parts = {k: swap(im) for k, im in parts.items()}
     for name, im in parts.items():
         im.save(os.path.join(OUT, name + ".png"))

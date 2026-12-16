@@ -9,22 +9,27 @@ namespace Uncrowned.UI
     /// <summary>
     /// The road of the location as a strip at the top: how far the hero has come, the ambushes (skulls), the chests in plain
     /// sight and the gate or the lair at its end. What is behind goes dark. Hidden caches are not on it. Gone during the boss fight.
+    /// The death screen shows the same strip: there the hero runs along it to where he fell.
     /// </summary>
     public class HudRoad : MonoBehaviour
     {
-        const float Width = 520f, Gap = 40f;
+        public const float Width = 520f;
+        const float Gap = 40f, Run = 1.1f;
 
         StageDirector stage;
         Image fill;
         RectTransform hero;
+        float began = -1;   // when the run to the hero's place started; under 0 = he is there at once
         readonly List<(Image icon, Image ring, System.Func<bool> done)> marks = new();
 
         /// <param name="fill">The strip's own fill, made by Hud.Bar.</param>
-        public static HudRoad Build(Image strip, Image fill, StageDirector stage)
+        /// <param name="run">The hero runs to his place from the start.</param>
+        public static HudRoad Build(Image strip, Image fill, StageDirector stage, bool run = false)
         {
             var r = strip.gameObject.AddComponent<HudRoad>();
             r.stage = stage;
             r.fill = fill;
+            if (run) r.began = Time.unscaledTime;
             return r;
         }
 
@@ -72,6 +77,7 @@ namespace Uncrowned.UI
             if (stage == null || stage.Layout == null) return;
             if (hero == null) Place();
             float p = stage.Current == StageDirector.State.Cleared ? 1f : stage.Progress;
+            if (began >= 0) p *= Mathf.SmoothStep(0, 1, (Time.unscaledTime - began) / Run);
             fill.fillAmount = p;
             hero.anchoredPosition = new Vector2(p * Width, 6);
             foreach (var (icon, ring, done) in marks)

@@ -131,7 +131,9 @@ namespace Uncrowned.Enemies
         {
             Current = State.Cleared;
             string id = WorldMapData.LocationId(stageId, locationIndex);
+            bool first = !GameState.IsCleared(id);
             GameState.MarkCleared(id);
+            if (first && WorldMapData.TownAfter(id) is { } town) Hud.Toast(town.title + " is open");
             Tries.Cleared(id);
             PlayLog.Add("clear");
         }

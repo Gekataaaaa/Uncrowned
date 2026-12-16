@@ -12,7 +12,8 @@ namespace Uncrowned.UI
     /// <summary>
     /// Hero / Passive skills (K): the star web of SkillTree on a dark field, as in Darkrise. Drag to move it, the
     /// wheel zooms toward the cursor. Learned paths glow crystal teal, the rest is dim slate; nodes that can be learned
-    /// now are lit in their arm's colour. Click a node for its card (name, effect, Learn). Respec is free.
+    /// now are lit in their arm's colour and glow while there are points. Every star carries the sign of what it gives. Hover tells
+    /// what it is, click opens a node for its card (name, effect, Learn). Respec is free.
     /// Active skills have their own window (SkillsUi, U).
     /// </summary>
     public class SkillTreeUi : MonoBehaviour
@@ -43,24 +44,30 @@ namespace Uncrowned.UI
             new(0.5f, 0.72f, 0.98f), new(0.5f, 0.88f, 0.55f), new(0.4f, 0.88f, 0.92f),
         };
         static readonly Color FortuneColor = new(0.86f, 0.95f, 0.82f);
-        static readonly string[] SectorBlurb =
+        /// <summary>What each sector grows, as the stats' signs.</summary>
+        static readonly string[][] SectorSigns =
         {
-            "damage  |  attack speed  |  Sword Chain", "crits  |  elites and bosses", "skills  |  mana  |  cooldowns",
-            "armor  |  block  |  damage taken", "health  |  regeneration  |  lifesteal  |  resistances", "dodge  |  movement  |  reach",
+            new[] { "i_damage", "i_speed" }, new[] { "i_crit", "i_skull" }, new[] { "i_mana", "i_cooldown" },
+            new[] { "i_armor", "s_stoneskin" }, new[] { "i_health", "i_lifesteal", "i_regen" }, new[] { "i_move", "i_magnet" },
         };
-        static readonly Color Learned = new(0.55f, 0.95f, 0.95f);
+        /// <summary>Web units per art pixel of the nodes and their signs.</summary>
+        const float Art = 3f;
+        static readonly Color Learned = new(0.44f, 0.8f, 0.82f);
         static readonly Color Dim = new(0.45f, 0.56f, 0.62f);
         static readonly Color DimLine = new(0.34f, 0.45f, 0.52f, 0.9f);
 
         Canvas canvas;
-        RectTransform web, viewport;
-        Text points, cardTitle, cardKind, cardBody, cardState;
+        RectTransform web, viewport, cardSigns;
+        Text points, stars, cardTitle, cardBody, cardState;
+        GameObject done;
         Button learnButton;
         GameObject card;
         SkillNode focus;
-        float zoom = 0.255f;
+        float zoom;
+        float[] zooms;   // the steps of the wheel: whole screen pixels per art pixel, so the signs stay crisp
+        int step;
 
-        class NodeView { public SkillNode n; public Image ring, icon, glow; }
+        class NodeView { public SkillNode n; public Image ring, glow; public readonly List<Image> icons = new(); }
         readonly List<NodeView> views = new();
         readonly List<(SkillNode a, SkillNode b, Image img)> lines = new();
 
@@ -71,46 +78,69 @@ namespace Uncrowned.UI
             canvas = root.GetComponent<Canvas>();
             UiKit.Fill(root, "Field", new Color(0.019f, 0.038f, 0.047f, 1f)).raycastTarget = true;
 
-            // The web lives in a clipped viewport under the top bar; dragging the field moves it.
+            // The web lives in a viewport under the top bar (which covers what slides beneath it); dragging the field moves it.
+            // It is a canvas of its own: then a drag or a zoom moves one transform, while inside the window's canvas every one
+            // of its ~2000 pictures would be laid out again each frame (clipped, and snapped to the pixel grid one by one).
             var vp = UiKit.Fill(root, "Viewport", new Color(0, 0, 0, 0.001f));
             viewport = vp.rectTransform;
             viewport.offsetMax = new Vector2(0, -120);
-            vp.gameObject.AddComponent<RectMask2D>();
             vp.gameObject.AddComponent<TreeDrag>().tree = this;
             web = UiKit.Rect(viewport, "Web", new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            Vector2 lo = Vector2.positiveInfinity, hi = Vector2.negativeInfinity;
-            foreach (var n in SkillTree.Nodes) { lo = Vector2.Min(lo, n.pos); hi = Vector2.Max(hi, n.pos); }
-            web.anchoredPosition = -(lo + hi) / 2f * zoom;
+            var own = web.gameObject.AddComponent<Canvas>();
+            own.overridePixelPerfect = true;
+            own.pixelPerfect = false;
+            web.gameObject.AddComponent<GraphicRaycaster>();
+            // First the whole star, then every zoom where an art pixel is 1, 2, 3... screen pixels.
+            float px = 1f / (Art * StepScaler.For(Screen.width, Screen.height));
+            var steps = new List<float> { 0.275f };
+            for (int k = 1; k * px <= 1.4f; k++) if (k * px > 0.36f) steps.Add(k * px);
+            zooms = steps.ToArray();
+            step = 1;
+            zoom = zooms[step];
+            // Open where the hero has got to.
+            Vector2 sum = Vector2.zero;
+            int count = 0;
+            foreach (var n in SkillTree.Nodes) if (SkillTree.Learned(n)) { sum += n.pos; count++; }
+            web.anchoredPosition = -sum / Mathf.Max(1, count) * zoom;
+            Clamp();
             Stars();
             BuildWeb();
-            SectorLabels();
+            CornerSigns();
 
-            // Top bar: book, title, points, buttons.
-            var bar = UiKit.Image(root, "Top Bar", new Color(0.056f, 0.104f, 0.128f, 0.96f), new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(1920, 120));
+            // Top bar: the window's name on the left; points, stars and taking them back in the middle; the cross in the corner.
+            var bar = UiKit.Image(root, "Top Bar", new Color(0.056f, 0.104f, 0.128f, 1f), new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(1920, 120));
             bar.raycastTarget = true;
-            UiKit.Image(bar.transform, "Rule", new Color(0.31f, 0.77f, 0.78f, 0.6f), new Vector2(0.5f, 0), new Vector2(0, 1), new Vector2(1920, 3));
-            UiKit.Image(bar.transform, "Book", Color.white, new Vector2(0, 0.5f), new Vector2(70, 0), new Vector2(72, 72), UiKit.Skin("icon_book")).raycastTarget = false;
-            var title = UiKit.Text(bar.transform, "Hero  /  Passive skills", 40, new Vector2(0, 0.5f), new Vector2(430, 0), new Vector2(620, 60), TextAnchor.MiddleLeft, new Color(0.92f, 0.88f, 0.8f));
+            UiKit.Wide(bar);
+            UiKit.Wide(UiKit.Image(bar.transform, "Rule", new Color(0.31f, 0.77f, 0.78f, 0.6f), new Vector2(0.5f, 0), new Vector2(0, 1), new Vector2(1920, 3)));
+            UiKit.Image(bar.transform, "Book", Color.white, new Vector2(0, 0.5f), new Vector2(70, 0), new Vector2(72, 72), UiKit.Skin("icon_tree")).raycastTarget = false;
+            var title = UiKit.Text(bar.transform, "PASSIVE TREE", 40, new Vector2(0, 0.5f), new Vector2(350, 0), new Vector2(460, 60), TextAnchor.MiddleLeft, new Color(0.92f, 0.88f, 0.8f));
             title.font = UiKit.TitleFont;
-            points = UiKit.Text(bar.transform, "", 26, new Vector2(0.5f, 0.5f), new Vector2(-60, 0), new Vector2(680, 40), color: UiKit.Muted);
-            UiKit.Button(bar.transform, "Reset", new Vector2(1, 0.5f), new Vector2(-590, 0), new Vector2(150, 52), () => { HeroProgress.Respec(); focus = null; ShowCard(); }, 20);
-            UiKit.Button(bar.transform, "Skills (U)", new Vector2(1, 0.5f), new Vector2(-400, 0), new Vector2(190, 52), () => { Close(); SkillsUi.Open(); }, 20);
+            var centre = new Vector2(0.5f, 0.5f);
+            points = UiKit.Text(bar.transform, "", 48, centre, new Vector2(-190, 0), new Vector2(140, 64), TextAnchor.MiddleRight, UiKit.Teal);
+            Tip.On(points.gameObject, "Points to spend");
+            Tip.On(UiKit.Icon(bar.transform, UiKit.Skin("i_check"), centre, new Vector2(-60, 0), 42).gameObject, "Stars learned");
+            stars = UiKit.Text(bar.transform, "", 32, centre, new Vector2(64, 0), new Vector2(180, 44), TextAnchor.MiddleLeft, UiKit.Muted);
+            UiKit.IconButton(bar.transform, UiKit.Skin("i_reroll"), "Take every point back", centre, new Vector2(210, 0), new Vector2(72, 72), () => { HeroProgress.Respec(); focus = null; ShowCard(); });
             CornerClose(bar.transform, new Vector2(-90, 0), Close);
-            TextPlate.Add(UiKit.Text(root, "Drag - move   |   Wheel - zoom   |   Click a star - its card   |   K / Esc - close", 18,
-                new Vector2(0, 0), new Vector2(420, 30), new Vector2(800, 28), TextAnchor.MiddleLeft, new Color(0.88f, 0.95f, 0.97f, 0.85f)));
+            KeyIcons.Place(root, "LMB", new Vector2(0, 0), new Vector2(44, 40));
+            UiKit.Icon(root, UiKit.Skin("i_drag"), new Vector2(0, 0), new Vector2(92, 40), 42);
+            KeyIcons.Place(root, "Wheel", new Vector2(0, 0), new Vector2(160, 40));
+            UiKit.Icon(root, UiKit.Skin("i_magicfind"), new Vector2(0, 0), new Vector2(206, 40), 42);
 
             // The node card, bottom right.
             var c = UiKit.Frame(root, "Card", new Vector2(1, 0), new Vector2(-330, 170), new Vector2(600, 300));
             card = c.gameObject;
-            cardTitle = UiKit.Text(c.transform, "", 30, new Vector2(0.5f, 1), new Vector2(0, -46), new Vector2(540, 40), TextAnchor.MiddleLeft, UiKit.Accent);
+            cardSigns = UiKit.Rect(c.transform, "Signs", new Vector2(0, 1), new Vector2(64, -54), new Vector2(80, 80));
+            cardTitle = UiKit.Text(c.transform, "", 32, new Vector2(0.5f, 1), new Vector2(46, -54), new Vector2(444, 44), TextAnchor.MiddleLeft, UiKit.Accent);
             cardTitle.font = UiKit.TitleFont;
-            cardKind = UiKit.Text(c.transform, "", 18, new Vector2(0.5f, 1), new Vector2(0, -80), new Vector2(540, 26), TextAnchor.MiddleLeft, UiKit.Muted);
-            cardBody = UiKit.Text(c.transform, "", 22, new Vector2(0.5f, 1), new Vector2(0, -140), new Vector2(540, 90), TextAnchor.UpperLeft);
-            cardState = UiKit.Text(c.transform, "", 19, new Vector2(0, 0), new Vector2(200, 52), new Vector2(340, 40), TextAnchor.MiddleLeft);
-            learnButton = UiKit.Button(c.transform, "Learn", new Vector2(1, 0), new Vector2(-120, 52), new Vector2(190, 58), () =>
+            cardBody = UiKit.Text(c.transform, "", 24, new Vector2(0.5f, 1), new Vector2(0, -158), new Vector2(540, 112), TextAnchor.UpperLeft);
+            cardState = UiKit.Text(c.transform, "", 24, new Vector2(0, 0), new Vector2(200, 56), new Vector2(340, 60), TextAnchor.MiddleLeft);
+            cardState.horizontalOverflow = HorizontalWrapMode.Wrap;
+            done = UiKit.Icon(c.transform, UiKit.Skin("i_check"), new Vector2(1, 0), new Vector2(-60, 56), 56).gameObject;
+            learnButton = UiKit.Button(c.transform, "Learn", new Vector2(1, 0), new Vector2(-124, 56), new Vector2(200, 64), () =>
             {
                 if (focus != null) HeroProgress.Raise(focus.id);
-            }, 22);
+            }, 32);
 
             if (HeroProgress.TreeWasReset)
             {
@@ -131,19 +161,14 @@ namespace Uncrowned.UI
         /// <summary>Round close button (a cross) for a window's top-right corner.</summary>
         public static Button CornerClose(Transform parent, Vector2 pos, System.Action onClick)
         {
-            var img = UiKit.Image(parent, "Back", Color.white, new Vector2(1, 0.5f), pos, new Vector2(84, 84), UiKit.Skin("round_button"));
-            var b = img.gameObject.AddComponent<Button>();
-            b.transition = Selectable.Transition.SpriteSwap;
-            b.spriteState = new SpriteState { highlightedSprite = UiKit.Skin("round_button_hover"), pressedSprite = UiKit.Skin("round_button_down"), selectedSprite = UiKit.Skin("round_button") };
-            b.onClick.AddListener(() => onClick());
-            var t = UiKit.Text(img.transform, "X", 32, new Vector2(0.5f, 0.5f), new Vector2(0, 2), new Vector2(84, 84), color: UiKit.Accent);
+            var b = UiKit.Round(parent, "Back", new Vector2(1, 0.5f), pos, 84, onClick);
+            var t = UiKit.Text(b.transform, "X", 32, new Vector2(0.5f, 0.5f), new Vector2(0, 2), new Vector2(84, 84), color: UiKit.Accent);
             t.font = UiKit.TitleFont;
             return b;
         }
 
         // ---------------------------------------------------------------- the web
 
-        /// <summary>Faint dust of stars behind the web.</summary>
         /// <summary>
         /// Dust of faint stars and dim decorative constellations (rings and chains no one can learn) around the
         /// real web, so it sits in a sky like the Darkrise tree rather than on a blank field.
@@ -213,20 +238,27 @@ namespace Uncrowned.UI
             foreach (var n in SkillTree.Nodes)
             {
                 var node = n;
-                float size = n.kind switch { StarKind.Origin => 110, StarKind.Keystone => 104, StarKind.Notable => 64, _ => 36 };
+                float size = Art * n.kind switch { StarKind.Keystone => 50, StarKind.Minor => 18, StarKind.Origin => 44, _ => 34 };
+                var mid = new Vector2(0.5f, 0.5f);
                 var v = new NodeView { n = n };
-                if (n.kind != StarKind.Minor)
+                if (n.kind != StarKind.Minor)   // only passive skills glow; a plus to a stat is told by its ring
                 {
-                    v.glow = UiKit.Image(web, "Glow", new Color(0.4f, 0.9f, 0.92f, 0f), new Vector2(0.5f, 0.5f), n.pos, new Vector2(size * 2.4f, size * 2.4f), ItemDrop.SoftGlow);
+                    v.glow = UiKit.Image(web, "Glow", Color.clear, mid, n.pos, Vector2.one * size * 1.8f, ItemDrop.SoftGlow);
                     v.glow.raycastTarget = false;
                 }
                 string sprite = n.kind switch { StarKind.Keystone => "tree_hex", StarKind.Minor => "tree_minor", _ => "tree_notable" };
-                v.ring = UiKit.Image(web, n.id, Dim, new Vector2(0.5f, 0.5f), n.pos, new Vector2(size, size), UiKit.Skin(sprite));
-                if (n.kind != StarKind.Minor && n.icon != null)
+                v.ring = UiKit.Image(web, n.id, Dim, mid, n.pos, new Vector2(size, size), UiKit.Skin(sprite));
+                var signs = n.icon.Split('+');
+                for (int i = 0; i < signs.Length; i++)
                 {
-                    v.icon = UiKit.Image(v.ring.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size * 0.5f, size * 0.5f), UiKit.Skin(n.icon));
-                    v.icon.raycastTarget = false;
+                    var sign = UiKit.Skin(signs[i]);
+                    // two signs stand corner to corner, the second over the first
+                    var at = signs.Length == 1 ? Vector2.zero : (i == 0 ? new Vector2(-5, 4) : new Vector2(5, -4)) * Art;
+                    var icon = UiKit.Image(v.ring.transform, "Icon", Color.white, mid, at, sign.rect.size * Art, sign);
+                    icon.raycastTarget = false;
+                    v.icons.Add(icon);
                 }
+                Tip.On(v.ring.gameObject, $"<color=#9ee0e8>{n.name}</color>\n{n.desc}");
                 var b = v.ring.gameObject.AddComponent<Button>();
                 b.transition = Selectable.Transition.None;
                 b.onClick.AddListener(() => { focus = node; ShowCard(); });
@@ -234,37 +266,21 @@ namespace Uncrowned.UI
             }
         }
 
-        static string Sector(SkillNode n) => SkillTree.SectorName(n);
-
-        /// <summary>Each sector's name and what it grows, beyond its star point; FORTUNE in the hollows.</summary>
-        void SectorLabels()
+        /// <summary>At each of the star's six corners, the signs of what its sector grows: centred over the top and the bottom one,
+        /// in line with the side ones, outwards.</summary>
+        void CornerSigns()
         {
+            const float size = 14 * Art * 3, step = size + 20, gap = 25 * Art + 24 + size / 2f;
             for (int s = 0; s < 6; s++)
             {
                 float a = (90f - 60f * s) * Mathf.Deg2Rad;
-                var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                var pos = dir * (SkillTree.TipRadius + (Mathf.Abs(dir.y) > 0.9f ? 150f : 330f));
-                // Top and bottom labels sit beside their point (there is no room above / below it).
-                if (Mathf.Abs(dir.y) > 0.9f) pos = new Vector2(560f, dir.y * (SkillTree.TipRadius - 60f));
-                var t = UiKit.Text(web, SkillTree.Branches[s], 96, new Vector2(0.5f, 0.5f), pos + new Vector2(0, 40), new Vector2(900, 110), color: ArmColor[s] * new Color(1, 1, 1, 0.95f));
-                t.font = UiKit.TitleFont;
-                var b = UiKit.Text(web, SectorBlurb[s], 56, new Vector2(0.5f, 0.5f), pos - new Vector2(0, 56), new Vector2(1300, 72), color: new Color(0.93f, 0.9f, 1f));
-                foreach (var x in new[] { t, b })
-                {
-                    x.raycastTarget = false;
-                    x.horizontalOverflow = HorizontalWrapMode.Overflow;
-                    x.verticalOverflow = VerticalWrapMode.Overflow;
-                }
-                // A dark plate behind the blurb: the web's lines no longer run through the words.
-                TextPlate.Add(b, 0.85f).pad = new Vector2(48, 14);
-            }
-            for (int s = 0; s < 6; s++)
-            {
-                float a = (60f - 60f * s) * Mathf.Deg2Rad;
-                var t = UiKit.Text(web, "FORTUNE", 56, new Vector2(0.5f, 0.5f), new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (SkillTree.TipRadius / Mathf.Sqrt(3f) + 120f), new Vector2(400, 64), color: new Color(FortuneColor.r, FortuneColor.g, FortuneColor.b, 0.95f));
-                t.font = UiKit.TitleFont;
-                t.raycastTarget = false;
-                TextPlate.Add(t, 0.85f).pad = new Vector2(40, 12);
+                var tip = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * SkillTree.TipRadius;
+                var signs = SectorSigns[s];
+                bool side = Mathf.Abs(tip.x) > 1f;
+                for (int k = 0; k < signs.Length; k++)
+                    UiKit.Icon(web, UiKit.Skin(signs[k]), new Vector2(0.5f, 0.5f), tip + (side
+                        ? new Vector2(Mathf.Sign(tip.x) * (gap + k * step), 0)
+                        : new Vector2((k - (signs.Length - 1) / 2f) * step, Mathf.Sign(tip.y) * gap)), size);
             }
         }
 
@@ -272,7 +288,9 @@ namespace Uncrowned.UI
         {
             if (points == null) return;
             int free = HeroProgress.FreePoints;
-            points.text = $"Level {HeroProgress.Level}   |   <color=#eed878>{free}</color> point{(free == 1 ? "" : "s")} to spend   |   {HeroProgress.SpentPoints} / {SkillTree.Nodes.Count - 1} stars";
+            points.text = "+" + free;
+            points.color = free > 0 ? UiKit.Gold : UiKit.Dim;
+            stars.text = $"{HeroProgress.SpentPoints} / {SkillTree.Nodes.Count - 1}";
 
             foreach (var (a, b, img) in lines)
             {
@@ -285,10 +303,14 @@ namespace Uncrowned.UI
                 bool learned = SkillTree.Learned(v.n);
                 bool can = !learned && SkillTree.Reachable(v.n);
                 var arm = v.n.branch >= 0 ? ArmColor[v.n.branch] : FortuneColor;
-                v.ring.color = learned ? Learned : can ? Color.Lerp(arm, Color.white, 0.2f) : Color.Lerp(Dim, arm, 0.35f);
-                if (v.icon != null) v.icon.color = learned ? Color.white : can ? new Color(1, 1, 1, 0.85f) : new Color(0.5f, 0.6f, 0.66f, 0.45f);
-                if (v.glow != null) v.glow.color = new Color(0.4f, 0.9f, 0.92f, learned ? 0.35f : 0f);
+                // keystones wear gold, so the twelve that change how he fights stand out at any zoom
+                v.ring.color = v.n.keystone ? (learned ? UiKit.Gold : can ? new Color(0.85f, 0.68f, 0.32f) : new Color(0.5f, 0.42f, 0.26f))
+                    : learned ? Learned : can ? Color.Lerp(arm, Color.white, 0.2f) : Color.Lerp(Dim, arm, 0.35f) * new Color(0.8f, 0.8f, 0.8f, 1f);
+                foreach (var icon in v.icons) icon.color = learned || can ? Color.white : new Color(0.5f, 0.56f, 0.6f, 0.75f);
                 v.ring.rectTransform.localScale = Vector3.one * (v.n == focus ? 1.2f : 1f);
+                if (v.glow == null) continue;
+                v.glow.color = learned ? new Color(0.4f, 0.9f, 0.92f, 0.1f) : can && free > 0 ? new Color(arm.r, arm.g, arm.b, 0.2f) : Color.clear;
+                v.glow.enabled = v.glow.color.a > 0;
             }
             ShowCard();
         }
@@ -299,17 +321,18 @@ namespace Uncrowned.UI
             card.SetActive(focus != null);
             if (focus == null) return;
             cardTitle.text = focus.name;
-            cardKind.text = focus.kind switch
+            foreach (Transform old in cardSigns) Destroy(old.gameObject);
+            var signs = focus.icon.Split('+');
+            for (int i = 0; i < signs.Length; i++)
             {
-                StarKind.Keystone => "UNIQUE PASSIVE  |  " + Sector(focus),
-                StarKind.Origin => "ORIGIN",
-                StarKind.Notable => "NOTABLE  |  " + Sector(focus),
-                _ => "PASSIVE  |  " + Sector(focus),
-            };
+                var sign = UiKit.Skin(signs[i]);
+                UiKit.Icon(cardSigns, sign, new Vector2(0.5f, 0.5f), signs.Length == 1 ? Vector2.zero : new Vector2(i * 30 - 15, 12 - i * 24), sign.rect.width * (sign.rect.width > 14 ? 4 : signs.Length == 1 ? 4 : 3));
+            }
             cardBody.text = focus.desc;
             bool learned = SkillTree.Learned(focus);
             string why = SkillTree.Lock(focus);
-            cardState.text = learned ? "<color=#eed878>Learned</color>" : why != "" ? $"<color=#ff8a8a>{why}</color>" : "<color=#9fe09f>Can be learned: 1 point</color>";
+            cardState.text = learned ? "" : $"<color=#ff8a8a>{why}</color>";
+            done.SetActive(learned);
             learnButton.gameObject.SetActive(!learned);
             learnButton.interactable = SkillTree.CanRaise(focus);
             foreach (var v in views) v.ring.rectTransform.localScale = Vector3.one * (v.n == focus ? 1.2f : 1f);
@@ -327,13 +350,14 @@ namespace Uncrowned.UI
 
         public void ZoomAt(float steps, Vector2 screenPos)
         {
-            float z = Mathf.Clamp(zoom * (steps > 0 ? 1.15f : 1f / 1.15f), 0.22f, 1.4f);
+            step = Mathf.Clamp(step + (steps > 0 ? 1 : -1), 0, zooms.Length - 1);
+            float z = zooms[step];
             RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport, screenPos, null, out var p);
             // Keep the point under the cursor in place.
             var before = (p - web.anchoredPosition) / zoom;
             zoom = z;
             Apply();
-            web.anchoredPosition = p - before * zoom;
+            web.anchoredPosition = step == 0 ? Vector2.zero : p - before * zoom;   // zoomed out, the whole star is centred
             Clamp();
         }
 
@@ -341,7 +365,8 @@ namespace Uncrowned.UI
         {
             float lim = (SkillTree.TipRadius + 150f) * zoom;
             var a = web.anchoredPosition;
-            web.anchoredPosition = new Vector2(Mathf.Clamp(a.x, -lim, lim), Mathf.Clamp(a.y, -lim, lim));
+            float s = canvas.scaleFactor;   // on whole screen pixels, so the signs stay crisp
+            web.anchoredPosition = new Vector2(Mathf.Round(Mathf.Clamp(a.x, -lim, lim) * s), Mathf.Round(Mathf.Clamp(a.y, -lim, lim) * s)) / s;
         }
     }
 

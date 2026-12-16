@@ -3,8 +3,8 @@ using Uncrowned.UI;
 namespace Uncrowned.Core
 {
     /// <summary>
-    /// The way back along the map's roads: the waygate at the start of a location or a town leads to the place
-    /// its road comes from (MapLayout parents).
+    /// The way along the map's roads (MapLayout parents): the waygate at the start of a location or a town leads to the place
+    /// its road comes from, the one at a location's end straight on to the next location.
     /// </summary>
     public static class Travel
     {
@@ -40,6 +40,24 @@ namespace Uncrowned.Core
             return best;
         }
 
+        /// <summary>
+        /// Where the gate at the end of location `id` leads once it is cleared: the next location on its road, never a town
+        /// (those are reached from the map and the pause menu). Where the road forks, one not cleared yet, the main road
+        /// first; a branch that ends leads to the first location still to clear. Null when nothing is left: the map.
+        /// </summary>
+        public static MapLoc Ahead(string id)
+        {
+            MapLoc on = null, left = null;
+            foreach (var n in MapLayout.Nodes)   // in the order of the climb
+            {
+                if (n.IsTown || n.Id == id || !Open(n)) continue;
+                bool fresh = !GameState.IsCleared(n.Id);
+                if (System.Array.IndexOf(n.parents, id) >= 0 && (on == null || (fresh && GameState.IsCleared(on.Id)))) on = n;
+                if (fresh) left ??= n;
+            }
+            return on ?? left;
+        }
+
         static bool Open(MapLoc n)
         {
             var zone = WorldMapData.Get(n.zone);
@@ -57,15 +75,22 @@ namespace Uncrowned.Core
         {
             if (SceneTransition.Busy) return;
             atExit = true;
+            Go(n);
+        }
+
+        /// <summary>To the start of a location, or to a town. A new location is a new run: Hell takes its keys again, or the hero
+        /// goes on Normal.</summary>
+        public static void Go(MapLoc n)
+        {
+            if (SceneTransition.Busy) return;
             var zone = WorldMapData.Get(n.zone);
             GameState.CurrentStageId = n.zone;
             if (n.IsTown) { SceneTransition.Load(zone); return; }
             GameState.CurrentLocation = n.index;
-            // A new location is a new run: Hell takes its keys again, or the hero goes on Normal.
             if (!GameState.Enter(GameState.Difficulty))
             {
                 GameState.Difficulty = 0;
-                Hud.Toast($"Not enough abyss keys for Hell: {Travel.Name(n)} on Normal");
+                Hud.Toast($"{UiKit.Key} {GameState.Keys} / {GameState.HellKeys}: Normal");
             }
             SceneTransition.LoadLocation(zone, n.index);
         }

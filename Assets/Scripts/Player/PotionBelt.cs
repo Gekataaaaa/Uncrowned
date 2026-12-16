@@ -113,7 +113,7 @@ namespace Uncrowned.Player
         {
             int i = (int)p;
             if (hp == null || hp.IsDead || Time.timeScale == 0f) return false;
-            if (Have(p) <= 0) { UI.Hud.Toast($"No {All[i].name} left - the Merchant sells them"); return false; }
+            if (Have(p) <= 0) { UI.Hud.Toast($"No {All[i].name} left"); return false; }
             if (cooldown[i] > 0) return false;
             if (p == Potion.Heal && hp.Current >= hp.max) { UI.Hud.Toast("Health is full"); return false; }
             if (p == Potion.Mana && (mana == null || mana.Current >= mana.max)) { UI.Hud.Toast("Mana is full"); return false; }

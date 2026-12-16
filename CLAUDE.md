@@ -113,13 +113,26 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
   panel, gear doll, hero inventory. The inventory only shows; no crafting in it.
 - UI: Alagard font only at 16 px steps (`CrispText`), UI scale in fixed steps (`StepScaler`). Game windows use the
   slate + teal Hollows skin (`menu_skin.py`, `UiKit.SkinFolder`); gold only for money and item marks.
+- Windows say it with pictures and numbers; words stay for lore, names, stat names and the main button. What a sign means
+  goes into `Tip.On` (hover). Text inside a line can carry marks (`UiKit.Coin`, `Crystal`, `Check`...). An item is shown
+  everywhere by the same card (`Items/ItemCard.cs`). No text smaller than 24 units in a window (it turns into 16 px).
+- Buttons are round or have round ends, never square: `UiKit.Round`, `RoundButton`, `IconButton`, `Button`. The tree
+  sign (`icon_tree`) opens the passive tree (K), the book (`icon_book`) the skills that tomes raise (U). Skill points have their own
+  sign (`i_point`, `UiKit.Point`), never a tome's picture; a Read button under each tome kind reads them all.
+- Passive tree: every star shows the sign of what it gives, "a+b" for two things (`SkillNode.icon`, drawn by
+  `tree_icons.py`); a new star needs one, and every keystone has its own. Size and rim tell the kinds apart: a plus to a stat
+  is small and never glows, a passive skill is twice as big, a keystone three times and gold.
+- Nothing re-rolls an item: no stat or prefix re-roll at the Enchanter (removed 2026-12-16 at the user's word); it only
+  enchants +1..+10. Crown Shop relics keep their rolls and rise with the hero by themselves (`Store.KeepUp`).
 - Fight HUD has no quest block (quests live in the town dialogues). The map card has no "who lives here"; it shows a
   picture built from the location itself (`Scenes/LocationPreview.cs`) and a slow-scrolling grid of everything that drops
   there, rarest first (`LootTable.Drops`).
 - Every monster attack has a name, shown on the death screen: `name` in `MobMoves.Move`, `MobMoves.Swings` for plain
   swings. An effect that hurts the hero keeps `readonly Blow by = Blow.Acting` and passes it to `TakeDamage`.
-- Death screen: a tip on how to avoid the fatal blow (`Enemies/DodgeTips.cs`; a new attack or a changed hit test needs its
-  line there), and this try beside the best one (`Core/Tries.cs`). No offer to make the game easier after falls: the user
+- Death screen: a looped play of the fatal blow on the location's own ground, with the killer's own frames, where the hero gets
+  away from it (`UI/DodgeScene.cs`; the words are in the hover tip, `Enemies/DodgeTips.cs`: a new attack or a changed hit test needs
+  its line there). Under it the same road strip as in the HUD (`HudRoad`: ambush skulls, chests, the gate) with the best try
+  (`Core/Tries.cs`) as a ghost. No offer to make the game easier after falls: the user
   rejected it (2026-12-16).
 - Goal: a higher median play time. Sessions are logged on the player's machine only, nothing is sent
   (`Core/PlayLog.cs`, `Tools/play_log.py`, `Docs/PlayLog.md`).

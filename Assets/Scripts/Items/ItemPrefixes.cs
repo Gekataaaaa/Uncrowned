@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Uncrowned.Items
 {
     /// <summary>
-    /// A word before an item's name that gives one stat and takes another: some drops have one, the Enchanter rolls one onto any. Only the word is saved: its
+    /// A word before an item's name that gives one stat and takes another: some drops have one and keep it. Only the word is saved: its
     /// numbers come from the item level. The enchantment level does not touch them.
     /// </summary>
     public static class ItemPrefixes
@@ -40,19 +40,6 @@ namespace Uncrowned.Items
             if (rarity == Rarity.Unique || rng.NextDouble() > Core.Balance.PrefixChance) return null;
             var w = new float[All.Length];
             for (int i = 0; i < w.Length; i++) w[i] = rarity >= All[i].worst && rarity <= All[i].best ? All[i].weight : 0f;
-            return All[LootTable.Pick(w, rng)].name;
-        }
-
-        /// <summary>The Enchanter's roll: always a prefix, another than the item has, never one that only takes away.</summary>
-        public static string Reroll(Item it, System.Random rng)
-        {
-            var w = new float[All.Length];
-            for (int i = 0; i < w.Length; i++)
-            {
-                var d = All[i];
-                bool gives = System.Array.Exists(d.stats, s => s.mult > 0);
-                w[i] = gives && d.name != it.prefix && it.rarity >= d.worst && it.rarity <= d.best ? d.weight : 0f;
-            }
             return All[LootTable.Pick(w, rng)].name;
         }
 

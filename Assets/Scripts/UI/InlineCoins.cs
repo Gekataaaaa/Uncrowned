@@ -5,9 +5,10 @@ using UnityEngine.UI;
 namespace Uncrowned.UI
 {
     /// <summary>
-    /// Draws the coin icon inside a uGUI Text wherever the text has <see cref="UiKit.Coin"/> ("¤"): prices read
-    /// "120 ¤" in code and show a coin on screen. The mark becomes a clear "M" (the room the coin takes), and an
-    /// Image is laid over it from the text generator's character positions. UiKit.Text adds this to every text.
+    /// Draws an icon inside a uGUI Text wherever the text has its mark (<see cref="UiKit.Coin"/>, Crystal, Scrap and the
+    /// others beside them): prices read "120 ¤" in code and show a coin on screen. The mark becomes a clear "M"
+    /// (the room the icon takes), and an Image is laid over it from the text generator's character positions.
+    /// UiKit.Text adds this to every text.
     /// </summary>
     [RequireComponent(typeof(Text))]
     public class InlineCoins : MonoBehaviour
@@ -17,6 +18,7 @@ namespace Uncrowned.UI
         string shown;
         readonly List<Image> icons = new();
         readonly List<int> marks = new();
+        readonly List<char> kinds = new();   // which icon each mark is, in order
         TextGenerator gen;
         Vector2 laidSize;
 
@@ -27,16 +29,25 @@ namespace Uncrowned.UI
             string t = text.text;
             if (t != shown)
             {
-                if (t != null && t.IndexOf(UiKit.CoinChar) >= 0)
+                if (t != null && t.IndexOfAny(UiKit.Marks) >= 0)
                 {
-                    t = t.Replace(UiKit.Coin, Spacer);
-                    text.text = t;
+                    kinds.Clear();
+                    var sb = new System.Text.StringBuilder();
+                    foreach (char c in t)
+                        if (System.Array.IndexOf(UiKit.Marks, c) >= 0) { kinds.Add(c); sb.Append(Spacer); }
+                        else sb.Append(c);
+                    text.text = t = sb.ToString();
                 }
                 shown = t;
                 laidSize = -Vector2.one;
             }
+            Follow();
+        }
+
+        /// <summary>Lays the icons again where the text's size changed (CrispText calls it the moment it does).</summary>
+        public void Follow()
+        {
             var size = text.rectTransform.rect.size;
-            // CrispText may change the size after the first layout: the icon follows it
             if (size != laidSize || text.fontSize != laidFont) Lay(size);
         }
 
@@ -55,7 +66,7 @@ namespace Uncrowned.UI
             if (marks.Count > 0) gen.Populate(shown, text.GetGenerationSettings(size));
             float ppu = text.pixelsPerUnit;
             int fontSize = gen.fontSizeUsedForBestFit > 0 && text.resizeTextForBestFit ? gen.fontSizeUsedForBestFit : text.fontSize;
-            float icon = fontSize * 1.05f / ppu;
+            float icon = fontSize * 0.95f / ppu;
             var lines = marks.Count > 0 ? gen.lines : null;
             var chars = marks.Count > 0 ? gen.characters : null;
             for (int k = 0; k < Mathf.Max(marks.Count, icons.Count); k++)
@@ -64,13 +75,14 @@ namespace Uncrowned.UI
                 if (k >= icons.Count)
                 {
                     if (!on) break;
-                    var img = UiKit.Image(transform, "Coin", Color.white, text.rectTransform.pivot, Vector2.zero, Vector2.one, UiKit.Skin("i_gold"));
+                    var img = UiKit.Image(transform, "Coin", Color.white, text.rectTransform.pivot, Vector2.zero, Vector2.one);
                     img.raycastTarget = false;
                     img.preserveAspect = true;
                     icons.Add(img);
                 }
                 icons[k].gameObject.SetActive(on);
                 if (!on) continue;
+                icons[k].sprite = UiKit.MarkIcon(k < kinds.Count ? kinds[k] : UiKit.CoinChar);
                 var ch = chars[marks[k]];
                 var line = lines[0];
                 foreach (var l in lines) if (l.startCharIdx <= marks[k]) line = l;

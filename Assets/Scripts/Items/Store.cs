@@ -123,7 +123,7 @@ namespace Uncrowned.Items
         {
             var b = Backend;
             if (!b.Available) { report(b.UnavailableReason); return; }
-            if (Owns(p)) { report("You already own it - re-attune it instead"); return; }
+            if (Owns(p)) { report("It is already yours"); return; }
             if (p.kind == ProductKind.Relic && Inventory.BagFull) { report("Bag is full - make room for the relic"); return; }
             b.Purchase(p, r => report(r.ok ? Grant(r.orderId, p) : r.message ?? "The purchase did not go through"));
         }
@@ -146,11 +146,11 @@ namespace Uncrowned.Items
                     result = $"+{g:N0} ¤";
                     break;
                 default:
-                    // Owned first: if the bag filled up while paying, Re-attune hands the relic over later.
+                    // Owned first: if the bag filled up while paying, Claim hands the relic over later.
                     var item = MakeRelic(p);
                     if (item == null) return "This relic is not in the catalog";
                     PlayerPrefs.SetInt(OwnedPrefix + p.id, 1);
-                    result = Inventory.Add(item) ? $"{item.name} is yours" : "Bag is full - make room, then Re-attune to take the relic";
+                    result = Inventory.Add(item) ? $"{item.name} is yours" : "Bag is full. Make room and take it here";
                     break;
             }
             PlayerPrefs.SetString(OrdersKey, (orders.Length == 0 ? "|" : orders) + orderId + "|");
@@ -160,50 +160,57 @@ namespace Uncrowned.Items
         }
 
         /// <summary>
-        /// The relic at the hero's level (bought at level 5, it would be useless at 40: see Reattune).
-        /// The roll is seeded by product and level, so the shop card shows exactly what you get and does not
-        /// reroll each time the shop redraws (after any purchase).
+        /// The relic at the hero's level. The roll is seeded by the product alone, so the shop shows exactly what you get
+        /// and the same relic at every level.
         /// </summary>
         public static Item MakeRelic(ShopProduct p)
         {
             var def = ItemCatalog.Relic(p.relic);
-            int level = Mathf.Max(1, HeroProgress.Level);
-            return def == null ? null : ItemGen.MakeUnique(def, level, new System.Random(Seed(p.id, level)));
+            return def == null ? null : ItemGen.MakeUnique(def, Mathf.Max(1, HeroProgress.Level), new System.Random(Seed(p.id)));
         }
 
         // FNV-1a: string.GetHashCode is not guaranteed stable between runs.
-        static int Seed(string id, int level)
+        static int Seed(string id)
         {
             unchecked
             {
                 uint h = 2166136261;
                 foreach (char c in id) h = (h ^ c) * 16777619;
-                h = (h ^ (uint)level) * 16777619;
                 return (int)(h & 0x7fffffff);
             }
         }
 
         /// <summary>
-        /// An owned relic is remade at the hero's current level, for free: the old copy (wherever it is, worn,
-        /// in the bag or the stash) gives way, keeping its forge level and gems.
+        /// Owned relics rise with the hero, for free and by themselves (bought at level 5, one would be useless at 40):
+        /// the same rolls at his level, wherever the relic is. Runs on every level-up and scene load.
         /// </summary>
-        public static string Reattune(ShopProduct p)
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Watch()
         {
-            if (!Owns(p)) return "Not owned";
-            var fresh = MakeRelic(p);
-            var old = Inventory.FindByName(p.relic);
-            if (old != null)
+            HeroProgress.Changed -= KeepUp;
+            HeroProgress.Changed += KeepUp;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, _) => KeepUp();
+        }
+
+        public static void KeepUp()
+        {
+            bool raised = false;
+            foreach (var p in ShopCatalog.Products)
             {
-                if (old.level >= fresh.level) return $"Already at level {old.level}";
-                old.level = fresh.level;
-                old.stats = fresh.stats;
-                Inventory.Touched();
-                Changed?.Invoke();
-                return $"{old.name} re-attuned to level {old.level}";
+                if (!Owns(p) || Inventory.FindByName(p.relic) is not { } it || it.level >= HeroProgress.Level) continue;
+                ItemGen.SetLevel(it, HeroProgress.Level);
+                raised = true;
             }
-            if (!Inventory.Add(fresh)) return "Bag is full";
+            if (raised) Inventory.Touched();
+        }
+
+        /// <summary>Hands over a paid relic that is not with the hero (the bag was full when he bought it).</summary>
+        public static string Claim(ShopProduct p)
+        {
+            if (!Owns(p) || Inventory.FindByName(p.relic) != null) return "";
+            if (!Inventory.Add(MakeRelic(p))) return "Bag is full";
             Changed?.Invoke();
-            return $"{fresh.name} restored at level {fresh.level}";
+            return "";
         }
     }
 }

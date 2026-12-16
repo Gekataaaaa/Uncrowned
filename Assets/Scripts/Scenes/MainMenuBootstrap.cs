@@ -66,7 +66,6 @@ namespace Uncrowned.Scenes
             Btn(m, "Continue", new Vector2(480, y -= 104), ShowSaves, left: true).interactable = GameState.HasSave;
             Btn(m, "Settings", new Vector2(480, y -= 104), ShowSettings, left: true);
             Btn(m, "Quit", new Vector2(480, y -= 104), Quit, left: true);
-            UiKit.Text(m, "prototype build", 18, new Vector2(1, 0), new Vector2(-120, 30), new Vector2(220, 30), color: new Color(1, 1, 1, 0.3f));
 
             // ---- one window for the save list, the prologue and the settings
             window = new GameObject("Window", typeof(RectTransform));
@@ -197,9 +196,7 @@ namespace Uncrowned.Scenes
 
         void ShowSaves(bool full)
         {
-            var p = OpenWindow(full ? "ALL SLOTS TAKEN" : "CONTINUE", new Vector2(1100, 940));
-            if (full)
-                UiKit.Text(p, "Delete a save to start a new game.", 22, new Vector2(0.5f, 1), new Vector2(0, -136), new Vector2(800, 30), color: UiKit.Muted);
+            var p = OpenWindow(full ? "NO FREE SAVE" : "CONTINUE", new Vector2(1100, 940));
             for (int i = 0; i < SaveSlots.Count; i++)
             {
                 int slot = i;
@@ -210,7 +207,6 @@ namespace Uncrowned.Scenes
                 var ct = card.transform;
                 if (!info.used)
                 {
-                    UiKit.Text(ct, $"Slot {slot + 1}  -  empty", 24, new Vector2(0, 0.5f), new Vector2(360, 0), new Vector2(580, 40), TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.35f));
                     continue;
                 }
                 // the level on the medallion; the stage on the first line, where he is and his gold under it,
@@ -221,10 +217,8 @@ namespace Uncrowned.Scenes
                 lv.resizeTextForBestFit = true;
                 lv.resizeTextMaxSize = 32;
                 UiKit.Text(ct, "LVL", 22, new Vector2(0, 0.5f), new Vector2(60, -24), new Vector2(70, 22), color: Teal);
-                var name = UiKit.Text(ct, StageName(info.stage), 44, new Vector2(0, 0.5f), new Vector2(420, 26), new Vector2(590, 48), TextAnchor.MiddleLeft, Teal);
+                var name = UiKit.Text(ct, StageName(info.stage), 32, new Vector2(0, 0.5f), new Vector2(420, 26), new Vector2(590, 48), TextAnchor.MiddleLeft, Teal);
                 name.font = UiKit.TitleFont;
-                name.resizeTextForBestFit = true;
-                name.resizeTextMaxSize = 44;
                 // under the stage, a cell for each fact: where he is, his gold, when he was last played
                 Cell(ct, 125, 152, "icon_map", $"{info.location} / {WorldMapData.LocationsPerZone}", UiKit.Muted);
                 Cell(ct, 285, 130, "i_gold", UiKit.Num(info.gold), UiKit.Gold);
@@ -283,25 +277,8 @@ namespace Uncrowned.Scenes
         void ShowSettings()
         {
             var p = OpenWindow("SETTINGS", new Vector2(900, 720));
-            Row(p, 0, "Volume", () => $"{Mathf.RoundToInt(GameSettings.Volume * 100)}%", () => GameSettings.Volume = GameSettings.Volume >= 0.99f ? 0f : GameSettings.Volume + 0.2f);
-            Row(p, 1, "Fullscreen", () => GameSettings.Fullscreen ? "On" : "Off", () => GameSettings.Fullscreen = !GameSettings.Fullscreen);
-            Row(p, 2, "Screen shake", () => GameSettings.ScreenShake ? "On" : "Off", () => GameSettings.ScreenShake = !GameSettings.ScreenShake);
-            Row(p, 3, "Damage numbers", () => GameSettings.DamageNumbers ? "On" : "Off", () => GameSettings.DamageNumbers = !GameSettings.DamageNumbers);
+            SettingsList.Build(p, 150);
             Btn(p, "Back", new Vector2(0, -280), CloseWindow, small: true);
-        }
-
-        static void Row(Transform p, int i, string label, Func<string> value, Action change)
-        {
-            float y = 170 - i * 100;
-            UiKit.Text(p, label, 28, new Vector2(0.5f, 0.5f), new Vector2(-150, y), new Vector2(380, 44), TextAnchor.MiddleLeft);
-            Text valueText = null;
-            var b = Btn(p, value(), new Vector2(200, y), () =>
-            {
-                change();
-                PlayerPrefs.Save();
-                valueText.text = value();
-            }, small: true);
-            valueText = b.transform.GetComponentInChildren<Text>();
         }
 
         // ---------------------------------------------------------------- leaving

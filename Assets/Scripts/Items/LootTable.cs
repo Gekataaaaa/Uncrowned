@@ -158,11 +158,11 @@ namespace Uncrowned.Items
         /// <summary>For the map card, in two short lines: item level and drop chances, then the share of each quality.</summary>
         public static string Summary(string zone, int index)
         {
-            int tier = WorldMapData.PowerTier(zone, index), world = WorldMapData.Tier(zone, index);
+            int tier = WorldMapData.PowerTier(zone, index);
             bool boss = WorldMapData.IsBossLocation(index);
             if (boss && zone == ItemCatalog.CrownZone)   // the king drops his crown and nothing else (Enemy.OnDied)
-                return ItemDrop.CrownTaken ? "Already yours. The king has nothing more to give." : "The king drops nothing else.";
-            var sb = new StringBuilder($"<color=#94aab4>Item level {DropLevel(tier)}  |  drops: monster {DropChance(DropSource.Monster, world) * 100:0.#}%, elite {DropChance(DropSource.Elite, world) * 100:0}%{(boss ? ", boss 2-3 items" : "")}</color>\n");
+                return ItemDrop.CrownTaken ? "Already yours" : "";
+            var sb = new StringBuilder();
             var w = RarityWeights(boss ? DropSource.Boss : DropSource.Monster, tier, HeroStats.Current.magicFind);
             float total = 0;
             foreach (var x in w) total += x;
@@ -170,7 +170,7 @@ namespace Uncrowned.Items
             {
                 if (w[r] <= 0) continue;
                 float pct = w[r] / total * 100f;
-                sb.Append($"<color={Item.Hex((Rarity)r)}>{Item.RarityName((Rarity)r)} {(pct >= 1 ? pct.ToString("0") : pct.ToString("0.0#"))}%</color>  ");
+                sb.Append($"<color={Item.Hex((Rarity)r)}>{(pct >= 1 ? pct.ToString("0") : pct.ToString("0.0#"))}%</color>   ");
             }
             return sb.ToString().TrimEnd();
         }

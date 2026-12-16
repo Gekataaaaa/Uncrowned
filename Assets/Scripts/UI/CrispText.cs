@@ -11,7 +11,7 @@ namespace Uncrowned.UI
     /// its box. Where even 16 px does not fit the box (small windows) the text keeps the size it was made for. Its shadow and outline move by whole screen pixels. Redone when the screen scale,
     /// the size or (for best fit) the text changes. Added by <see cref="UiKit.Text"/> (not the 3x5 glyph font of PixelText).
     /// </summary>
-    [RequireComponent(typeof(Text))]
+    [RequireComponent(typeof(Text)), DefaultExecutionOrder(10)]   // after InlineCoins has put the room for its icons in
     public class CrispText : MonoBehaviour
     {
         public const int Grid = 16;
@@ -58,7 +58,7 @@ namespace Uncrowned.UI
 
             // the nearest whole multiple; a best-fit text (titles, buttons) starts one up and steps down until it fits
             int n = fit ? Mathf.CeilToInt(fitMax * s / Grid - 0.1f) : Mathf.RoundToInt(designed * s / Grid);
-            if (fit && n > 1 && Size(n, s) > fitMax * 1.7f) n--;   // not much past the size it was given
+            if (fit && n > 1 && Size(n, s) > fitMax * 1.45f) n--;   // not much past the size it was given
             n = Mathf.Max(1, n);
             if (fit)
                 while (n > 1 && !Fits(Size(n, s))) n--;
@@ -74,6 +74,7 @@ namespace Uncrowned.UI
                 if (fit) while (size > fitMin && !Fits(size)) size--;
             }
             t.fontSize = applied = size;
+            if (TryGetComponent<InlineCoins>(out var coins)) coins.Follow();
             // grown past what its box was made for (the 16 px minimum on a small screen): Unity drops a line that
             // does not fit the box's height altogether, so it may hang out of the box instead
             if (applied > (fit ? fitMax : designed)) t.verticalOverflow = VerticalWrapMode.Overflow;

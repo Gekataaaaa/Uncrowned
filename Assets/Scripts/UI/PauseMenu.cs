@@ -83,7 +83,7 @@ namespace Uncrowned.UI
             var root = UiKit.Canvas("Pause Canvas", 490);
             root.SetParent(transform, false);
             UiKit.Fill(root, "Dim", new Color(0.01f, 0.02f, 0.025f, 0.78f)).raycastTarget = true;
-            UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-60, -50), Close);
+            UiKit.CloseButton(root, new Vector2(1, 1), new Vector2(-50, -50), Close);
             UiKit.Banner(root, "PAUSED", new Vector2(0.5f, 1), new Vector2(0, -70), 420);
 
             var g = UiKit.Rect(root, "Tiles", new Vector2(0.5f, 0.5f), new Vector2(0, -40),
@@ -96,12 +96,12 @@ namespace Uncrowned.UI
             Tile(g, 0, 0, 2, 2, "Resume", UiKit.Skin("icon_play"), Crystal, Close);
             Tile(g, 2, 0, 2, 2, "Inventory", UiKit.Skin("icon_bag"), Slate,
                 () => { Close(); InventoryUi.Open(); });
-            Tile(g, 4, 0, 2, 1, "Passive Tree", UiKit.Skin("icon_book"), Slate,
-                () => { Close(); SkillTreeUi.Open(); }, points > 0 ? $"{points} point{(points == 1 ? "" : "s")} to spend" : null);
-            Tile(g, 4, 1, 2, 1, "Skills", IconFactory.Icon(Ability.Ultimate), Slate,
+            Tile(g, 4, 0, 2, 1, "Passive Tree", UiKit.Skin("icon_tree"), Slate,
+                () => { Close(); SkillTreeUi.Open(); }, points > 0 ? "+" + points : null);
+            Tile(g, 4, 1, 2, 1, "Skills", UiKit.Skin("icon_book"), Slate,
                 () => { Close(); SkillsUi.Open(); });
             Tile(g, 0, 2, 4, 1, "Crown Shop", UiKit.Skin("i_crystal"), Crystal,
-                () => { Close(); ShopUi.Open(); }, "Crystals, gold and relics");
+                () => { Close(); ShopUi.Open(); });
             Tile(g, 4, 2, 2, 1, "World Map", UiKit.Skin("icon_map"), Slate,
                 () => { Close(); WorldMapBootstrap.OpenOverlay(); },
                 enabled: UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != GameState.WorldMapScene);   // already there
@@ -135,7 +135,7 @@ namespace Uncrowned.UI
             var size = new Vector2(w * Cell + (w - 1) * Gap, h * Cell + (h - 1) * Gap);
             var pos = new Vector2(col * (Cell + Gap) + size.x / 2, -(row * (Cell + Gap) + size.y / 2));
             var face = UiKit.Sliced(UiKit.Image(g, "Tile " + label, enabled ? color : new Color(0.2f, 0.25f, 0.27f),
-                new Vector2(0, 1), pos, size), "tile_face_9s4");
+                new Vector2(0, 1), pos, size), "tile_face_9s7");
             var btn = face.gameObject.AddComponent<Button>();
             btn.transition = Selectable.Transition.ColorTint;
             var cb = ColorBlock.defaultColorBlock;
@@ -149,7 +149,7 @@ namespace Uncrowned.UI
             btn.interactable = enabled;
             btn.onClick.AddListener(() => act());
             var rim = UiKit.Fill(face.transform, "Rim", Color.white);
-            UiKit.Sliced(rim, "tile_frame_9s4").raycastTarget = false;
+            UiKit.Sliced(rim, "tile_rim_9s7").raycastTarget = false;
 
             var ink = enabled ? Color.white : UiKit.Muted;
             // Big (2x2): icon in the middle, name bottom-left. Wide (4x1): icon on the left, name beside it.
@@ -219,14 +219,14 @@ namespace Uncrowned.UI
             foreach (var (icon, title, detail, done) in quests)
             {
                 UiKit.Image(page, "Icon", Color.white, new Vector2(0.5f, 0.5f), new Vector2(-320, y - 4), new Vector2(36, 36), UiKit.Skin(icon)).raycastTarget = false;
-                UiKit.Text(page, title, 24, new Vector2(0.5f, 0.5f), new Vector2(30, y + 10), new Vector2(640, 32), TextAnchor.MiddleLeft,
+                UiKit.Text(page, title, 32, new Vector2(0.5f, 0.5f), new Vector2(30, y + 14), new Vector2(640, 44), TextAnchor.MiddleLeft,
                     done ? new Color(0.5f, 0.85f, 0.5f) : Teal).font = UiKit.TitleFont;
-                UiKit.Text(page, detail, 19, new Vector2(0.5f, 0.5f), new Vector2(30, y - 20), new Vector2(640, 28), TextAnchor.MiddleLeft, UiKit.Muted);
+                UiKit.Text(page, detail, 24, new Vector2(0.5f, 0.5f), new Vector2(30, y - 20), new Vector2(640, 34), TextAnchor.MiddleLeft, UiKit.Muted);
                 y -= step;
             }
         }
 
-        /// <summary>What to do next, read from the save: the story goal, the current zone, the hero.</summary>
+        /// <summary>The quests he has taken, those done first, and the next chapter to take.</summary>
         static List<(string icon, string title, string detail, bool done)> Quests()
         {
             var q = new List<(string, string, string, bool)>();
@@ -235,23 +235,14 @@ namespace Uncrowned.UI
                 foreach (var quest in Story.Quests.All)
                     if (Story.Quests.State(quest) == st)
                         q.Add((quest.main ? "i_skull" : "i_chest", (quest.main ? "" : "Bounty: ") + quest.title,
-                            st == Story.QuestState.Ready ? $"Done - return to {Story.Quests.GiverTitle(quest)}"
+                            st == Story.QuestState.Ready ? $"Return to {Story.Quests.GiverTitle(quest)}"
                                 : $"{quest.Goal}" + (Story.Quests.Need(quest) > 1 ? $"  |  {Story.Quests.Count(quest)} / {Story.Quests.Need(quest)}" : ""),
                             st == Story.QuestState.Ready));
             var main = Story.Quests.CurrentMain();
-            if (main == null) q.Add(("i_xp", "The Road Back - complete", "The crown is yours. Farm higher difficulties for better gear.", true));
+            if (main == null) q.Add(("i_xp", "The Road Back - complete", "The crown is yours.", true));
             else if (Story.Quests.State(main) == Story.QuestState.Available)
                 q.Add(("i_skull", "Next chapter: " + main.title, $"Talk to {Story.Quests.GiverTitle(main)}", false));
-            int lvl = HeroProgress.Level;
-            int goal = Mathf.Min(HeroProgress.MaxLevel, (lvl / 5 + 1) * 5);
-            q.Add(("i_xp", $"Grow stronger: reach level {goal}", $"Level {lvl}  |  XP {HeroProgress.Xp} / {HeroProgress.XpToNext}", false));
-            if (HeroProgress.FreePoints > 0)
-                q.Add(("i_crit", "Unspent skill points: " + HeroProgress.FreePoints, "Open the skill tree (K) and learn new passives.", false));
-            if (q.Count > 6) q.RemoveRange(6, q.Count - 6);
-            int worn = 0;
-            foreach (var _ in Inventory.AllEquipped) worn++;
-            q.Add(("i_armor", $"Gear up: {worn} / 7 slots worn", "Monsters, chests and bosses drop gear; wear it in the inventory (I).", worn == 7));
-            q.Add(("i_crystal", $"Abyss crystals: {GameState.Crystals}", "Kept for the Enchanter. Elites, bosses and hidden caches drop them.", false));
+            if (q.Count > 8) q.RemoveRange(8, q.Count - 8);
             return q;
         }
 
@@ -260,28 +251,9 @@ namespace Uncrowned.UI
         void ShowSettings()
         {
             ShowPage("SETTINGS");
-            Row(0, "Volume", () => $"{Mathf.RoundToInt(GameSettings.Volume * 100)}%", () => GameSettings.Volume = GameSettings.Volume >= 0.99f ? 0f : GameSettings.Volume + 0.2f);
-            Row(1, "Fullscreen", () => GameSettings.Fullscreen ? "On" : "Off", () => GameSettings.Fullscreen = !GameSettings.Fullscreen);
-            Row(2, "Screen shake", () => GameSettings.ScreenShake ? "On" : "Off", () => GameSettings.ScreenShake = !GameSettings.ScreenShake);
-            Row(3, "Damage numbers", () => GameSettings.DamageNumbers ? "On" : "Off", () => GameSettings.DamageNumbers = !GameSettings.DamageNumbers);
-            // Per-slot filters live in the inventory's Auto-collect tab.
-            Row(4, "Auto-collect", () => Inventory.AutoCollect ? "On" : "Off", () => Inventory.AutoCollect = !Inventory.AutoCollect);
-            UiKit.Text(page, "Controls: A / D move, Space jump, Ctrl roll, S drop down, LMB / RMB / Shift / Q / R skills,\nE pick up, I inventory, K passives, U skills, M map, F1 help, Esc pause.", 18,
-                new Vector2(0.5f, 0.5f), new Vector2(0, -230), new Vector2(660, 60), color: UiKit.Muted);
-        }
-
-        void Row(int i, string label, System.Func<string> value, System.Action change)
-        {
-            float y = 240 - i * 86;
-            UiKit.Text(page, label, 24, new Vector2(0.5f, 0.5f), new Vector2(-170, y), new Vector2(320, 40), TextAnchor.MiddleLeft);
-            Text valueText = null;
-            var b = UiKit.Button(page, value(), new Vector2(0.5f, 0.5f), new Vector2(190, y), new Vector2(260, 60), () =>
-            {
-                change();
-                PlayerPrefs.Save();
-                valueText.text = value();
-            }, 22);
-            valueText = b.GetComponentInChildren<Text>();
+            SettingsList.Build(page, 260);
+            UiKit.Divider(page, new Vector2(0.5f, 0.5f), new Vector2(0, -56), 700);
+            SettingsList.Keys(page, -104);
         }
 
         // ---------------------------------------------------------------- leaving

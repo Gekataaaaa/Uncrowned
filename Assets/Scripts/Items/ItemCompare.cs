@@ -8,10 +8,8 @@ using UnityEngine.UI;
 namespace Uncrowned.Items
 {
     /// <summary>
-    /// "If you wear it": what the hero's own numbers would become with an item on (or with a worn one taken off),
-    /// against what he has now. Two summary lines (Power, Toughness) and every stat that changes, green for gains
-    /// and red for losses, so it is plain what is better and what would be lost. Used by the inventory and the
-    /// Merchant.
+    /// What the hero's own numbers would become with an item on, against what he has now: how hard he hits and how much he
+    /// withstands, then every stat that changes, green for gains and red for losses. Used by the inventory and the Merchant.
     /// </summary>
     public static class ItemCompare
     {
@@ -71,84 +69,50 @@ namespace Uncrowned.Items
             _ => Mathf.Abs(d) < 0.0005f,
         };
 
-        /// <summary>The changes as rich-text lines: [0] the two summary lines, then one line per changed stat.</summary>
-        public static List<string> Changes(HeroStats now, HeroStats then, out string summary)
+        static string Share(float v) => Mathf.Abs(v) < 0.0005f ? "<color=#94aab4>=</color>"
+            : $"<color={(v > 0 ? Up : Down)}>{(v > 0 ? "+" : "-")}{Mathf.Abs(v) * 100:0.#}%</color>";
+
+        /// <summary>
+        /// The comparison for an item that is not worn, from y `top` down: the worn one it would replace, how much harder
+        /// the hero hits and how much more he withstands, then his numbers that change.
+        /// </summary>
+        public static void Build(Transform t, Item candidate, float width, float top, float height)
         {
-            float pw = then.PowerIndex / Mathf.Max(1e-4f, now.PowerIndex) - 1f;
-            float tg = then.Toughness / Mathf.Max(1e-4f, now.Toughness) - 1f;
-            string P(float v) => Mathf.Abs(v) < 0.0005f ? "<color=#bccdd4>no change</color>"
-                : $"<color={(v > 0 ? Up : Down)}>{(v > 0 ? "+" : "-")}{Mathf.Abs(v) * 100:0.#}%</color>";
-            summary = $"<color=#bccdd4>Power</color>  {P(pw)}      <color=#bccdd4>Toughness</color>  {P(tg)}";
-            var list = new List<string>();
+            var old = Inventory.Equipped(candidate.slot);
+            if (old == candidate) return;
+            HeroStats now = HeroStats.Current, then = HeroStats.Compute(wear: candidate);
+            var at = new Vector2(0.5f, 1);
+            float left = -width / 2f;
+            UiKit.Divider(t, at, new Vector2(0, top - 8), width);
+            ItemCard.Cell(t, at, new Vector2(left + 34, top - 58), 68, old, slot: candidate.slot);
+            UiKit.Icon(t, UiKit.Skin("i_next"), at, new Vector2(left + 96, top - 58), 28);
+            void Sum(float x, string icon, string tip, float v)
+            {
+                Tip.On(UiKit.Icon(t, UiKit.Skin(icon), at, new Vector2(left + x, top - 58), 42).gameObject, tip);
+                UiKit.Text(t, Share(v), 32, at, new Vector2(left + x + 102, top - 58), new Vector2(150, 44), TextAnchor.MiddleLeft);
+            }
+            Sum(156, "i_damage", "How hard you hit", then.PowerIndex / Mathf.Max(1e-4f, now.PowerIndex) - 1f);
+            Sum(342, "i_armor", "How much you withstand", then.Toughness / Mathf.Max(1e-4f, now.Toughness) - 1f);
+
+            var changed = new List<(string label, string delta)>();
             foreach (var (label, get, kind, lowerBetter) in Lines)
             {
                 float d = get(then) - get(now);
-                if (Tiny(d, kind)) continue;
-                bool better = lowerBetter ? d < 0 : d > 0;
-                list.Add($"<color=#bccdd4>{label}</color> <color={(better ? Up : Down)}>{Delta(d, kind)}</color>");
+                if (!Tiny(d, kind)) changed.Add((label, $"<color={((lowerBetter ? d < 0 : d > 0) ? Up : Down)}>{Delta(d, kind)}</color>"));
             }
-            return list;
-        }
-
-        /// <summary>The comparison as one block of rich text (header, summary, one changed stat per line), for narrow panels.</summary>
-        public static string Inline(Item candidate)
-        {
-            if (candidate == null) return "";
-            var old = Inventory.Equipped(candidate.slot);
-            if (old == candidate) return "";
-            var lines = Changes(HeroStats.Current, HeroStats.Compute(wear: candidate), out string summary);
-            string head = old == null ? "<color=#eed878>IF YOU WEAR IT</color>  <color=#bccdd4>(slot empty)</color>"
-                : $"<color=#eed878>IF YOU WEAR IT</color> <color=#bccdd4>instead of</color> <color={Item.Hex(old.rarity)}>{old.DisplayName}</color>";
-            return head + "\n" + summary + "\n" + (lines.Count == 0 ? "<color=#bccdd4>Nothing about you would change.</color>" : string.Join("\n", lines));
-        }
-
-        /// <summary>A dark outline under the text so small coloured numbers stay readable over the panel.</summary>
-        static Text Ink(Text t)
-        {
-            var o = t.gameObject.AddComponent<Outline>();
-            o.effectColor = new Color(0.007f, 0.026f, 0.032f, 0.9f);
-            o.effectDistance = new Vector2(1.5f, -1.5f);
-            return t;
-        }
-
-        /// <summary>
-        /// Fills `root` (cleared first) with the comparison for `candidate`: worn = it is on now (the comparison is
-        /// taking it off). Two columns of changed stats under a header and the summary.
-        /// </summary>
-        public static void Build(Transform root, Item candidate, bool worn, float width, float height)
-        {
-            foreach (Transform c in root) UnityEngine.Object.Destroy(c.gameObject);
-            if (candidate == null) return;
-            var now = HeroStats.Current;
-            var then = worn ? HeroStats.Compute(takeOff: candidate.slot) : HeroStats.Compute(wear: candidate);
-            var old = worn ? null : Inventory.Equipped(candidate.slot);
-            string head = worn ? "IF YOU TAKE IT OFF"
-                : old == null ? $"IF YOU WEAR IT  <color=#bccdd4>(the {Item.SlotName(candidate.slot).ToLowerInvariant()} slot is empty)</color>"
-                : $"IF YOU WEAR IT  <color=#bccdd4>instead of</color> <color={Item.Hex(old.rarity)}>{old.DisplayName}</color> <color=#bccdd4>lv {old.level}{(old.upgrade > 0 ? " +" + old.upgrade : "")}</color>";
-            // Two lines of room: a long name ("Keen Worn Wraps of the Bear lv 3") wraps instead of being cut off.
-            var h = UiKit.Text(root, head, 20, new Vector2(0.5f, 1), new Vector2(0, -28), new Vector2(width, 52), TextAnchor.LowerLeft, UiKit.Accent);
-            Ink(h).supportRichText = true;
-            h.horizontalOverflow = HorizontalWrapMode.Wrap;
-            var lines = Changes(now, then, out string summary);
-            Ink(UiKit.Text(root, summary, 24, new Vector2(0.5f, 1), new Vector2(0, -74), new Vector2(width, 34), TextAnchor.MiddleLeft)).supportRichText = true;
-            if (lines.Count == 0)
+            // as many rows in the size of the card's own as fit; the rest behind the last one, in its tip
+            const float step = 34;
+            int fit = Mathf.Max(1, Mathf.FloorToInt((height - 104) / step)), shown = changed.Count <= fit ? changed.Count : fit - 1;
+            for (int i = 0; i < shown; i++)
             {
-                UiKit.Text(root, "<color=#bccdd4>Nothing about you would change.</color>", 18, new Vector2(0.5f, 1), new Vector2(0, -100), new Vector2(width, 28), TextAnchor.MiddleLeft);
-                return;
+                var pos = new Vector2(0, top - 104 - step * (i + 0.5f));
+                UiKit.Text(t, changed[i].label, 24, at, pos, new Vector2(width, step), TextAnchor.MiddleLeft, UiKit.Muted).horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiKit.Text(t, changed[i].delta, 24, at, pos, new Vector2(width, step), TextAnchor.MiddleRight).horizontalOverflow = HorizontalWrapMode.Overflow;
             }
-            int perCol = Mathf.CeilToInt(lines.Count / 2f);
-            for (int c = 0; c < 2; c++)
-            {
-                var sb = new System.Text.StringBuilder();
-                for (int i = c * perCol; i < Mathf.Min(lines.Count, (c + 1) * perCol); i++) sb.Append(lines[i]).Append('\n');
-                var t = UiKit.Text(root, sb.ToString(), 20, new Vector2(0.5f, 1), new Vector2(-width / 4f + c * width / 2f, -106 - (height - 106) / 2f),
-                    new Vector2(width / 2f - 6, height - 106), TextAnchor.UpperLeft);
-                Ink(t).supportRichText = true;
-                t.lineSpacing = 1.05f;
-                t.resizeTextForBestFit = true;
-                t.resizeTextMinSize = 14;
-                t.resizeTextMaxSize = 20;
-            }
+            if (shown == changed.Count) return;
+            var rest = new System.Text.StringBuilder();
+            for (int i = shown; i < changed.Count; i++) rest.Append(i > shown ? "\n" : "").Append(changed[i].label).Append("  ").Append(changed[i].delta);
+            Tip.On(UiKit.Text(t, $"{changed.Count - shown} more", 24, at, new Vector2(0, top - 104 - step * (shown + 0.5f)), new Vector2(width, step), color: UiKit.Dim).gameObject, rest.ToString());
         }
     }
 }

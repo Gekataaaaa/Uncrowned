@@ -334,7 +334,7 @@ namespace Uncrowned.Items
             return true;
         }
 
-        /// <summary>A Crown Shop relic: never sold or salvaged, since Re-attune would give it back for free.</summary>
+        /// <summary>A Crown Shop relic: never sold or salvaged, since Store.Claim would give it back for free.</summary>
         public static bool IsShopRelic(Item it) => it != null && ItemCatalog.Relic(it.name) != null;
 
         public static int Sell(Item it)

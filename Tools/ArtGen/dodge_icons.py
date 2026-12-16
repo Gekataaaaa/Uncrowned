@@ -1,10 +1,16 @@
 """
-Little scenes that show how to get away from a blow, in place of a line of text on the death screen: the hero is the
-helmet of the map marker, the danger is red, his way out is a teal arrow. 48 x 28 art pixels each.
+What the death screen's play (UI/DodgeScene.cs) throws at the hero, red so it reads at once: fx(name), written by glyphs.py
+into UI/Hollows as fx_<name>.
+
+  wave (runs along the floor), bolt (flies at him, to the left), fall (comes down), slash (a swing to the left),
+  dome (a guard that returns blows), shadow (grows under what falls)
+
+And the still scenes of the UI concepts (ui_concepts.py): the hero is the helmet of the map marker, his way out is a teal
+arrow. 48 x 28 art pixels each.
 
   jump, roll, away, behind, hold (do not strike), minions (cut them down first), potion (fire and poison)
 
-draw(name) gives one; ui_concepts.py uses them. Run on its own it writes the sheet Art/Concepts/UI/dodge_icons.png (x4).
+draw(name) gives one. Run on its own it writes the sheet Art/Concepts/UI/dodge_icons.png (x4).
 
 Run:  python Tools/ArtGen/dodge_icons.py
 """
@@ -138,6 +144,55 @@ def draw(name):
         p = art("UI/p_heal")
         p.thumbnail((16, 22), Image.NEAREST)
         im.alpha_composite(p, (31, 3))
+    return im
+
+
+FX = ("wave", "bolt", "fall", "slash", "dome", "shadow")
+
+
+def fx(name):
+    if name == "wave":
+        im = Image.new("RGBA", (16, 11))
+        d = ImageDraw.Draw(im)
+        d.polygon([(0, 10), (3, 4), (7, 0), (9, 1), (7, 4), (10, 5), (15, 10)], fill=DARK)
+        d.polygon([(2, 10), (4, 5), (7, 1), (6, 5), (9, 7), (12, 10)], fill=RED)
+        d.line([(3, 8), (4, 5), (6, 2)], fill=HOT)
+    elif name == "bolt":
+        im = Image.new("RGBA", (24, 7))
+        d = ImageDraw.Draw(im)
+        d.polygon([(6, 1), (23, 3), (6, 5)], fill=DARK)
+        d.ellipse([1, 0, 10, 6], fill=RED)
+        d.line([(10, 3), (17, 3)], fill=RED)
+        d.rectangle([2, 2, 6, 4], fill=HOT)
+        d.point([(3, 3), (4, 3)], fill=(255, 236, 224, 255))
+    elif name == "fall":
+        im = Image.new("RGBA", (13, 20))
+        d = ImageDraw.Draw(im)
+        for x, y in ((3, 2), (6, 0), (9, 3)):
+            d.line([(x, y), (x, y + 6)], fill=DARK)
+        d.polygon([(6, 6), (11, 11), (10, 16), (6, 19), (2, 16), (1, 11)], fill=DARK)
+        d.polygon([(6, 8), (9, 11), (9, 15), (6, 18), (3, 15), (3, 11)], fill=RED)
+        d.line([(4, 11), (4, 14)], fill=HOT)
+        d.point([(5, 10)], fill=HOT)
+    elif name == "slash":
+        im = Image.new("RGBA", (16, 28))
+        for y in range(28):   # a crescent, thick in the middle, open to the right
+            a = (y - 13.5) / 14
+            x0 = round(15 - 14 * math.sqrt(max(0, 1 - a * a)))
+            n = round(5 * (1 - a * a))
+            for i in range(n + 1):
+                if x0 + i < 16:
+                    im.putpixel((x0 + i, y), HOT if i == 0 and abs(a) < .75 else RED if i <= n * .6 else DARK)
+    elif name == "dome":
+        im = Image.new("RGBA", (52, 46))
+        d = ImageDraw.Draw(im)
+        d.ellipse([0, 0, 51, 51], fill=(222, 62, 58, 44), outline=RED)
+        d.arc([2, 2, 49, 49], 195, 260, fill=HOT)
+    else:
+        im = Image.new("RGBA", (26, 6))
+        d = ImageDraw.Draw(im)
+        d.ellipse([0, 0, 25, 5], fill=(60, 10, 22, 200))
+        d.ellipse([4, 1, 21, 4], fill=(150, 30, 42, 220))
     return im
 
 

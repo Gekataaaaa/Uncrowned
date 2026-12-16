@@ -10,7 +10,7 @@ namespace Uncrowned.Items
 
     /// <summary>
     /// Rules of the town services: the Blacksmith raises an item's level up to the hero's, the Enchanter enchants
-    /// it (+1..+10, risky past +5), re-rolls its random stats and rolls its prefix, the scrapper breaks items into abyss crystals, the merchant buys and sells,
+    /// it (+1..+10, risky past +5), the scrapper breaks items into abyss crystals, the merchant buys and sells,
     /// the stash keeps items safe. Prices in gold and crystals grow with the item's level and quality.
     /// </summary>
     public static class TownServices
@@ -51,48 +51,10 @@ namespace Uncrowned.Items
             if (ItemCatalog.IsCrown(it)) return "The crown takes no enchantment";
             if (it.upgrade >= MaxUpgrade) return "Already at +10";
             if (!GameState.Pay(UpgradeGold(it), UpgradeCrystals(it))) return "Not enough gold or crystals";
-            if (Random.value > UpgradeChance(it)) { Inventory.Touched(); return "The enchantment did not hold. Try again."; }
+            if (Random.value > UpgradeChance(it)) { Inventory.Touched(); return "It did not hold"; }
             it.upgrade++;
             Inventory.Touched();
             return $"{it.DisplayName}!";
-        }
-
-        // ---------------------------------------------------------------- enchanter: stats and prefix
-        public static bool CanEnchant(Item it) => it.rarity >= Rarity.Magic && it.rarity <= Rarity.Legendary;
-        public static int EnchantGold(Item it) => 10 * it.level + 20;
-        public static int EnchantCrystals(Item it) => 1 + (int)it.rarity;
-
-        /// <summary>Re-rolls the item's random stats (not its main stat, its kind's own stat or a unique's).</summary>
-        public static string Enchant(Item it)
-        {
-            if (!CanEnchant(it)) return "Only Rare to Mythic items can be enchanted";
-            if (!GameState.Pay(EnchantGold(it), EnchantCrystals(it))) return "Not enough gold or crystals";
-            var fresh = ItemGen.Make(it.slot, it.rarity, it.level, new System.Random());
-            // Keep this item's kind and fixed stats; take the new random ones.
-            var kind = ItemCatalog.BasesFor(it.slot)[it.variant];
-            int fixedCount = kind.hasImplicit ? 2 : 1;
-            int freshFixed = ItemCatalog.BasesFor(fresh.slot)[fresh.variant].hasImplicit ? 2 : 1;
-            it.stats.RemoveRange(fixedCount, it.stats.Count - fixedCount);
-            var used = new HashSet<Stat>();
-            foreach (var r in it.stats) used.Add(r.stat);
-            for (int i = freshFixed; i < fresh.stats.Count; i++)
-                if (used.Add(fresh.stats[i].stat)) it.stats.Add(fresh.stats[i]);
-            Inventory.Touched();
-            return "New enchantments!";
-        }
-
-        public static bool CanPrefix(Item it) => it.rarity != Rarity.Unique;
-        public static int PrefixGold(Item it) => 20 * it.level + 50;
-        public static int PrefixCrystals(Item it) => 3 + (int)it.rarity;
-
-        /// <summary>Rolls a prefix onto the item, in place of the one it has, if any.</summary>
-        public static string RollPrefix(Item it)
-        {
-            if (!CanPrefix(it)) return "Uniques take no prefix";
-            if (!GameState.Pay(PrefixGold(it), PrefixCrystals(it))) return "Not enough gold or crystals";
-            it.prefix = ItemPrefixes.Reroll(it, new System.Random());
-            Inventory.Touched();
-            return $"{it.prefix}!";
         }
 
         // ---------------------------------------------------------------- salvage
@@ -110,7 +72,7 @@ namespace Uncrowned.Items
             GameState.Gold += SalvageGold(it);
             GameState.Scrap += SalvageScrap(it);
             foreach (var g in it.gems) Inventory.AddGem(g);   // socketed gems come back
-            return $"+{SalvageScrap(it)} scrap, +{SalvageCrystals(it)} crystals, +{SalvageGold(it)} ¤";
+            return $"+{SalvageScrap(it)} {UI.UiKit.Scrap}   +{SalvageCrystals(it)} {UI.UiKit.Crystal}   +{SalvageGold(it)} {UI.UiKit.Coin}";
         }
 
         public static string SalvageUpTo(Rarity r)
@@ -126,7 +88,7 @@ namespace Uncrowned.Items
             GameState.Crystals += c;
             GameState.Gold += g;
             GameState.Scrap += sc;
-            return n == 0 ? "Nothing to salvage" : $"{n} items: +{sc} scrap, +{c} crystals, +{g} ¤";
+            return n == 0 ? "" : $"+{sc} {UI.UiKit.Scrap}   +{c} {UI.UiKit.Crystal}   +{g} {UI.UiKit.Coin}";
         }
 
         // ---------------------------------------------------------------- shop
@@ -166,7 +128,7 @@ namespace Uncrowned.Items
             if (!GameState.Pay(BuyPrice(it))) return "Not enough gold";
             stock.Remove(it);
             Inventory.Add(it);
-            return "Bought " + it.DisplayName;
+            return "";
         }
 
         public static string PaidRestock()
@@ -174,7 +136,7 @@ namespace Uncrowned.Items
             if (!GameState.Pay(RefreshPrice)) return "Not enough gold";
             Restock();
             Inventory.Touched();
-            return "New wares";
+            return "";
         }
 
     }

@@ -38,6 +38,9 @@ namespace Uncrowned.UI
             ['4'] = new[] { "...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#." },
             ['5'] = new[] { "#####", "#....", "####.", "....#", "....#", "#...#", ".###." },
             ['6'] = new[] { ".###.", "#....", "#....", "####.", "#...#", "#...#", ".###." },
+            ['A'] = new[] { ".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#" },
+            ['D'] = new[] { "####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####." },
+            ['S'] = new[] { ".####", "#....", "#....", ".###.", "....#", "....#", "####." },
             ['E'] = new[] { "#####", "#....", "#....", "####.", "#....", "#....", "#####" },
             ['I'] = new[] { ".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###." },
             ['K'] = new[] { "#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#" },
@@ -81,7 +84,7 @@ namespace Uncrowned.UI
             "..ooooooo..",
         };
 
-        /// <summary>The key cap sprite for a key label ("Q", "1", "Esc", "F1", "Shift", "LMB", "RMB").</summary>
+        /// <summary>The key cap sprite for a key label ("Q", "1", "Esc", "F1", "Shift", "Space", "LMB", "RMB", "Wheel").</summary>
         public static Sprite Get(string key)
         {
             if (Cache.TryGetValue(key, out var s) && s != null) return s;
@@ -89,6 +92,9 @@ namespace Uncrowned.UI
             {
                 "LMB" => MouseSprite(true),
                 "RMB" => MouseSprite(false),
+                "Wheel" => MouseSprite(false, wheel: true),
+                "Space" => Cap(new[] { SpaceBar }, 0),
+                "Enter" => Cap(new[] { Return }, 0),
                 _ when key.Length == 1 && Big.ContainsKey(char.ToUpperInvariant(key[0])) => Cap(new[] { Big[char.ToUpperInvariant(key[0])] }, 0),
                 _ => Cap(SmallGlyphs(key), 1),
             };
@@ -161,7 +167,11 @@ namespace Uncrowned.UI
             return ToSprite(p, w, h);
         }
 
-        static Sprite MouseSprite(bool left)
+        // The signs printed on the space bar and the Enter key.
+        static readonly string[] SpaceBar = { "...........", "...........", "...........", "#.........#", "#.........#", "###########", "..........." };
+        static readonly string[] Return = { "........#", "........#", "..#.....#", ".##.....#", "#########", ".##......", "..#......" };
+
+        static Sprite MouseSprite(bool left, bool wheel = false)
         {
             int w = Mouse[0].Length, h = Mouse.Length;
             var p = new Color[w * h];
@@ -169,7 +179,7 @@ namespace Uncrowned.UI
                 for (int x = 0; x < w; x++)
                 {
                     char ch = x < Mouse[row].Length ? Mouse[row][x] : '.';
-                    bool lit = (ch == 'L' && left) || (ch == 'R' && !left);
+                    bool lit = !wheel && ((ch == 'L' && left) || (ch == 'R' && !left));
                     Color c = ch switch
                     {
                         'o' => Rim,
@@ -179,6 +189,7 @@ namespace Uncrowned.UI
                         's' => row == h - 2 ? SkirtDark : Skirt,
                         _ => Color.clear,
                     };
+                    if (wheel && x >= 4 && x <= 6 && row >= 2 && row <= 5) c = x == 5 ? Lit : Rim;
                     p[(h - 1 - row) * w + x] = c;
                 }
             return ToSprite(p, w, h);

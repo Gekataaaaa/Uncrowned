@@ -14,22 +14,23 @@ namespace Uncrowned.UI
         static int shownFrame = -10;
         static Vector3 anchor;
         static string action, key = "E";
+        static Sprite sign;
         static bool hang = true;
 
         RectTransform root, plate;
         Text actionText;
-        Image keyIcon;
+        Image keyIcon, signIcon;
         CanvasGroup group;
 
         /// <summary>Show the plate hanging from a world point (its top centre there), or standing on it
         /// (its bottom centre there) when hangBelow is false.</summary>
-        public static void Show(Vector3 worldPoint, string what, bool hangBelow = true, string keyLabel = "E")
+        public static void Show(Vector3 worldPoint, string what, bool hangBelow = true, Sprite icon = null)
         {
             hang = hangBelow;
             if (instance == null) instance = new GameObject("Interact Prompt").AddComponent<InteractPrompt>();
             anchor = worldPoint;
             action = what;
-            key = keyLabel;
+            sign = icon;
             shownFrame = Time.frameCount;
         }
 
@@ -45,6 +46,7 @@ namespace Uncrowned.UI
             group.blocksRaycasts = false;
             group.alpha = 0f;
 
+            signIcon = UiKit.Icon(plate, null, new Vector2(0, 0.5f), new Vector2(76, 0), 42);
             keyIcon = KeyIcons.Place(plate, "E", new Vector2(0, 0.5f), new Vector2(27, 0));
             actionText = UiKit.Text(plate, "", 22, new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(600, 40), TextAnchor.MiddleLeft);
             actionText.rectTransform.pivot = new Vector2(0, 0.5f);
@@ -64,7 +66,11 @@ namespace Uncrowned.UI
                 keyIcon.sprite = keySprite;
                 keyIcon.rectTransform.sizeDelta = keySprite.rect.size * KeyIcons.Unit;
             }
-            plate.sizeDelta = new Vector2(54 + Mathf.Min(actionText.preferredWidth, 600) + 16, 50);
+            signIcon.enabled = sign != null;
+            signIcon.sprite = sign;
+            float from = sign != null ? 104 : 54;
+            actionText.rectTransform.anchoredPosition = new Vector2(from, 1);
+            plate.sizeDelta = new Vector2(from + Mathf.Min(actionText.preferredWidth, 600) + (actionText.text.Length > 0 ? 16 : 0), 50);
             plate.pivot = new Vector2(0.5f, hang ? 1f : 0f);
             var cam = Camera.main;
             if (cam == null) return;

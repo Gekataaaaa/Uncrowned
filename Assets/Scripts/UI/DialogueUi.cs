@@ -61,6 +61,7 @@ namespace Uncrowned.UI
             // A dark band rising from the bottom keeps the town visible above it.
             var shade = UiKit.Image(root, "Shade", new Color(0.007f, 0.026f, 0.032f, 0.6f), new Vector2(0.5f, 0), new Vector2(0, 230), new Vector2(1920, 460));
             shade.raycastTarget = true;
+            UiKit.Wide(shade);
 
             var panel = UiKit.Frame(root, "Panel", new Vector2(0.5f, 0), new Vector2(0, 200), new Vector2(1560, 340)).transform;
 
@@ -80,7 +81,9 @@ namespace Uncrowned.UI
             var name = UiKit.Text(panel, speaker.ToUpperInvariant(), 34, new Vector2(0, 1), new Vector2(560, -48), new Vector2(560, 46), TextAnchor.MiddleLeft, UiKit.Accent);
             name.font = UiKit.TitleFont;
             UiKit.Divider(panel, new Vector2(0, 1), new Vector2(560, -80), 560);
-            body = UiKit.Text(panel, "", 21, new Vector2(0, 1), new Vector2(620, -200), new Vector2(700, 230), TextAnchor.UpperLeft);
+            body = UiKit.Text(panel, "", 24, new Vector2(0, 1), new Vector2(608, -206), new Vector2(760, 224), TextAnchor.UpperLeft);
+            body.resizeTextForBestFit = true;   // a long speech drops to the smaller size
+            body.resizeTextMaxSize = 32;
             UiKit.CloseButton(panel, new Vector2(1, 1), new Vector2(-4, -4), Close);
             answers = UiKit.Rect(panel, "Answers", new Vector2(1, 0.5f), new Vector2(-290, 0), new Vector2(520, 300));
             Show(node);
@@ -99,7 +102,7 @@ namespace Uncrowned.UI
                 var b = UiKit.Button(answers, $"{i + 1}.  {n.options[i].label}", new Vector2(0.5f, 0.5f), new Vector2(0, y - i * step), new Vector2(500, 60), () => Pick(k), 20);
                 var t = b.GetComponentInChildren<Text>();
                 t.alignment = TextAnchor.MiddleLeft;
-                t.rectTransform.sizeDelta = new Vector2(470, 56);
+                t.rectTransform.sizeDelta = new Vector2(436, 56);
                 t.color = new Color(0.95f, 0.9f, 0.8f);
             }
         }

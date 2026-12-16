@@ -32,6 +32,13 @@ namespace Uncrowned.Items
             return id;
         }
 
+        /// <summary>Where a thing is spent, for its tip.</summary>
+        public static string Use(string id) =>
+            id.StartsWith("relic_") ? "The Armorer makes the boss's unique of it"
+            : id.StartsWith("tome_") ? $"+{Player.SkillBooks.PointsOf(id[^1] - '1')} skill points when read"
+            : id == GameState.KeyId ? $"{GameState.HellKeys} open a location on Hell"
+            : "The Armorer makes gear of it";
+
         /// <summary>The level of what this zone crafts: its lair's monster level.</summary>
         public static int ZoneLevel(string zone) => LootTable.MonsterLevel(WorldMapData.PowerTier(zone, WorldMapData.LocationsPerZone));
 

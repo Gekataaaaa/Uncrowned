@@ -58,7 +58,7 @@ namespace Uncrowned.Tests
         }
 
         [Test]
-        public void Relic_PaidWithFullBag_IsOwned_AndReattuneHandsItOver()
+        public void Relic_PaidWithFullBag_IsOwned_AndClaimHandsItOver()
         {
             var p = ShopCatalog.Get("relic_aegis");
             while (!Inventory.BagFull) Inventory.Add(ItemGen.Make(Slot.Weapon, Rarity.Common, 1, new System.Random(1)));
@@ -68,7 +68,7 @@ namespace Uncrowned.Tests
             Assert.IsNull(Inventory.FindByName(p.relic));
 
             Inventory.Take(Inventory.Bag[0]);
-            Store.Reattune(p);
+            Store.Claim(p);
             Assert.NotNull(Inventory.FindByName(p.relic));
         }
     }

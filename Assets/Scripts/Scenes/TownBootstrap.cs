@@ -215,7 +215,6 @@ namespace Uncrowned.Scenes
 
             var ui = UiKit.Canvas("Town UI");
             townUi = ui.GetComponent<Canvas>();
-            UiKit.Button(ui, "Crown Shop", new Vector2(1, 1), new Vector2(-155, -370), new Vector2(220, 56), ShopUi.Open, 22);
             TextPlate.Add(UiKit.Text(ui, WorldMapData.Regions[town.region], 22, new Vector2(0.5f, 1), new Vector2(0, -118), new Vector2(800, 30), color: UiKit.Muted));
         }
 
@@ -283,17 +282,17 @@ namespace Uncrowned.Scenes
             }
         }
 
-        static string Action(Service? svc) => svc switch
+        /// <summary>What a townsperson does, as a picture beside the key.</summary>
+        static Sprite Sign(Service? svc) => svc switch
         {
-            Service.Shop => "Buy and sell",
-            Service.Stash => "Store items",
-            Service.Enchanter => "Enchant gear",
-            Service.Artisan => "Gems and sockets",
-            Service.Forge => "Raise gear level",
-            Service.Craft => "Craft gear",
-            Service.Salvage => "Break gear into scrap",
-            null => "Talk",
-            _ => "Talk",
+            Service.Shop => UiKit.Skin("i_gold"),
+            Service.Stash => UiKit.Skin("i_chest"),
+            Service.Enchanter => UiKit.Skin("i_xp"),
+            Service.Artisan => ArtKit.Sprite("Gems/ruby_5"),
+            Service.Forge => UiKit.Skin("i_up"),
+            Service.Craft => UiKit.Skin("i_armor"),
+            Service.Salvage => ArtKit.Sprite("Craft/scrap"),
+            _ => UiKit.Skin("icon_scroll"),
         };
 
         /// <summary>E at a townsperson: the chest and the altar open at once, everyone else talks first.</summary>
@@ -308,7 +307,7 @@ namespace Uncrowned.Scenes
 
         void Update()
         {
-            townUi.enabled = !GameMenus.AnyOpen;   // its banner and Crown Shop button showed under the windows
+            townUi.enabled = !GameMenus.AnyOpen;   // its banner showed under the windows
             if (SceneTransition.Busy) return;
             if (GameMenus.Handle() || Time.frameCount == WorldMapBootstrap.LastClosedFrame) return;
             bool atExit = hero.position.x > ExitX - 2.5f, atBack = behind != null && Mathf.Abs(hero.position.x - BackX) < 2.5f;
@@ -316,9 +315,9 @@ namespace Uncrowned.Scenes
             (float x, Service? svc, string name, float top, SpriteRenderer sr)? near = null;
             foreach (var n in npcs)
                 if (Mathf.Abs(hero.position.x - n.x) < 1.6f) near = n;
-            if (atExit) InteractPrompt.Show(new Vector3(ExitX, Back(ExitX) + 2.6f, 0), "Leave for the world map");
-            else if (atBack) InteractPrompt.Show(new Vector3(BackX, Back(BackX) + 2.6f, 0), "Back to " + Travel.Name(behind));
-            else if (near.HasValue) InteractPrompt.Show(new Vector3(near.Value.x, near.Value.top, 0), Action(near.Value.svc));
+            if (atExit) InteractPrompt.Show(new Vector3(ExitX, Back(ExitX) + 2.6f, 0), "", icon: UiKit.Skin("icon_map"));
+            else if (atBack) InteractPrompt.Show(new Vector3(BackX, Back(BackX) + 2.6f, 0), Travel.Name(behind), icon: UiKit.Skin(behind.IsTown ? "icon_town" : "icon_door"));
+            else if (near.HasValue) InteractPrompt.Show(new Vector3(near.Value.x, near.Value.top, 0), "", icon: Sign(near.Value.svc));
 
             var kb = Keyboard.current;
             if (kb == null) return;

@@ -22,7 +22,7 @@ namespace Uncrowned.Story
         static string Greeting(Service s) => s switch
         {
             Service.Shop => "Potions, blades, trinkets. Everything has a price down here - even hope.",
-            Service.Enchanter => "Every item remembers more than one shape. I can wake its power, or give it another name. Past +5 it may resist, mind you.",
+            Service.Enchanter => "Every item sleeps on more power than it shows. I can wake it, step by step. Past +5 it may resist, mind you.",
             Service.Artisan => "Stones from the deep keep the light of what they have seen. Set them in steel and they keep fighting.",
             Service.Forge => "You outgrow your steel, so I hammer it up to you. Each time it takes more gold than the last.",
             Service.Craft => "Bring me what the deep is made of - its iron, its silk, its glass - and I will shape it into armour.",

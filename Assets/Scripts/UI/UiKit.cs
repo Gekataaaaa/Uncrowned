@@ -114,6 +114,15 @@ namespace Uncrowned.UI
             return img;
         }
 
+        /// <summary>Makes an image run from edge to edge of its parent, however wide the screen is.</summary>
+        public static void Wide(Image img)
+        {
+            var rt = img.rectTransform;
+            rt.anchorMin = new Vector2(0, rt.anchorMin.y);
+            rt.anchorMax = new Vector2(1, rt.anchorMax.y);
+            rt.sizeDelta = new Vector2(0, rt.sizeDelta.y);
+        }
+
         /// <summary>A window: dark stone with a gold trim and corner studs.</summary>
         public static Image Frame(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size) =>
             Sliced(Image(parent, name, Color.white, anchor, pos, size), "panel_9s8");
@@ -181,12 +190,125 @@ namespace Uncrowned.UI
         /// <summary>Square "X" close button for a window's top-right corner.</summary>
         public static Button CloseButton(Transform parent, Vector2 anchor, Vector2 pos, Action onClick)
         {
-            return Button(parent, "X", anchor, pos, new Vector2(64, 64), onClick, 32);
+            var b = Round(parent, "X", anchor, pos, 72, onClick);
+            Text(b.transform, "X", 32, new Vector2(0.5f, 0.5f), new Vector2(0, 2), new Vector2(72, 72), color: Accent).font = TitleFont;
+            return b;
         }
 
-        /// <summary>Put in any text made by <see cref="Text"/>: shows the gold coin icon there ("120 ¤").</summary>
-        public const string Coin = "¤";
+        /// <summary>Put in any text made by <see cref="Text"/>: shows its icon there ("120 ¤").</summary>
+        public const string Coin = "¤", Crystal = "\uE001", Scrap = "\uE002", Dust = "\uE003", Key = "\uE004", Point = "\uE005",
+            Lock = "\uE006", Check = "\uE007", Skull = "\uE008", EnterKey = "\uE009", Map = "\uE00A";
         public const char CoinChar = '¤';
+        internal static readonly char[] Marks = { CoinChar, Crystal[0], Scrap[0], Dust[0], Key[0], Point[0], Lock[0], Check[0], Skull[0], EnterKey[0], Map[0] };
+        internal static Sprite MarkIcon(char mark) => mark switch
+        {
+            '\uE001' => Skin("i_crystal"),
+            '\uE002' => ArtKit.Sprite("Craft/scrap"),
+            '\uE003' => Skin("i_dust"),
+            '\uE004' => ArtKit.Sprite("Craft/abyss_key"),
+            '\uE005' => Skin("i_point"),
+            '\uE006' => Skin("i_lock"),
+            '\uE007' => Skin("i_check"),
+            '\uE008' => Skin("i_skull"),
+            '\uE009' => KeyIcons.Get("Enter"),
+            '\uE00A' => Skin("icon_map"),
+            _ => Skin("i_gold"),
+        };
+
+        /// <summary>A price as numbers with their icons; what the hero is short of is red.</summary>
+        public static string Price(int gold, int crystals = 0, int scrap = 0, int dust = 0)
+        {
+            string s = "";
+            void Part(int n, int have, string mark)
+            {
+                if (n <= 0) return;
+                s += (s.Length > 0 ? "  " : "") + (have >= n ? $"{n:N0}" : $"<color={Short}>{n:N0}</color>") + " " + mark;
+            }
+            Part(gold, GameState.Gold, Coin);
+            Part(crystals, GameState.Crystals, Crystal);
+            Part(scrap, GameState.Scrap, Scrap);
+            Part(dust, GameState.Dust, Dust);
+            return s;
+        }
+        /// <summary>Text colour of something the hero has too little of.</summary>
+        public const string Short = "#ff7a7a";
+
+        /// <summary>What the hero owns, top-left of a window: gold and crystals, scrap and dust where they are spent.</summary>
+        public static Text Purse(Transform root)
+        {
+            var t = Text(root, "", 32, new Vector2(0, 1), new Vector2(390, -52), new Vector2(700, 44), TextAnchor.MiddleLeft, Gold);
+            TextPlate.Add(t);
+            return t;
+        }
+        public static string PurseText(bool scrap = false, bool dust = false) =>
+            $"{Coin}  {GameState.Gold:N0}     <color=#d1a8ff>{Crystal}  {GameState.Crystals:N0}</color>" +
+            (scrap ? $"     <color=#ccc7d9>{Scrap}  {GameState.Scrap:N0}</color>" : "") + (dust ? $"     <color=#d1a8ff>{Dust}  {GameState.Dust:N0}</color>" : "");
+
+        /// <summary>An icon that takes no clicks.</summary>
+        public static Image Icon(Transform parent, Sprite sprite, Vector2 anchor, Vector2 pos, float size)
+        {
+            var i = Image(parent, "Icon", Color.white, anchor, pos, new Vector2(size, size), sprite);
+            i.preserveAspect = true;
+            i.raycastTarget = false;
+            return i;
+        }
+
+        /// <summary>A button with a picture on it; what it does is said when the cursor rests on it.</summary>
+        public static Button IconButton(Transform parent, Sprite sprite, string tip, Vector2 anchor, Vector2 pos, Vector2 size, Action onClick)
+        {
+            // a lone sign sits on a round plate, a wide button has round ends
+            bool round = size.x < size.y * 1.6f;
+            float d = Mathf.Min(size.x, size.y);
+            var b = round ? Round(parent, sprite.name, anchor, pos, d, onClick) : Button(parent, "", anchor, pos, size, onClick);
+            Icon(b.transform, sprite, new Vector2(0.5f, 0.5f), new Vector2(0, 2), Mathf.Max(28, Mathf.Floor((d - (round ? 26 : 16)) / 14f) * 14));
+            Tip.On(b.gameObject, tip);
+            return b;
+        }
+
+        /// <summary>The round plate of every round button. All buttons are round or have round ends.</summary>
+        public static Button Round(Transform parent, string name, Vector2 anchor, Vector2 pos, float size, Action onClick)
+        {
+            var img = Image(parent, "Button " + name, Color.white, anchor, pos, new Vector2(size, size), Skin("round_button"));
+            var b = img.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.SpriteSwap;
+            b.spriteState = new SpriteState { highlightedSprite = Skin("round_button_hover"), selectedSprite = Skin("round_button"), pressedSprite = Skin("round_button_down") };
+            b.onClick.AddListener(() => onClick());
+            return b;
+        }
+
+        /// <summary>A round button that opens a window: its sign whole, its key hanging from the rim, and on the corner how many
+        /// points wait behind it (Badge).</summary>
+        public static Button RoundButton(Transform parent, Sprite sprite, string key, string tip, Vector2 anchor, Vector2 pos, Action onClick)
+        {
+            var b = Round(parent, key, anchor, pos, 72, onClick);
+            Icon(b.transform, sprite, new Vector2(0.5f, 0.5f), new Vector2(0, 3), 42);
+            KeyIcons.Place(b.transform, key, new Vector2(0.5f, 0), new Vector2(0, -4)).rectTransform.localScale = Vector3.one * (2f / 3f);
+            Tip.On(b.gameObject, tip);
+            return b;
+        }
+
+        /// <summary>A number on a round button's corner; returns the text, whose pill hides while it is empty (SetBadge).</summary>
+        public static Text Badge(Button b)
+        {
+            var pill = Pill(b.transform, new Vector2(1, 1), new Vector2(-6, -8), new Vector2(42, 32));
+            pill.sprite = Skin("pill_mask_9s7");   // the plain light one, so the colour shows
+            pill.color = new Color(0.5f, 0.3f, 0.82f);
+            return Text(pill.transform, "", 16, new Vector2(0.5f, 0.5f), new Vector2(0, 1), new Vector2(42, 30));
+        }
+        public static void SetBadge(Text badge, int n)
+        {
+            badge.text = n.ToString();
+            badge.transform.parent.gameObject.SetActive(n > 0);
+        }
+
+        /// <summary>A tab with a picture: the open one lit.</summary>
+        public static Button Tab(Transform parent, Sprite sprite, string tip, Vector2 pos, float width, bool on, Action onClick)
+        {
+            var b = IconButton(parent, sprite, tip, new Vector2(0.5f, 1), pos, new Vector2(width, 60), onClick);
+            b.GetComponent<Image>().color = on ? Color.white : new Color(0.42f, 0.52f, 0.56f);
+            b.transform.Find("Icon").GetComponent<Image>().color = on ? Color.white : new Color(1, 1, 1, 0.45f);
+            return b;
+        }
 
         public static readonly Color Gold = new(1f, 0.82f, 0.35f);
         public static readonly Color Panel = new(0.04f, 0.07f, 0.09f, 0.92f);
@@ -276,16 +398,16 @@ namespace Uncrowned.UI
 
         public static Button Button(Transform parent, string label, Vector2 anchor, Vector2 pos, Vector2 size, Action onClick, int fontSize = 28)
         {
-            // Bronze-framed plate that brightens on hover and sinks when pressed (sprite swap).
-            var img = Sliced(Image(parent, "Button " + label, Color.white, anchor, pos, size), "button_9s5");
+            // Crystal-rimmed plate with round ends that brightens on hover and sinks when pressed (sprite swap).
+            var img = Sliced(Image(parent, "Button " + label, Color.white, anchor, pos, size), "button_9s7");
             var btn = img.gameObject.AddComponent<Button>();
             btn.transition = Selectable.Transition.SpriteSwap;
             btn.spriteState = new SpriteState
             {
-                highlightedSprite = Skin("button_hover_9s5"),
-                selectedSprite = Skin("button_9s5"),
-                pressedSprite = Skin("button_down_9s5"),
-                disabledSprite = Skin("button_off_9s5"),
+                highlightedSprite = Skin("button_hover_9s7"),
+                selectedSprite = Skin("button_9s7"),
+                pressedSprite = Skin("button_down_9s7"),
+                disabledSprite = Skin("button_off_9s7"),
             };
             btn.onClick.AddListener(() => onClick());
             var t = Text(img.transform, label, fontSize, new Vector2(0.5f, 0.5f), new Vector2(0, 2), size - new Vector2(16, 0));

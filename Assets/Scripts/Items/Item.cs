@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 namespace Uncrowned.Items
@@ -192,25 +191,38 @@ namespace Uncrowned.Items
             _ => s + " " + v,
         };
 
-        /// <summary>Rich-text description: name, quality, level, stats (the first is the base stat).</summary>
-        public string Tooltip(int heroLevel, bool price = true)
+        /// <summary>The same for a row of the item card: "+333 health" as ("Health", "+333"). A line without a number has no value.</summary>
+        public static (string label, string value) StatRow(Stat s, float v)
         {
-            var sb = new StringBuilder();
-            sb.Append($"<color={Hex(rarity)}>{DisplayName}</color>\n");
-            sb.Append($"<color=#94aab4>{RarityName(rarity)} {SlotName(slot)}  |  item level {level}</color>\n");
-            for (int i = 0; i < stats.Count; i++)
-                sb.Append(i == 0 ? $"{StatText(stats[i].stat, stats[i].value * UpgradeMult)}\n" : $"<color=#8fb4ff>{StatText(stats[i].stat, stats[i].value * UpgradeMult)}</color>\n");
-            foreach (var p in ItemPrefixes.Stats(this)) sb.Append($"<color={(p.value < 0 ? "#ff7a7a" : "#ffb45a")}>{StatText(p.stat, p.value)} ({prefix})</color>\n");
-            if (!string.IsNullOrEmpty(unique)) sb.Append($"<color=#7fe8c0><i>{unique}</i></color>\n");
-            if (gems == null) gems = new List<GemStone>();
-            for (int i = 0; i < sockets; i++)
-                sb.Append(i < gems.Count ? $"<color={Gems.Hex(gems[i])}>* {Gems.Name(gems[i])}: {Gems.Bonus(gems[i])}</color>\n" : "<color=#5f6f76>- empty socket</color>\n");
-            sb.Append(heroLevel >= RequiredLevel ? $"<color=#94aab4>Requires level {RequiredLevel}</color>" : $"<color=#ff5a5a>Requires level {RequiredLevel}</color>");
-            if (!price) return sb.ToString();   // the town windows show their own costs
-            sb.Append($"\n\n<color=#94aab4>PRICE</color>\n<color=#d8c070>Selling price: {SellPrice} ¤</color>");
-            sb.Append($"\n<color=#b8a0e0>Salvage: {TownServices.SalvageScrap(this)} scrap, {TownServices.SalvageGold(this)} ¤</color>");
-            return sb.ToString();
+            string t = StatText(s, v);
+            int cut = t.IndexOf(' ');
+            if (cut < 0 || !char.IsDigit(t[cut - 1]) && t[cut - 1] != '%' && t[cut - 1] != 'K' && t[cut - 1] != 'M') return (t, "");
+            string label = t[(cut + 1)..];
+            return (char.ToUpperInvariant(label[0]) + label[1..], t[..cut]);
         }
+
+        /// <summary>The stat's sign in the windows (UiKit.Skin).</summary>
+        public static string StatIcon(Stat s) => s switch
+        {
+            Stat.Health or Stat.HealthPct or Stat.HealthRegen or Stat.LifeOnKill or Stat.Rebirth => "i_health",
+            Stat.Armor or Stat.BlockChance or Stat.DamageReduction or Stat.AbyssalWard => "i_armor",
+            Stat.CritChance or Stat.CritDamage or Stat.AreaRadius => "i_crit",
+            Stat.AttackSpeed => "i_speed",
+            Stat.MoveSpeed or Stat.DodgeChance => "i_move",
+            Stat.Lifesteal => "i_lifesteal",
+            Stat.ManaRegen or Stat.ManaMax or Stat.ManaCostReduction => "i_mana",
+            Stat.CooldownReduction => "i_cooldown",
+            Stat.GoldFind => "i_goldfind",
+            Stat.MagicFind => "i_magicfind",
+            Stat.EliteDamage or Stat.BossDamage => "i_skull",
+            Stat.FireResist => "s_burn",
+            Stat.FrostResist => "s_slow",
+            Stat.PoisonResist => "s_poison",
+            Stat.XpBonus => "i_xp",
+            Stat.PickupRadius => "i_magnet",
+            Stat.CrystalFind => "i_crystal",
+            _ => "i_damage",
+        };
 
         public static string SlotName(Slot s) => s switch
         {

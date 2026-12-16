@@ -242,8 +242,8 @@ namespace Uncrowned.Items
             if (count > 1) name += "  x" + count;
             // Equipment shows its level (red while the hero is too low to wear it); gems and resources have none.
             if (!gem.HasValue && resource == null)
-                name += Player.HeroProgress.Level >= item.RequiredLevel ? $"  <color=#bccdd4>lv {item.level}</color>" : $"  <color=#ff6a6a>lv {item.level}</color>";
-            InteractPrompt.Show(transform.position + Vector3.up * 2.1f, $"Pick up <color={Item.Hex(item.rarity)}>{name}</color>", false);
+                name += Player.HeroProgress.Level >= item.RequiredLevel ? $"  <color=#bccdd4>{item.level}</color>" : $"  <color=#ff6a6a>{item.level}</color>";
+            InteractPrompt.Show(transform.position + Vector3.up * 2.1f, $"<color={Item.Hex(item.rarity)}>{name}</color>", false);
             var kb = Keyboard.current;
             if (kb != null && kb.eKey.wasPressedThisFrame) TryPick();
         }
@@ -261,7 +261,7 @@ namespace Uncrowned.Items
             }
             if (Player.PotionBelt.IsDrop(resource, out var potion))
             {
-                if (!Player.PotionBelt.Add(potion)) { if (age > 1f && Time.frameCount % 120 == 0) Hud.Toast("The belt holds no more of these"); return; }
+                if (!Player.PotionBelt.Add(potion)) { if (age > 1f && Time.frameCount % 120 == 0) Hud.Toast("The belt is full"); return; }
                 HudLoot.Add(resource, Crafting.Icon(resource), $"<color=#9be89b>{item.name}</color>", new Color(0.61f, 0.91f, 0.61f));
                 Destroy(gameObject);
                 return;

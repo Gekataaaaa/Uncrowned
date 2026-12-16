@@ -27,6 +27,7 @@ namespace Uncrowned.UI
         Text waveText;
         Text centerText;
         Image warCryGlow;
+        string onward;           // where the gate leads once the boss is dead
         GameObject road;         // the location's road strip (HudRoad); gone while the boss bar is up
         GameObject bagNews, pointNews;
         readonly Image[] chainPips = new Image[3];
@@ -42,18 +43,8 @@ namespace Uncrowned.UI
 
         Text goldText;
         Text toastText;
-        Text hintText;
         Text levelText;
         Image xpFill;
-        static string hint;
-        static int hintFrame;
-
-        /// <summary>One-line prompt near the bottom (e.g. "E - pick up ..."); call it every frame it should show.</summary>
-        public static void Hint(string message)
-        {
-            hint = message;
-            hintFrame = Time.frameCount;
-        }
         static string toast;
         static float toastTime;
 
@@ -168,8 +159,8 @@ namespace Uncrowned.UI
 
             // ---------------- top-right: menu buttons with their keys, gold
             bagNews = MenuButton(root, UiKit.Skin("icon_bag"), "I", -386, () => Items.InventoryUi.Toggle());
-            MenuButton(root, IconFactory.Icon(Ability.Ultimate), "U", -302, () => SkillsUi.Toggle());
-            pointNews = MenuButton(root, UiKit.Skin("icon_book"), "K", -218, () => SkillTreeUi.Toggle());
+            MenuButton(root, UiKit.Skin("icon_book"), "U", -302, () => SkillsUi.Toggle());
+            pointNews = MenuButton(root, UiKit.Skin("icon_tree"), "K", -218, () => SkillTreeUi.Toggle());
             MenuButton(root, UiKit.Skin("icon_map"), "M", -134, () => Scenes.WorldMapBootstrap.OpenOverlay());
             MenuButton(root, UiKit.Skin("i_gear"), "Esc", -50, () => PauseMenu.Open());
             goldText = Purse(root, "Gold", "i_gold", -112, 196, new Color(0.93f, 0.85f, 0.47f));
@@ -267,17 +258,14 @@ namespace Uncrowned.UI
             toastText.font = UiKit.TitleFont;
             TextPlate.Add(toastText);
             toast = null;
-            hintText = UiKit.Text(root, "", 24, new Vector2(0.5f, 0), new Vector2(0, 205), new Vector2(1000, 40));
             centerText = UiKit.Text(root, "", 44, new Vector2(0.5f, 0.5f), new Vector2(0, 80), new Vector2(1100, 200), color: UiKit.Teal);
             centerText.font = UiKit.TitleFont;
             TextPlate.Add(centerText);
 
             // ---------------- controls (F1)
             KeyIcons.Place(root, "F1", new Vector2(0, 0), new Vector2(40, 30)).color = new Color(1, 1, 1, 0.75f);
-            TextPlate.Add(UiKit.Text(root, "controls", 16, new Vector2(0, 0), new Vector2(142, 30), new Vector2(120, 30), TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.5f)));
-            var help = UiKit.Frame(root, "Controls", new Vector2(0, 0.5f), new Vector2(290, 40), new Vector2(520, 440));
-            UiKit.Text(help.transform, "A / D - move     Space - jump     Ctrl - roll     S - drop down\nMouse - aim     E - pick up\n\nLMB - Sword Chain (3rd hit is heavy)\nRMB - Sweeping Arc, both sides\nShift - Dash toward the cursor\nQ - War Cry: +20% damage and speed\nR - Crown's Judgement\n\n1 - health potion     2 - mana potion\nI - inventory     K - passives     U - skills\nM - world map     Esc - pause",
-                20, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(460, 400), TextAnchor.MiddleLeft);
+            var help = UiKit.Frame(root, "Controls", new Vector2(0, 0.5f), new Vector2(400, 40), new Vector2(740, 290));
+            SettingsList.Keys(help.transform, 87);
             helpPanel = help.gameObject;
             helpPanel.SetActive(false);
         }
@@ -285,19 +273,7 @@ namespace Uncrowned.UI
         /// <summary>A round menu button at x from the right edge; returns its "something new" diamond, hidden.</summary>
         GameObject MenuButton(Transform root, Sprite icon, string key, float x, System.Action onClick)
         {
-            var img = Round(root, "Button " + key, "round_button", Color.white, new Vector2(1, 1), new Vector2(x, -50), 72);
-            img.raycastTarget = true;
-            var b = img.gameObject.AddComponent<Button>();
-            b.transition = Selectable.Transition.SpriteSwap;
-            b.spriteState = new SpriteState
-            {
-                highlightedSprite = UiKit.Skin("round_button_hover"),
-                selectedSprite = UiKit.Skin("round_button"),
-                pressedSprite = UiKit.Skin("round_button_down"),
-            };
-            b.onClick.AddListener(() => onClick());
-            UiKit.Image(b.transform, "Icon", Color.white, new Vector2(0.5f, 0.5f), new Vector2(0, 3), new Vector2(42, 42), icon).raycastTarget = false;
-            KeyIcons.Place(b.transform, key, new Vector2(0.5f, 0), new Vector2(0, -4)).rectTransform.localScale = Vector3.one * (2f / 3f);
+            var b = UiKit.RoundButton(root, icon, key, null, new Vector2(1, 1), new Vector2(x, -50), onClick);
             var news = Round(b.transform, "News", "news", Color.white, new Vector2(1, 1), new Vector2(-8, -8), 27).gameObject;
             news.SetActive(false);
             return news;
@@ -425,14 +401,12 @@ namespace Uncrowned.UI
             crystalText.text = GameState.Crystals.ToString("N0");
             levelText.text = HeroProgress.Level.ToString();
             xpFill.fillAmount = HeroProgress.XpToNext > 0 ? HeroProgress.Xp / (float)HeroProgress.XpToNext : 1f;
-            hintText.text = Time.frameCount - hintFrame <= 1 ? hint : "";
             float age = Time.time - toastTime;
             toastText.text = toast != null && age < 2.2f ? toast : "";
             toastText.color = new Color(0.75f, 0.9f, 0.95f, Mathf.Clamp01((2.2f - age) * 2f));
             centerText.text = player.IsDead || stage == null ? ""
                 : stage.Current != StageDirector.State.Cleared ? ""
-                : WorldMapData.TownAfter(WorldMapData.LocationId(stage.stageId, stage.locationIndex)) is { } town ? "Stage cleared!\nEnter - travel to " + town.title
-                : stage.HasBoss ? "Stage cleared!\nEnter - return to the world map"
+                : stage.HasBoss ? $"Cleared\n{UiKit.EnterKey}  {onward ??= (Travel.Ahead(GameState.CurrentLocationId) is { } next ? Travel.Name(next) : UiKit.Map)}"
                 : "";
         }
 

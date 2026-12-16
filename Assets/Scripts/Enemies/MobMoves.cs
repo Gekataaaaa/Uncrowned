@@ -198,6 +198,9 @@ namespace Uncrowned.Enemies
             ["turnkey"] = "Cudgel", ["abyss_bellringer"] = "Bell Slam", ["bridge_hanged"] = "Rope Lash",
             ["eye_courtier"] = "Platter Swipe", ["lidless_eye"] = "Ram", ["spine_crawler"] = "Tail Lash",
             ["tear_bearer"] = "Basin Bash", ["cinder_wolf"] = "Bite", ["ember_treant"] = "Branch Sweep", ["smoulder_spore"] = "Cap Butt", ["scorched_deserter"] = "Broken Blade", ["ash_wraith"] = "Ashen Touch", ["eye_hoarder"] = "Palm Slam",
+            ["hollow_legionnaire"] = "Buckler Bash", ["trench_rat"] = "Gnaw", ["carrion_crow"] = "Peck", ["rampart_brute"] = "Gate Slam",
+            ["royal_halberdier"] = "Halberd Sweep", ["eye_zealot"] = "Censer Swing", ["gilded_hound"] = "Golden Bite",
+            ["watcher_sigil"] = "Seal Ram", ["bastion_knight"] = "Shield Bash",
         };
         public static string SwingOf(string look) => look != null && Swings.TryGetValue(look, out var s) ? s : "Strike";
 
@@ -206,6 +209,14 @@ namespace Uncrowned.Enemies
         {
             if (look != null && Table.TryGetValue(look, out var moves))
                 foreach (var m in moves) if (m.name == name) return m.kind;
+            return null;
+        }
+
+        /// <summary>The animation of the move called `name`, null for a plain swing (the death screen).</summary>
+        public static string AnimOf(string look, string name)
+        {
+            if (look != null && Table.TryGetValue(look, out var moves))
+                foreach (var m in moves) if (m.name == name) return m.anim;
             return null;
         }
 

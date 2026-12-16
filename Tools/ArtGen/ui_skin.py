@@ -6,7 +6,6 @@ The game draws them at 4 screen units per art pixel (UiKit.UiPixel).
   Assets/Resources/Art/UI/
     panel_9s8          window: dark stone, bronze-gold trim, corner studs
     inset_9s4          recessed area inside a window (lists, text boxes)
-    button_9s5, button_hover_9s5, button_down_9s5, button_off_9s5
     slot_9s4           item / skill cell; light rim so a tint gives it the quality colour
     bar_back_9s3       trough of a health / mana / xp bar
     bar_frame_9s3      gold frame drawn over a bar (clear inside)
@@ -15,7 +14,6 @@ The game draws them at 4 screen units per art pixel (UiKit.UiPixel).
     nameplate_9s6      name tag over townsfolk: dark stone, gold rim, pointed ends
     divider            thin gold rule with a diamond in the middle
     gem                small diamond for bullets and the gold counter
-    tile_face_9s4, tile_frame_9s4   pause-menu tile: tinted face + gold rim laid over it
     icon_play, icon_town, icon_door, icon_scroll   pause-menu tile icons
   Art/Previews/ui_skin.png
 
@@ -93,25 +91,6 @@ def inset():
     d.line([(1, 1), (1, h - 2)], fill=INK)
     d.line([(1, h - 2), (w - 2, h - 2)], fill=STONE_HI)
     d.line([(w - 2, 1), (w - 2, h - 2)], fill=STONE_HI)
-    return im
-
-
-def button(state):
-    w, h = 24, 16
-    im = img(w, h)
-    d = ImageDraw.Draw(im)
-    rim = {"up": (GOLD, GOLD_MID, GOLD_LO), "hover": (hexc("#fff3b0"), GOLD, GOLD_MID),
-           "down": (GOLD_LO, GOLD_MID, GOLD), "off": (hexc("#6a6478"), hexc("#4e4860"), hexc("#35303f"))}[state]
-    face = {"up": (hexc("#3a2a44"), hexc("#2a1f33")), "hover": (hexc("#4d3858"), hexc("#382a44")),
-            "down": (hexc("#22182b"), hexc("#2a1f33")), "off": (hexc("#26222c"), hexc("#1d1a22"))}[state]
-    d.rectangle([0, 0, w - 1, h - 1], fill=INK)
-    trim(im, 1, 1, w - 2, h - 2, *rim)
-    for y in range(2, h - 2):           # vertical gradient face
-        d.line([(2, y), (w - 3, y)], fill=face[0] if y < h // 2 else face[1])
-    if state != "down":
-        d.line([(2, 2), (w - 3, 2)], fill=tuple(min(255, c + 30) for c in face[0][:3]) + (255,))
-    for cx in (2, w - 3):
-        d.point((cx, 2), fill=rim[0])
     return im
 
 
@@ -261,23 +240,9 @@ def menu_icon(kind):
     return im
 
 
-def tile_face():
-    """Pause-menu tile face: light grey, tinted in game with the tile's colour. A lit top row, a darker
-    lower third, so a flat tint still reads as a raised plate. 9-sliced, 4 px border."""
-    w = h = 16
-    im = img(w, h)
-    d = ImageDraw.Draw(im)
-    d.rectangle([0, 0, w - 1, h - 1], fill=hexc("#c8c8d0"))
-    d.line([(0, 0), (w - 1, 0)], fill=hexc("#ffffff"))
-    d.line([(0, 1), (w - 1, 1)], fill=hexc("#e2e2ea"))
-    d.rectangle([0, h - 4, w - 1, h - 1], fill=hexc("#a8a8b4"))
-    d.line([(0, h - 1), (w - 1, h - 1)], fill=hexc("#8a8a96"))
-    return im
-
-
 def tile_frame():
-    """Pause-menu tile rim drawn over the face: ink edge, bevelled gold trim, a dark inner line,
-    clear in the middle. Same 4 px border as the face."""
+    """A square rim for a picture: ink edge, bevelled gold trim, a dark inner line,
+    clear in the middle."""
     w = h = 16
     im = img(w, h)
     d = ImageDraw.Draw(im)
@@ -385,13 +350,11 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     parts = {
         "panel_9s8": panel(), "inset_9s4": inset(),
-        "button_9s5": button("up"), "button_hover_9s5": button("hover"),
-        "button_down_9s5": button("down"), "button_off_9s5": button("off"),
         "slot_9s4": slot(), "bar_back_9s3": bar_back(), "bar_frame_9s3": bar_frame(),
         "bar_fill": bar_fill(), "ribbon_9s10": ribbon(), "nameplate_9s6": nameplate(), "divider": divider(), "gem": gem(),
         "icon_bag": menu_icon("bag"), "icon_book": menu_icon("book"), "icon_map": menu_icon("map"),
         "icon_play": menu_icon("play"), "icon_town": menu_icon("town"), "icon_door": menu_icon("door"),
-        "icon_scroll": menu_icon("scroll"), "tile_face_9s4": tile_face(), "tile_frame_9s4": tile_frame(),
+        "icon_scroll": menu_icon("scroll"), 
     }
     for k in ICON14:
         parts["i_" + k] = icon14(k)

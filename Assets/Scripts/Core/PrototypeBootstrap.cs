@@ -197,20 +197,20 @@ namespace Uncrowned.Core
             if (kb.escapeKey.wasPressedThisFrame) { PauseMenu.Open(); return; }
             if (kb.mKey.wasPressedThisFrame) { Uncrowned.Scenes.WorldMapBootstrap.OpenOverlay(); return; }
 
-            // The gates, both with E: out to the map (or the town this location opens), and back where the road came from.
+            // The gates, both with E: on to the next location (the map when none is left), and back where the road came from.
             if (!playerHealth.IsDead && !Uncrowned.Items.ItemDrop.TakesE)
             {
                 float x = playerHealth.transform.position.x;
                 bool e = kb.eKey.wasPressedThisFrame && Time.frameCount != GameMenus.ConsumedFrame;
                 if (cleared && x > exitX - 2.5f)
                 {
-                    var town = TownAhead;
-                    InteractPrompt.Show(exitGate.transform.position + new Vector3(0, 2.6f, 0), town != null ? "Travel to " + town.title : "Leave for the world map");
+                    ahead ??= Travel.Ahead(GameState.CurrentLocationId);
+                    InteractPrompt.Show(exitGate.transform.position + new Vector3(0, 2.6f, 0), ahead != null ? Travel.Name(ahead) : "", icon: UiKit.Skin(ahead != null ? "icon_door" : "icon_map"));
                     if (e) { Leave(); return; }
                 }
                 else if (behind != null && x < BackX + 2f && (stage.Current is StageDirector.State.Road or StageDirector.State.Cleared))
                 {
-                    InteractPrompt.Show(new Vector3(BackX, stage.Layout.FloorAt(BackX) + ArtKit.RoadDepth + 2.6f, 0), "Back to " + Travel.Name(behind));
+                    InteractPrompt.Show(new Vector3(BackX, stage.Layout.FloorAt(BackX) + ArtKit.RoadDepth + 2.6f, 0), Travel.Name(behind), icon: UiKit.Skin(behind.IsTown ? "icon_town" : "icon_door"));
                     if (e) { Travel.GoBack(behind); return; }
                 }
             }
@@ -219,16 +219,13 @@ namespace Uncrowned.Core
             if (cleared) Leave();   // a fallen hero chooses on the death screen (DeathScreen)
         }
 
-        MapNode TownAhead => WorldMapData.TownAfter(WorldMapData.LocationId(stage.stageId, stage.locationIndex));
+        MapLoc ahead;   // asked once, after the location is cleared
 
         void Leave()
         {
-            // The road branches, so after a location the hero picks the next one on the map;
-            // from the level before a town he walks on to it.
-            var town = TownAhead;
-            if (town == null) { SceneTransition.Load(GameState.WorldMapScene); return; }
-            GameState.CurrentStageId = town.id;
-            SceneTransition.Load(town);
+            ahead ??= Travel.Ahead(GameState.CurrentLocationId);
+            if (ahead != null) Travel.Go(ahead);
+            else SceneTransition.Load(GameState.WorldMapScene);
         }
     }
 }

@@ -4,10 +4,9 @@ skin's palette. Rings are light grey so the game tints them (gold when learned, 
 Only these files are written; the rest of the skin (ui_skin.py) is left alone.
 
   Assets/Resources/Art/UI/
-    tree_minor      16 px small node: dark core, light ring
-    tree_notable    26 px notable node: bevelled ring around a dark well (an icon goes inside)
-    tree_hex        34 px keystone: hexagon frame around a dark well
-    tree_hex_fill   34 px the same hexagon, solid white (glow / mask)
+    tree_minor      18 px small node, a plus to a stat: a hairline ring just round its 14 px sign
+    tree_notable    34 px notable node, a passive skill: a thick bevelled ring, room for two signs
+    tree_hex        50 px keystone: hexagon frame around a dark well for a 20 px sign
     tree_diamond     9 px rank diamond (tinted: cyan learned, grey not)
   Art/Previews/tree_nodes.png
 
@@ -27,34 +26,35 @@ def disc(d, r, fill, c):
     d.ellipse([c - r, c - r, c + r, c + r], fill=fill)
 
 
+def node(s, rim):
+    """A round node of s px: ink edge, bevelled ring `rim` px wide, a dark well for the sign."""
+    im = img(s, s)
+    d = ImageDraw.Draw(im)
+    c, r = s / 2 - 0.5, s / 2 - 0.5
+    disc(d, r, INK, c)
+    disc(d, r - 1, DARK if rim > 1 else MID, c)
+    if rim > 1:
+        disc(d, r - 2, MID, c)
+    box = [c - r + 1, c - r + 1, c + r - 1, c + r - 1]
+    d.arc(box, 190, 320, fill=LIGHT)
+    disc(d, r - 1 - rim, OUTL, c)
+    disc(d, r - 2 - rim, WELL, c)
+    return im
+
+
 def minor():
-    s = 16
+    s = 18
     im = img(s, s)
     d = ImageDraw.Draw(im)
     c = s / 2 - 0.5
-    disc(d, 7.5, INK, c)
-    disc(d, 6.5, MID, c)
-    d.arc([1, 1, 14, 14], 190, 320, fill=LIGHT)
-    disc(d, 4.5, OUTL, c)
-    disc(d, 3.5, WELL, c)
+    disc(d, 8.5, INK, c)
+    disc(d, 7.5, MID, c)
+    disc(d, 6.5, WELL, c)
     return im
 
 
 def notable():
-    s = 26
-    im = img(s, s)
-    d = ImageDraw.Draw(im)
-    c = s / 2 - 0.5
-    disc(d, 12.5, INK, c)
-    disc(d, 11.5, DARK, c)
-    disc(d, 10.5, MID, c)
-    d.arc([2, 2, 23, 23], 190, 320, fill=LIGHT)
-    d.arc([2, 2, 23, 23], 20, 150, fill=DARK)
-    disc(d, 8.5, OUTL, c)
-    disc(d, 7.5, WELL, c)
-    d.arc([5, 5, 20, 20], 200, 330, fill=INK)
-    d.arc([5, 5, 20, 20], 30, 150, fill=WELL_HI)
-    return im
+    return node(34, 3)
 
 
 def hexagon(r, c):
@@ -62,24 +62,17 @@ def hexagon(r, c):
 
 
 def hex_frame():
-    s = 34
+    s = 50
     im = img(s, s)
     d = ImageDraw.Draw(im)
     c = s / 2 - 0.5
-    d.polygon(hexagon(16.5, c), fill=INK)
-    d.polygon(hexagon(15.5, c), fill=DARK)
-    d.polygon(hexagon(14.5, c), fill=MID)
-    pts = hexagon(14.5, c)
+    d.polygon(hexagon(24.5, c), fill=INK)
+    d.polygon(hexagon(23.5, c), fill=DARK)
+    d.polygon(hexagon(22.5, c), fill=MID)
+    pts = hexagon(22.5, c)
     d.line([pts[4], pts[5], pts[0], pts[1]], fill=LIGHT)      # light on the upper left
-    d.polygon(hexagon(11.5, c), fill=OUTL)
-    d.polygon(hexagon(10.5, c), fill=WELL)
-    return im
-
-
-def hex_fill():
-    s = 34
-    im = img(s, s)
-    ImageDraw.Draw(im).polygon(hexagon(16.5, s / 2 - 0.5), fill=(255, 255, 255, 255))
+    d.polygon(hexagon(18.5, c), fill=OUTL)
+    d.polygon(hexagon(17.5, c), fill=WELL)
     return im
 
 
@@ -94,12 +87,12 @@ def diamond():
 
 
 def main():
-    parts = {"tree_minor": minor(), "tree_notable": notable(), "tree_hex": hex_frame(), "tree_hex_fill": hex_fill(), "tree_diamond": diamond()}
+    parts = {"tree_minor": minor(), "tree_notable": notable(), "tree_hex": hex_frame(), "tree_diamond": diamond()}
     for n, im in parts.items():
         im.save(os.path.join(OUT_DIR, n + ".png"))
-    sheet = Image.new("RGBA", (len(parts) * 40 + 4, 40), hexc("#3a3a44"))
+    sheet = Image.new("RGBA", (len(parts) * 54 + 4, 54), hexc("#3a3a44"))
     for i, im in enumerate(parts.values()):
-        sheet.alpha_composite(im, (2 + i * 40, 2))
+        sheet.alpha_composite(im, (2 + i * 54, 2))
     p = os.path.join(ROOT, "Art", "Previews", "tree_nodes.png")
     sheet.resize((sheet.width * 4, sheet.height * 4), Image.NEAREST).save(p)
     print("tree nodes:", len(parts), "->", p)

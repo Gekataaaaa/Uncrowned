@@ -6,36 +6,29 @@ using UnityEngine.UI;
 namespace Uncrowned.Items
 {
     /// <summary>
-    /// The Artisan (gems and sockets), after Darkrise's gem screen. The WORKBENCH on the left shows the picked
-    /// item and one row per socket, then "+ Add a socket". Drag a gem from the GEMS tab onto an empty socket to
-    /// set it (gems that fit are lit); click a set gem to take it out (asks first; costs gold, the gem comes back
-    /// whole). A picked gem can be raised a tier for dust or shattered into dust; dust also cuts new chipped gems.
+    /// The Artisan (gems and sockets), after Darkrise's gem screen: the picked item with one row per socket, the last of
+    /// them to open another. A gem from the gem tab is dragged onto an empty socket, or picked and then the socket
+    /// clicked (gems that fit are lit); a click on a set gem offers to take it out for gold, the gem comes back whole. A
+    /// picked gem can be raised a tier for dust or shattered into dust; dust also cuts new chipped gems.
     /// This is the only place gems are worked; the inventory only shows them.
     /// </summary>
     public class ArtisanUi : TownWindow
     {
         protected override Service Kind => Service.Artisan;
         protected override Tab[] Tabs => new[] { Tab.Bag, Tab.Gems };
-        protected override string PurseExtra => $"      Dust {GameState.Dust:N0}";
+        protected override bool ShowDust => true;
 
         int socket = -1;   // the set gem asked to be taken out
         Item socketOf;     // ...of this item (another item on the bench forgets the question)
 
         protected override void BuildLeft(Transform t)
         {
+            item ??= FirstPiece();
             if (item == null || socketOf != item || socket >= item.gems.Count) socket = -1;
-            if (item == null)
-            {
-                socket = -1;
-                Title(t, "WORKBENCH");
-                Hint(t, "Pick a piece of gear:\nworn - in the middle,\nin the bag - on the right.\n\nIts sockets show up here.");
-                GemFooter(t);
-                return;
-            }
+            if (item == null) { EmptyBench(t); GemFooter(t); return; }
 
-            ItemHeader(t, item);
-            // One row per socket, then "+ Add a socket".
-            float y = -270;
+            ItemCard.Header(t, item, Inner, sockets: false);
+            float y = -258;
             for (int i = 0; i < item.sockets; i++, y -= 112)
             {
                 int idx = i;
@@ -44,53 +37,56 @@ namespace Uncrowned.Items
                     var g = item.gems[i];
                     bool asked = socket == i;
                     SocketCell(t, y, asked ? Color.white : Gems.Color(g), Gems.Icon(g), null, () => { socket = asked ? -1 : idx; socketOf = item; Say(""); Rebuild(); }, g);
-                    UiKit.Text(t, $"<color={Gems.Hex(g)}>{Gems.Name(g)}</color>\n{Gems.Bonus(g)}", 22, new Vector2(0.5f, 1), new Vector2(60, y), new Vector2(440, 80), TextAnchor.MiddleLeft);
+                    UiKit.Text(t, $"<color={Gems.Hex(g)}>{Gems.Bonus(g)}</color>", 32, new Vector2(0.5f, 1), new Vector2(60, y), new Vector2(430, 80), TextAnchor.MiddleLeft);
                 }
                 else
                 {
-                    var f = SocketCell(t, y, Teal, null, "", () => { socket = -1; tab = Tab.Gems; Rebuild(); Say("Drag a gem from the right onto the socket"); });
+                    bool takes = gem.HasValue && Gems.Fits(gem.Value.kind, item.slot);
+                    var f = SocketCell(t, y, takes ? Color.white : Teal, null, "", () =>
+                    {
+                        if (takes) { var g = gem.Value; Run(() => Gems.Insert(item, g)); return; }
+                        socket = -1; tab = Tab.Gems; Rebuild();
+                    });
                     f.gameObject.AddComponent<GemDropTarget>().onDrop = g => Run(() => Gems.Insert(item, g));
-                    UiKit.Text(t, "<color=#5ae6d8>Empty socket</color>\n<color=#94aab4>drag a gem here</color>",
-                        22, new Vector2(0.5f, 1), new Vector2(60, y), new Vector2(440, 80), TextAnchor.MiddleLeft);
+                    Tip.On(f.gameObject, "Empty socket: drag a gem here");
                 }
             }
             if (item.sockets < Gems.MaxSockets)
             {
-                SocketCell(t, y, Teal, null, "+", () => Run(() => Gems.AddSocket(item)));
-                UiKit.Text(t, $"<color=#5ae6d8>Add a socket</color>\n<color=#94aab4>{Gems.SocketGold(item):N0} ¤, {Gems.SocketCrystals(item)} crystals</color>",
-                    22, new Vector2(0.5f, 1), new Vector2(60, y), new Vector2(440, 80), TextAnchor.MiddleLeft);
+                Tip.On(SocketCell(t, y, Dim, null, "+", () => Run(() => Gems.AddSocket(item))).gameObject, "Open a socket");
+                UiKit.Text(t, UiKit.Price(Gems.SocketGold(item), Gems.SocketCrystals(item)), 32, new Vector2(0.5f, 1), new Vector2(60, y), new Vector2(430, 80), TextAnchor.MiddleLeft, UiKit.Gold);
             }
 
-            if (socket >= 0)
-            {
-                int idx = socket;
-                var g = item.gems[idx];
-                UiKit.Text(t, $"Take <color={Gems.Hex(g)}>{Gems.Name(g)}</color> out for {Gems.UnsetGold(item):N0} ¤?", 22, new Vector2(0.5f, 0), new Vector2(0, 250), new Vector2(560, 34));
-                UiKit.Text(t, "It comes back to your gems whole.", 18, new Vector2(0.5f, 0), new Vector2(0, 212), new Vector2(560, 28), color: UiKit.Muted);
-                Action(t, "Take out", -140, () => { socket = -1; Run(() => Gems.TakeOut(item, idx)); }, GameState.Gold >= Gems.UnsetGold(item), 250);
-                Action(t, "Cancel", 140, () => { socket = -1; Say(""); Rebuild(); }, true, 250);
-            }
-            else GemFooter(t);
+            if (socket < 0) { GemFooter(t); return; }
+            int at = socket;
+            Action(t, $"Take out  {UiKit.Price(Gems.UnsetGold(item))}", 74, () => { socket = -1; Run(() => Gems.TakeOut(item, at)); }, GameState.Gold >= Gems.UnsetGold(item));
         }
 
-        /// <summary>The picked gem under the bench: what it gives, and upgrade or shatter it for dust.</summary>
+        /// <summary>The picked gem under the bench: what it gives and where it goes, and upgrade or shatter it for dust.</summary>
         void GemFooter(Transform t)
         {
             if (!gem.HasValue) return;
             var g = gem.Value;
-            bool fits = item != null && Gems.Fits(g.kind, item.slot);
-            bool room = item != null && item.gems.Count < item.sockets;
-            UiKit.Image(t, "Gem", Color.white, new Vector2(0.5f, 0), new Vector2(-240, 255), new Vector2(56, 56), ArtKit.Sprite(Gems.Icon(g))).raycastTarget = false;
-            UiKit.Text(t, $"<color={Gems.Hex(g)}>{Gems.Name(g)}</color>  x{Inventory.GemCount(g)}   <color=#94aab4>{Item.RarityName(Gems.Quality(g))}</color>\n" +
-                          $"{Gems.Bonus(g)}  |  fits {Gems.FitName(Gems.Info(g.kind).fit)}" +
-                          (item != null && !fits ? $"\n<color=#ff8a8a>Doesn't fit a {Item.SlotName(item.slot).ToLowerInvariant()}</color>" : ""),
-                19, new Vector2(0.5f, 0), new Vector2(40, 250), new Vector2(480, 90), TextAnchor.MiddleLeft);
-            if (fits && room)
-                UiKit.Text(t, "Drag it onto an empty socket.", 18, new Vector2(0.5f, 0), new Vector2(0, 190), new Vector2(560, 28), color: Teal);
+            var low = new Vector2(0.5f, 0);
+            UiKit.Divider(t, low, new Vector2(0, 294), Inner);
+            GemCell(t, low, new Vector2(-224, 218), 96, g, Inventory.GemCount(g), Gems.Color(g), false, null);
+            UiKit.Text(t, $"<color={Gems.Hex(g)}>{Gems.Bonus(g)}</color>", 32, low, new Vector2(58, 244), new Vector2(430, 44), TextAnchor.MiddleLeft);
+            int n = 0;
+            foreach (Slot s in System.Enum.GetValues(typeof(Slot)))
+                if (Gems.Fits(g.kind, s)) UiKit.Icon(t, ArtKit.Sprite(ItemCard.SlotIcon(s)), low, new Vector2(-138 + n++ * 48, 196), 42);
             bool top = g.tier >= Gems.MaxTier;
-            Action(t, top ? "Already perfect" : $"Upgrade ({Gems.UpgradeDust(g.tier)} dust)", -150, () => Run(() => Gems.Upgrade(g)),
-                !top && GameState.Dust >= Gems.UpgradeDust(g.tier));
-            Action(t, $"Shatter (+{Gems.DustFrom(g.tier)} dust)", 150, () => Run(() => Gems.Shatter(g)), true);
+            Sign(Action(t, top ? "" : UiKit.Price(0, dust: Gems.UpgradeDust(g.tier)), 74, () => Run(() => Gems.Upgrade(g)), !top && GameState.Dust >= Gems.UpgradeDust(g.tier), 268, -140),
+                UiKit.Skin("i_up"), top ? "It is already perfect" : "Raise it a tier");
+            Sign(Action(t, $"+{Gems.DustFrom(g.tier)} {UiKit.Dust}", 74, () => Run(() => Gems.Shatter(g)), true, 268, 140), UiKit.Skin("i_skull"), "Shatter it into dust");
+        }
+
+        static void Sign(Button b, Sprite icon, string tip)
+        {
+            UiKit.Icon(b.transform, icon, new Vector2(0, 0.5f), new Vector2(40, 2), 42);
+            var l = b.GetComponentInChildren<Text>().rectTransform;
+            l.anchoredPosition += new Vector2(24, 0);
+            l.sizeDelta -= new Vector2(56, 0);
+            Tip.On(b.gameObject, tip);
         }
 
         Image SocketCell(Transform t, float y, Color frameColor, string icon, string mark, System.Action click, GemStone? g = null)
@@ -107,7 +103,7 @@ namespace Uncrowned.Items
                 var m = UiKit.Text(f.transform, mark, 48, new Vector2(0.5f, 0.5f), new Vector2(0, 2), new Vector2(90, 90), color: Teal);
                 m.font = UiKit.TitleFont;
             }
-            f.gameObject.AddComponent<UnityEngine.UI.Button>().onClick.AddListener(() => click());
+            ItemCard.Clickable(f, click);
             return f;
         }
 
@@ -136,14 +132,10 @@ namespace Uncrowned.Items
 
         protected override void BuildGemsFooter(Transform t)
         {
-            UiKit.Text(t, FreeSocket ? "<color=#5ae6d8>Gems that fit are lit. Drag one onto the empty socket.</color>"
-                                     : "Ruby, Bloodstone, Sunstone: weapons.  Onyx, Jade: armor.\nSapphire, Emerald, Amethyst: rings, amulets.  Diamond: any.",
-                17, new Vector2(0.5f, 0), new Vector2(0, 170), new Vector2(570, 50), color: UiKit.Muted);
-            var cut = UiKit.Button(t, $"Cut a new gem ({Gems.DustForNew} dust)", new Vector2(0.5f, 0), new Vector2(0, 75), new Vector2(380, 64),
-                () => Run(() => Gems.CraftNew(gem.HasValue ? gem.Value.kind : (GemKind)Random.Range(0, 9))), 20);
-            cut.interactable = GameState.Dust >= Gems.DustForNew;
-            UiKit.Text(t, gem.HasValue ? $"of the picked kind  |  dust {GameState.Dust:N0}" : $"of a random kind  |  dust {GameState.Dust:N0}", 16,
-                new Vector2(0.5f, 0), new Vector2(0, 125), new Vector2(560, 24), color: UiKit.Muted);
+            var cut = Action(t, UiKit.Price(0, dust: Gems.DustForNew), 74, () => Run(() => Gems.CraftNew(gem.HasValue ? gem.Value.kind : (GemKind)Random.Range(0, 9))),
+                GameState.Dust >= Gems.DustForNew, 300);
+            // the kind it will be: the picked one's, or any
+            Sign(cut, ArtKit.Sprite(Gems.Icon(new GemStone(gem.HasValue ? gem.Value.kind : GemKind.Diamond, 1))), gem.HasValue ? $"Cut a new {Gems.Info(gem.Value.kind).name}" : "Cut a new gem of a random kind");
         }
 
         // ---------------------------------------------------------------- drag and drop

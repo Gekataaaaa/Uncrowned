@@ -44,46 +44,47 @@ namespace Uncrowned.Player
             new[]
             {
                 ("Rending Blows", "The third hit makes enemies bleed for 40% of its damage over 3 s."),
-                ("Blade Storm", "The third hit also looses a crescent wave that flies 8 m ahead and cuts everything in its path for 80% of its damage."),
+                ("Blade Storm", "The third hit also throws a wave 8 m ahead for 80% of its damage."),
             },
             new[]
             {
                 ("Shoulder Charge", "Enemies you dash through are stunned for 1 s."),
-                ("Phantom Rush", "An echo of you runs the dash again 0.3 s later for 150% damage, and your next Sword Chain hit is its heavy third one."),
+                ("Phantom Rush", "An echo repeats the dash for 150% damage, then a heavy hit is ready."),
             },
             new[]
             {
-                ("Vortex", "The spin pulls enemies around you in, out to half again its reach."),
-                ("Tempest", "The spin lasts twice as long with twice the cuts, and you run at full speed while it turns."),
+                ("Vortex", "The spin pulls in enemies from 50% beyond its reach."),
+                ("Tempest", "Twice as long, twice the cuts, and you run at full speed."),
             },
             new[]
             {
-                ("Iron Will", "The cry also gives a shield that soaks up damage equal to 15% of your maximum health while it lasts."),
-                ("Lord of War", "The cry stuns enemies within 6 m for 2 s, and they take 25% more damage from you while War Cry lasts."),
+                ("Iron Will", "Also gives a shield worth 15% of your maximum health."),
+                ("Lord of War", "Stuns enemies within 6 m for 2 s; they take 25% more damage from you."),
             },
             new[]
             {
-                ("Royal Decree", "The slam heals you 3% of maximum health for every enemy it hits (up to 15%)."),
-                ("Sovereign's Fall", "The slam leaves a crown of fire: three aftershocks, 0.5 s apart, each deal 40% of its damage and stun for 0.8 s."),
+                ("Royal Decree", "Heals 3% of maximum health per enemy hit, up to 15%."),
+                ("Sovereign's Fall", "Three fiery aftershocks, each 40% of its damage and a 0.8 s stun."),
             },
         };
 
         /// <summary>Whether a skill at this level has stage 0 (IV) or stage 1 (X).</summary>
         public static bool Has(Ability a, int stage) => HeroProgress.AbilityLevel(a) >= (stage == 0 ? StageOne : StageTwo);
 
-        /// <summary>Reads one tome of this kind from the pouch: its points go to the skill pool.</summary>
+        /// <summary>Reads every tome of this kind from the pouch: their points go to the skill pool.</summary>
         public static string Read(int t)
         {
-            if (!Inventory.TakeRes(TomeId(t), 1)) return "No such tome";
-            HeroProgress.AddTomePoints(TomePoints[t]);
-            return $"+{TomePoints[t]} skill points from the {TomeNames[t]}";
+            int have = Inventory.ResCount(TomeId(t));
+            if (have == 0 || !Inventory.TakeRes(TomeId(t), have)) return "";
+            HeroProgress.AddTomePoints(TomePoints[t] * have);
+            return "";
         }
 
         public static string Upgrade(Ability a)
         {
             int lvl = HeroProgress.AbilityLevel(a);
             if (lvl >= MaxLevel) return "Mastered";
-            if (HeroProgress.TomePoints < Cost(lvl)) return "Not enough tome points";
+            if (HeroProgress.TomePoints < Cost(lvl)) return "Not enough skill points";
             HeroProgress.SpendTomePoints(Cost(lvl));
             HeroProgress.SetAbilityLevel(a, lvl + 1);
             if (lvl + 1 == StageOne || lvl + 1 == StageTwo)

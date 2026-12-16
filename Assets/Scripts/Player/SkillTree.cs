@@ -9,7 +9,9 @@ namespace Uncrowned.Player
     /// <summary>One star of the passive web: where it sits, what it links to, what it gives.</summary>
     public class SkillNode
     {
-        public string id, name, desc, icon;
+        public string id, name, desc;
+        /// <summary>Its sign in the UI skin (Tools/ArtGen/tree_icons.py); "a+b" for a star that gives two things.</summary>
+        public string icon;
         public StarKind kind;
         /// <summary>Sector 0..5 (SkillTree.Branches); -1 for the origin and the Fortune nodes between sectors.</summary>
         public int branch = -1;
@@ -68,41 +70,41 @@ namespace Uncrowned.Player
             {
                 M("Sharpened Blade", "+2% damage", "i_damage", s => s.damageMult += 0.02f),
                 M("Quick Hands", "+2% attack speed", "i_speed", s => s.attackSpeed += 0.02f),
-                M("Chain Mastery", "+3% Sword Chain damage", "i_damage", s => s.basicDamage += 0.03f),
+                M("Chain Mastery", "+3% Sword Chain damage", "t_chain", s => s.basicDamage += 0.03f),
             },
             new[]   // PRECISION
             {
                 M("Precise Strikes", "+0.8% critical chance", "i_crit", s => s.critChance += 0.008f),
-                M("Cruel Edge", "+4% critical damage", "i_crit", s => s.critMult += 0.04f),
+                M("Cruel Edge", "+4% critical damage", "t_critdmg", s => s.critMult += 0.04f),
                 M("Big Game", "+2% damage to elites and bosses", "i_skull", s => { s.eliteDamage += 0.02f; s.bossDamage += 0.02f; }),
             },
             new[]   // CROWN
             {
-                M("Royal Technique", "+3% skill damage", "i_damage", s => s.skillDamage += 0.03f),
+                M("Royal Technique", "+3% skill damage", "t_skill", s => s.skillDamage += 0.03f),
                 M("Quick Recovery", "Skill cooldowns -1.5%", "i_cooldown", s => s.cooldownMult *= 0.985f),
                 M("Deep Reserves", "+8 maximum mana, +0.3 mana per second", "i_mana", s => { s.manaMax += 8f; s.manaRegen += 0.3f; }),
-                M("Thrift", "Skills cost 2% less mana", "i_mana", s => s.manaCost += 0.02f),
+                M("Thrift", "Skills cost 2% less mana", "t_thrift", s => s.manaCost += 0.02f),
             },
             new[]   // BULWARK
             {
                 M("Toughness", "+2% maximum health", "i_health", s => s.healthMult += 0.02f),
-                M("Plating", "+3 armor, +1 per 10 hero levels", "i_armor", s => s.armor += ArmorStep),
-                M("Parry", "+1% block chance", "i_armor", s => s.block += 0.01f),
-                M("Resolve", "Take 0.8% less damage", "i_armor", s => s.damageReduction += 0.008f),
+                M("Plating", "+3 armor, +1 per 10 hero levels", "t_plate", s => s.armor += ArmorStep),
+                M("Parry", "+1% block chance", "t_block", s => s.block += 0.01f),
+                M("Resolve", "Take 0.8% less damage", "t_resolve", s => s.damageReduction += 0.008f),
             },
             new[]   // VIGOR
             {
                 M("Vigor", "+2% maximum health", "i_health", s => s.healthMult += 0.02f),
                 M("Mending", "Regenerate 0.15% of maximum health per second", "i_regen", s => s.regenPct += 0.0015f),
                 M("Thirst", "+0.3% lifesteal", "i_lifesteal", s => s.lifesteal += 0.003f),
-                M("Endurance", "+3% fire, frost and poison resistance", "i_regen", s => { s.fireRes += 0.03f; s.frostRes += 0.03f; s.poisonRes += 0.03f; }),
-                M("Reaping", "Each kill heals 0.4% of maximum health", "i_health", s => s.killHeal += 0.004f),
+                M("Endurance", "+3% fire, frost and poison resistance", "t_resist", s => { s.fireRes += 0.03f; s.frostRes += 0.03f; s.poisonRes += 0.03f; }),
+                M("Reaping", "Each kill heals 0.4% of maximum health", "t_reap", s => s.killHeal += 0.004f),
             },
             new[]   // SHADOW
             {
-                M("Evasive", "+0.8% dodge chance", "i_move", s => s.dodge += 0.008f),
+                M("Evasive", "+0.8% dodge chance", "t_dodge", s => s.dodge += 0.008f),
                 M("Swift Step", "+1.5% movement speed", "i_move", s => s.moveSpeed += 0.015f),
-                M("Long Reach", "+2.5% attack reach", "i_speed", s => s.area += 0.025f),
+                M("Long Reach", "+2.5% attack reach", "t_reach", s => s.area += 0.025f),
             },
         };
 
@@ -112,7 +114,7 @@ namespace Uncrowned.Player
             M("Learned", "+2% experience", "i_xp", s => s.xpBonus += 0.02f),
             M("Coin Sense", "+5% gold find", "i_goldfind", s => s.goldFind += 5f),
             M("Lucky Find", "+4% magic find", "i_magicfind", s => s.magicFind += 4f),
-            M("Long Arms", "+10% pickup radius", "i_gold", s => s.pickup += 0.10f),
+            M("Long Arms", "+10% pickup radius", "i_magnet", s => s.pickup += 0.10f),
         };
 
         /// <summary>Six notables per sector: inner hexagon, middle hexagon, left and right star edge, left and right cluster.</summary>
@@ -121,56 +123,56 @@ namespace Uncrowned.Player
             new[]
             {
                 M("Bloodied Steel", "+6% damage", "i_damage", s => s.damageMult += 0.06f),
-                M("Relentless", "+6% attack speed, +3% damage", "i_speed", s => { s.attackSpeed += 0.06f; s.damageMult += 0.03f; }),
-                M("Heavy Hand", "+12% Sword Chain damage, +4% damage", "i_damage", s => { s.basicDamage += 0.12f; s.damageMult += 0.04f; }),
-                M("Battle Trance", "+5% attack speed, +6% Sword Chain damage", "i_speed", s => { s.attackSpeed += 0.05f; s.basicDamage += 0.06f; }),
-                M("Carnage", "+8% damage, +4% attack reach", "i_damage", s => { s.damageMult += 0.08f; s.area += 0.04f; }),
-                M("Bloodrush", "+6% damage, +0.5% lifesteal", "i_lifesteal", s => { s.damageMult += 0.06f; s.lifesteal += 0.005f; }),
+                M("Relentless", "+6% attack speed, +3% damage", "i_speed+i_damage", s => { s.attackSpeed += 0.06f; s.damageMult += 0.03f; }),
+                M("Heavy Hand", "+12% Sword Chain damage, +4% damage", "t_chain+i_damage", s => { s.basicDamage += 0.12f; s.damageMult += 0.04f; }),
+                M("Battle Trance", "+5% attack speed, +6% Sword Chain damage", "i_speed+t_chain", s => { s.attackSpeed += 0.05f; s.basicDamage += 0.06f; }),
+                M("Carnage", "+8% damage, +4% attack reach", "i_damage+t_reach", s => { s.damageMult += 0.08f; s.area += 0.04f; }),
+                M("Bloodrush", "+6% damage, +0.5% lifesteal", "i_damage+i_lifesteal", s => { s.damageMult += 0.06f; s.lifesteal += 0.005f; }),
             },
             new[]
             {
                 M("Keen Eye", "+2% critical chance", "i_crit", s => s.critChance += 0.02f),
-                M("Lethal Precision", "+2% critical chance, +10% critical damage", "i_crit", s => { s.critChance += 0.02f; s.critMult += 0.10f; }),
+                M("Lethal Precision", "+2% critical chance, +10% critical damage", "i_crit+t_critdmg", s => { s.critChance += 0.02f; s.critMult += 0.10f; }),
                 M("Hunter's Mark", "+14% damage to elites", "i_skull", s => s.eliteDamage += 0.14f),
                 M("Kingslayer", "+10% damage to bosses", "i_skull", s => s.bossDamage += 0.10f),
-                M("Exploit Weakness", "+18% critical damage", "i_crit", s => s.critMult += 0.18f),
-                M("Sharpened Senses", "+2.5% critical chance, +2% attack speed", "i_crit", s => { s.critChance += 0.025f; s.attackSpeed += 0.02f; }),
+                M("Exploit Weakness", "+18% critical damage", "t_critdmg", s => s.critMult += 0.18f),
+                M("Sharpened Senses", "+2.5% critical chance, +2% attack speed", "i_crit+i_speed", s => { s.critChance += 0.025f; s.attackSpeed += 0.02f; }),
             },
             new[]
             {
-                M("Battle Focus", "+6% skill damage, +0.5 mana per second", "i_mana", s => { s.skillDamage += 0.06f; s.manaRegen += 0.5f; }),
+                M("Battle Focus", "+6% skill damage, +0.5 mana per second", "t_skill+i_mana", s => { s.skillDamage += 0.06f; s.manaRegen += 0.5f; }),
                 M("Swift Recovery", "Skill cooldowns -5%", "i_cooldown", s => s.cooldownMult *= 0.95f),
-                M("Rallying Roar", "War Cry lasts 2 s longer", "i_speed", s => s.warCryBonus += 2f),
-                M("Whirling Steel", "Sweeping Arc cuts once more, +4% skill damage", "i_damage", s => { s.extraCuts += 1; s.skillDamage += 0.04f; }),
+                M("Rallying Roar", "War Cry lasts 2 s longer", "t_roar", s => s.warCryBonus += 2f),
+                M("Whirling Steel", "Sweeping Arc cuts once more, +4% skill damage", "t_whirl+t_skill", s => { s.extraCuts += 1; s.skillDamage += 0.04f; }),
                 M("Wellspring", "+25 maximum mana, +1 mana per second", "i_mana", s => { s.manaMax += 25f; s.manaRegen += 1f; }),
-                M("Frugal Might", "Skills cost 8% less mana, +4% skill damage", "i_mana", s => { s.manaCost += 0.08f; s.skillDamage += 0.04f; }),
+                M("Frugal Might", "Skills cost 8% less mana, +4% skill damage", "t_thrift+t_skill", s => { s.manaCost += 0.08f; s.skillDamage += 0.04f; }),
             },
             new[]
             {
                 M("Thick Hide", "+6% maximum health", "i_health", s => s.healthMult += 0.06f),
-                M("Plated", "+9 armor, +3 per 10 hero levels", "i_armor", s => s.armor += 3 * ArmorStep),
-                M("Shield Wall", "+4% block chance", "i_armor", s => s.block += 0.04f),
-                M("Stand Firm", "Take 3% less damage", "i_armor", s => s.damageReduction += 0.03f),
-                M("Iron Skin", "+6 armor, +2 per 10 hero levels; +3% maximum health", "i_armor", s => { s.armor += 2 * ArmorStep; s.healthMult += 0.03f; }),
-                M("Bastion", "+3% block chance, take 2% less damage", "i_armor", s => { s.block += 0.03f; s.damageReduction += 0.02f; }),
+                M("Plated", "+9 armor, +3 per 10 hero levels", "t_plate", s => s.armor += 3 * ArmorStep),
+                M("Shield Wall", "+4% block chance", "t_block", s => s.block += 0.04f),
+                M("Stand Firm", "Take 3% less damage", "t_resolve", s => s.damageReduction += 0.03f),
+                M("Iron Skin", "+6 armor, +2 per 10 hero levels; +3% maximum health", "t_plate+i_health", s => { s.armor += 2 * ArmorStep; s.healthMult += 0.03f; }),
+                M("Bastion", "+3% block chance, take 2% less damage", "t_block+t_resolve", s => { s.block += 0.03f; s.damageReduction += 0.02f; }),
             },
             new[]
             {
                 M("Vitality", "+6% maximum health", "i_health", s => s.healthMult += 0.06f),
-                M("Second Wind", "Each kill heals 1.5% of maximum health", "i_regen", s => s.killHeal += 0.015f),
+                M("Second Wind", "Each kill heals 1.5% of maximum health", "t_reap", s => s.killHeal += 0.015f),
                 M("Bloodlust", "+1% lifesteal", "i_lifesteal", s => s.lifesteal += 0.01f),
-                M("Warded", "+10% fire, frost and poison resistance", "i_regen", s => { s.fireRes += 0.1f; s.frostRes += 0.1f; s.poisonRes += 0.1f; }),
+                M("Warded", "+10% fire, frost and poison resistance", "t_resist", s => { s.fireRes += 0.1f; s.frostRes += 0.1f; s.poisonRes += 0.1f; }),
                 M("Troll Blood", "Regenerate 0.5% of maximum health per second", "i_regen", s => s.regenPct += 0.005f),
-                M("Hardy", "+5% maximum health, +5% resistances", "i_health", s => { s.healthMult += 0.05f; s.fireRes += 0.05f; s.frostRes += 0.05f; s.poisonRes += 0.05f; }),
+                M("Hardy", "+5% maximum health, +5% resistances", "i_health+t_resist", s => { s.healthMult += 0.05f; s.fireRes += 0.05f; s.frostRes += 0.05f; s.poisonRes += 0.05f; }),
             },
             new[]
             {
                 M("Light Feet", "+4% movement speed", "i_move", s => s.moveSpeed += 0.04f),
-                M("Evasion", "+2.5% dodge chance", "i_move", s => s.dodge += 0.025f),
-                M("Wide Arcs", "+8% attack reach", "i_speed", s => s.area += 0.08f),
-                M("Quickblade", "+5% attack speed, +2% movement speed", "i_speed", s => { s.attackSpeed += 0.05f; s.moveSpeed += 0.02f; }),
-                M("Blur", "+2% dodge chance, +3% movement speed", "i_move", s => { s.dodge += 0.02f; s.moveSpeed += 0.03f; }),
-                M("Reaver", "+6% attack reach, +4% damage", "i_damage", s => { s.area += 0.06f; s.damageMult += 0.04f; }),
+                M("Evasion", "+2.5% dodge chance", "t_dodge", s => s.dodge += 0.025f),
+                M("Wide Arcs", "+8% attack reach", "t_reach", s => s.area += 0.08f),
+                M("Quickblade", "+5% attack speed, +2% movement speed", "i_speed+i_move", s => { s.attackSpeed += 0.05f; s.moveSpeed += 0.02f; }),
+                M("Blur", "+2% dodge chance, +3% movement speed", "t_dodge+i_move", s => { s.dodge += 0.02f; s.moveSpeed += 0.03f; }),
+                M("Reaver", "+6% attack reach, +4% damage", "t_reach+i_damage", s => { s.area += 0.06f; s.damageMult += 0.04f; }),
             },
         };
 
@@ -179,45 +181,45 @@ namespace Uncrowned.Player
         {
             new[]
             {
-                ("executioner", M("Executioner", "Enemies below 30% health take +50% damage from you.", "i_skull", s => s.executeBonus += 0.5f)),
-                ("thousand_cuts", M("Thousand Cuts", "The third hit of Sword Chain deals 50% more damage and always crits.", "i_damage", s => { s.finisherMult *= 1.5f; s.finisherCrit = true; })),
+                ("executioner", M("Executioner", "Enemies below 30% health take +50% damage from you.", "k_executioner", s => s.executeBonus += 0.5f)),
+                ("thousand_cuts", M("Thousand Cuts", "The third hit of Sword Chain deals 50% more damage and always crits.", "k_thousand_cuts", s => { s.finisherMult *= 1.5f; s.finisherCrit = true; })),
             },
             new[]
             {
-                ("giant_slayer", M("Giant Slayer", "+25% damage to elites and bosses, but 10% less to ordinary monsters.", "i_skull", s => { s.eliteDamage += 0.25f; s.bossDamage += 0.25f; s.commonDamageMult *= 0.9f; })),
-                ("deadeye", M("Deadeye", "+60% critical damage, but hits that do not crit deal 20% less.", "i_crit", s => { s.critMult += 0.6f; s.nonCritMult *= 0.8f; })),
+                ("giant_slayer", M("Giant Slayer", "+25% damage to elites and bosses, but 10% less to ordinary monsters.", "k_giant_slayer", s => { s.eliteDamage += 0.25f; s.bossDamage += 0.25f; s.commonDamageMult *= 0.9f; })),
+                ("deadeye", M("Deadeye", "+60% critical damage, but hits that do not crit deal 20% less.", "k_deadeye", s => { s.critMult += 0.6f; s.nonCritMult *= 0.8f; })),
             },
             new[]
             {
-                ("crowns_wrath", M("Crown's Wrath", "Crown's Judgement slams for double damage and recharges 30% faster.", "i_crit", s => { s.ultDamageMult *= 2f; s.ultCooldownMult *= 0.7f; })),
-                ("sovereign", M("Eternal Sovereign", "War Cry also heals 20% of maximum health and restores 30 mana.", "i_mana", s => s.cryHeals = true)),
+                ("crowns_wrath", M("Crown's Wrath", "Crown's Judgement slams for double damage and recharges 30% faster.", "k_crowns_wrath", s => { s.ultDamageMult *= 2f; s.ultCooldownMult *= 0.7f; })),
+                ("sovereign", M("Eternal Sovereign", "War Cry also heals 20% of maximum health and restores 30 mana.", "k_sovereign", s => s.cryHeals = true)),
             },
             new[]
             {
-                ("unbroken", M("Unbroken", "Below 35% health: take 40% less damage and deal 20% more.", "i_armor", s => s.unbroken = true)),
-                ("iron_fortress", M("Iron Fortress", "+35% armor, but 8% slower movement.", "i_armor", s => { s.armorMult += 0.35f; s.moveSpeed -= 0.08f; })),
+                ("unbroken", M("Unbroken", "Below 35% health: take 40% less damage and deal 20% more.", "k_unbroken", s => s.unbroken = true)),
+                ("iron_fortress", M("Iron Fortress", "+35% armor, but 8% slower movement.", "k_iron_fortress", s => { s.armorMult += 0.35f; s.moveSpeed -= 0.08f; })),
             },
             new[]
             {
-                ("undying", M("Undying", "Once per location, a killing blow leaves you at 1 health and heals 30% over a moment.", "i_health", s => s.undying = true)),
-                ("bloodbound", M("Bloodbound", "Lifesteal is doubled, but health no longer regenerates on its own.", "i_lifesteal", s => { s.lifestealMult *= 2f; s.noRegen = true; })),
+                ("undying", M("Undying", "Once per location, a killing blow leaves you at 1 health and heals 30% over a moment.", "k_undying", s => s.undying = true)),
+                ("bloodbound", M("Bloodbound", "Lifesteal is doubled, but health no longer regenerates on its own.", "k_bloodbound", s => { s.lifestealMult *= 2f; s.noRegen = true; })),
             },
             new[]
             {
-                ("phantom", M("Phantom", "+6% dodge chance and the dodge cap rises from 40% to 50%; every dodge restores 5 mana.", "i_move", s => { s.dodge += 0.06f; s.dodgeCap = 0.5f; s.phantom = true; })),
-                ("wind_walker", M("Wind Walker", "Dash recharges 40% faster and deals double damage.", "i_speed", s => { s.dashCooldownMult *= 0.6f; s.dashDamageMult *= 2f; })),
+                ("phantom", M("Phantom", "+6% dodge chance and the dodge cap rises from 40% to 50%; every dodge restores 5 mana.", "k_phantom", s => { s.dodge += 0.06f; s.dodgeCap = 0.5f; s.phantom = true; })),
+                ("wind_walker", M("Wind Walker", "Dash recharges 40% faster and deals double damage.", "k_wind_walker", s => { s.dashCooldownMult *= 0.6f; s.dashDamageMult *= 2f; })),
             },
         };
 
         /// <summary>The gates in the star's hollows, between sector s and s + 1.</summary>
         static readonly Fx[] Gates =
         {
-            M("Spoils of War", "+20% gold find, +3% damage", "i_goldfind", s => { s.goldFind += 20f; s.damageMult += 0.03f; }),
+            M("Spoils of War", "+20% gold find, +3% damage", "i_goldfind+i_damage", s => { s.goldFind += 20f; s.damageMult += 0.03f; }),
             M("Scholar", "+10% experience", "i_xp", s => s.xpBonus += 0.10f),
             M("Treasure Sense", "+15% magic find", "i_magicfind", s => s.magicFind += 15f),
-            M("Prospector", "+12% gold find, +8% magic find", "i_goldfind", s => { s.goldFind += 12f; s.magicFind += 8f; }),
-            M("Magpie", "+40% pickup radius, +10% gold find", "i_gold", s => { s.pickup += 0.4f; s.goldFind += 10f; }),
-            M("Fortune's Favour", "+8% magic find, +5% experience", "i_magicfind", s => { s.magicFind += 8f; s.xpBonus += 0.05f; }),
+            M("Prospector", "+12% gold find, +8% magic find", "i_goldfind+i_magicfind", s => { s.goldFind += 12f; s.magicFind += 8f; }),
+            M("Magpie", "+40% pickup radius, +10% gold find", "i_magnet+i_goldfind", s => { s.pickup += 0.4f; s.goldFind += 10f; }),
+            M("Fortune's Favour", "+8% magic find, +5% experience", "i_magicfind+i_xp", s => { s.magicFind += 8f; s.xpBonus += 0.05f; }),
         };
 
         // ---------------------------------------------------------------- the shape
@@ -227,7 +229,7 @@ namespace Uncrowned.Player
 
         static SkillTree()
         {
-            Add(new SkillNode { id = OriginId, name = "The Exiled Prince", desc = "Where every path begins. A point comes with every level.", kind = StarKind.Origin, icon = "i_xp" });
+            Add(new SkillNode { id = OriginId, name = "The Exiled Prince", desc = "Where every path begins. A point comes with every level.", kind = StarKind.Origin, icon = "k_origin" });
 
             float hollow = TipRadius / Mathf.Sqrt(3f);
             var gateUV = new Vector2(hollow * Mathf.Cos(30f * Mathf.Deg2Rad), hollow * Mathf.Sin(30f * Mathf.Deg2Rad));
@@ -249,10 +251,6 @@ namespace Uncrowned.Player
         }
 
         static string Sid(int s) => Branches[s].ToLowerInvariant();
-
-        /// <summary>Sector of a node for its card: its own name, or FORTUNE / the two sectors of a hybrid.</summary>
-        public static string SectorName(SkillNode n) =>
-            n.branch >= 0 ? Branches[n.branch] : n.id.StartsWith("hex") ? $"{Branches[n.id[3] - '0']} + {Branches[(n.id[3] - '0' + 1) % 6]}" : "FORTUNE";
 
         static SkillNode Gate(int s, Vector2 pos) => new()
         {
@@ -359,12 +357,12 @@ namespace Uncrowned.Player
         /// <summary>Notables in the middle of the outer hexagon's edges, between sector s and s + 1: a bit of both.</summary>
         static readonly Fx[] Hybrids =
         {
-            M("Assassin", "+4% damage, +1.5% critical chance", "i_crit", s => { s.damageMult += 0.04f; s.critChance += 0.015f; }),
-            M("Arcane Edge", "+10% critical damage, +4% skill damage", "i_crit", s => { s.critMult += 0.10f; s.skillDamage += 0.04f; }),
-            M("Steady Will", "+4% maximum health, +0.8 mana per second", "i_mana", s => { s.healthMult += 0.04f; s.manaRegen += 0.8f; }),
-            M("Ironblood", "+4% maximum health, +2% block chance", "i_armor", s => { s.healthMult += 0.04f; s.block += 0.02f; }),
-            M("Wanderer", "+4% maximum health, +3% movement speed", "i_move", s => { s.healthMult += 0.04f; s.moveSpeed += 0.03f; }),
-            M("Whirlwind", "+4% attack speed, +4% attack reach", "i_speed", s => { s.attackSpeed += 0.04f; s.area += 0.04f; }),
+            M("Assassin", "+4% damage, +1.5% critical chance", "i_damage+i_crit", s => { s.damageMult += 0.04f; s.critChance += 0.015f; }),
+            M("Arcane Edge", "+10% critical damage, +4% skill damage", "t_critdmg+t_skill", s => { s.critMult += 0.10f; s.skillDamage += 0.04f; }),
+            M("Steady Will", "+4% maximum health, +0.8 mana per second", "i_health+i_mana", s => { s.healthMult += 0.04f; s.manaRegen += 0.8f; }),
+            M("Ironblood", "+4% maximum health, +2% block chance", "i_health+t_block", s => { s.healthMult += 0.04f; s.block += 0.02f; }),
+            M("Wanderer", "+4% maximum health, +3% movement speed", "i_health+i_move", s => { s.healthMult += 0.04f; s.moveSpeed += 0.03f; }),
+            M("Whirlwind", "+4% attack speed, +4% attack reach", "i_speed+t_reach", s => { s.attackSpeed += 0.04f; s.area += 0.04f; }),
         };
 
         /// <summary>

@@ -9,16 +9,17 @@ Full progression balance model, level 1 to the end of Hell, with the game's own 
             main stat MainValue x (1 + 0.12 x quality), then (int)quality affixes at
             AffixValue x 0.925 (avg roll) x (1 + 0.08 x quality); the forge multiplies every stat of the item
             by 1 + 0.08 x upgrade (Item.UpgradeMult); gems in sockets (Gems: tier 1..5 x TierMult).
-  enchant   the Enchanter re-rolls the random affixes: an "invested" hero keeps re-rolling until he has
-            the stats he wants; a plain one wears whatever dropped (random stats out of ~30).
+  affixes   nothing rolls an item's stats again, so good ones come only from choosing among drops: "picked" is the
+            share of an invested hero's affixes that are the ones he wants (PICKED, measured by free_run.py's player);
+            a plain one wears whatever dropped (random stats out of ~30).
   monsters  Enemy.Create / ApplyTier / MakeElite with the curves below. One map of 100 locations, monster level
             1..150 (Balance.MapLevel); power tier = that level on the old curve (WorldMapData.PowerTier, 0..198).
             Hard and Hell keep the level and multiply health, damage and rewards (DifficultyHealth, DifficultyDamage, DifficultyReward).
   walk      the hero replays a location while he is more than LAG levels under the next one ("levels").
 
 Three players per checkpoint (the boss of every zone, the hero as the Normal walk left him, on Normal, Hard and Hell):
-  plain     wears drops one zone old, mostly lower quality, little forging, few gems, never enchants;
-  invested  forges, enchants, fills sockets with gems of the zone's tier  <- the balance target;
+  plain     wears drops one zone old, mostly lower quality, little forging, few gems, any stats;
+  invested  forges, keeps the drops with the stats he wants, fills sockets with gems of the zone's tier  <- the balance target;
   max       Legendary everything, +10, Perfect gems, ideal rolls.
 Targets (2026-12-15). Own level, invested hero: a grunt takes 3-4 blows (~1 s) early, 1.2-3 s from level 50 on;
 a boss lives 40-75 s. The hero is tougher than the old bands (5000 health from the start). Five levels above is hard, ten is a wall ("gap" table). The hero
@@ -135,9 +136,10 @@ def affix_value(stat, level):
             "BossDamage": 5 + lvl * 0.25, "EliteDamage": 5 + lvl * 0.25}.get(stat, 0.0)
 
 
-# What an enchanting player re-rolls toward, per slot (best first).
+# What a choosing player looks for, per slot (best first), and how much of it he wears by checkpoint stage.
 WANT_OFF = ["DamagePct", "CritDamage", "CritChance", "BasicDamage", "AttackSpeed"]
 WANT_DEF = ["HealthPct", "Health", "Armor", "DamageReduction", "BlockChance"]
+PICKED = [(0, 0.28), (9, 0.46), (19, 0.54), (29, 0.69)]
 WANTS = {"weapon": WANT_OFF, "ring": WANT_OFF, "amulet": ["DamagePct", "CritDamage", "HealthPct", "CritChance", "Health"],
          "gloves": ["CritChance", "AttackSpeed", "Armor", "DamagePct", "Health"],
          "helmet": WANT_DEF, "armor": WANT_DEF, "boots": ["Health", "HealthPct", "Armor", "DodgeChance", "DamageReduction"]}
@@ -154,17 +156,17 @@ def gem_tier(ml):
     return max(1, min(5, 1 + ml // 26))   # Gems.Roll (most common tier)
 
 
-def gear(lvl, quality, upgrade, enchant, gem_t, gem_fill):
+def gear(lvl, quality, upgrade, picked, gem_t, gem_fill):
     """Summed stats of 7 items of item level lvl. A fractional quality is a mix (2.5 = half Rare, half Epic)."""
     lo = int(quality)
     if quality > lo:
-        a, b = gear_q(lvl, lo, upgrade, enchant, gem_t, gem_fill), gear_q(lvl, lo + 1, upgrade, enchant, gem_t, gem_fill)
+        a, b = gear_q(lvl, lo, upgrade, picked, gem_t, gem_fill), gear_q(lvl, lo + 1, upgrade, picked, gem_t, gem_fill)
         f = quality - lo
         return {k: a.get(k, 0) * (1 - f) + b.get(k, 0) * f for k in set(a) | set(b)}
-    return gear_q(lvl, lo, upgrade, enchant, gem_t, gem_fill)
+    return gear_q(lvl, lo, upgrade, picked, gem_t, gem_fill)
 
 
-def gear_q(lvl, quality, upgrade, enchant, gem_t, gem_fill):
+def gear_q(lvl, quality, upgrade, picked, gem_t, gem_fill):
     tot = {}
 
     def add(s, v):
@@ -174,12 +176,11 @@ def gear_q(lvl, quality, upgrade, enchant, gem_t, gem_fill):
     for slot in MAIN_STAT:
         add(MAIN_STAT[slot], main_value(slot, lvl) * (1 + 0.12 * min(quality, 4)) * um)
         roll = 0.925 * (1 + 0.08 * quality)
-        if enchant:
-            for s in WANTS[slot][:quality]:
-                add(s, affix_value(s, lvl) * roll * enchant * um)
-        else:   # random stats: each affix is any of ~30, so each useful stat shows up 1/30 of the time
+        for s in WANTS[slot][:quality]:
+            add(s, affix_value(s, lvl) * roll * picked * um)
+        if picked < 1:   # the rest is random: each affix is any of ~30, so each useful stat shows up 1/30 of the time
             for s in set(WANT_OFF + WANT_DEF + ["BossDamage", "EliteDamage", "SkillDamage", "DodgeChance"]):
-                add(s, quality / ALL_RANDOM * affix_value(s, lvl) * roll * um)
+                add(s, (1 - picked) * quality / ALL_RANDOM * affix_value(s, lvl) * roll * um)
         if gem_t > 0:
             gs, per = GEM_FOR[slot]
             add(gs, SOCKETS[quality] * gem_fill * per * TIER_MULT[gem_t - 1])
@@ -238,7 +239,7 @@ BEST_IL = {}
 
 
 def profile(kind, stage, ml):
-    """(item level, quality, upgrade, enchant strength, gem tier, gem fill) at checkpoint stage 0..29.
+    """(item level, quality, upgrade, picked share, gem tier, gem fill) at checkpoint stage 0..29.
     Gear is kept between checkpoints: on a new difficulty the hero still wears his best old items until the
     drops catch up; an item needs its own level (Item.RequiredLevel)."""
     if kind == "plain":
@@ -246,19 +247,19 @@ def profile(kind, stage, ml):
         q = ramp(stage, [(0, 1.2), (9, 2.3), (19, 2.8), (29, 3.2)])
         up = round(ramp(stage, [(0, 0), (9, 3), (19, 4), (29, 5)]))
         gems = (max(1, gem_tier(ml) - 1), 0.5)
-        ench = 0
+        picked = 0
     elif kind == "invested":
         il = ml
         q = ramp(stage, [(0, 2.0), (9, 3.0), (19, 3.6), (29, 4.0)])
         up = round(ramp(stage, [(0, 2), (9, 5), (19, 7), (29, 8)]))
         gems = (gem_tier(ml), 1.0)
-        ench = 1.0
+        picked = ramp(stage, PICKED)
     else:
-        il, q, up, gems, ench = ml, LEGENDARY, 10, (5, 1.0), 1.1
+        il, q, up, gems, picked = ml, LEGENDARY, 10, (5, 1.0), 1.1
     il = max([il] + [v for (k, st), v in BEST_IL.items() if k == kind and st < stage])
     il = min(il, HERO_LEVEL.get(stage, MAX_LEVEL))   # nothing drops above the hero's level (LootTable.DropLevel)
     BEST_IL[(kind, stage)] = il
-    return il, q, up, ench, gems[0], gems[1]
+    return il, q, up, picked, gems[0], gems[1]
 
 
 HERO_LEVEL = {}
@@ -462,7 +463,7 @@ def main():
         fit_curves()
         return
     fit = len(sys.argv) > 1 and sys.argv[1] == "fit"
-    print("hero: invested (forge, enchant, gems)  |  plain / max boss time and boss hits for contrast")
+    print("hero: invested (forge, chosen drops, gems)  |  plain / max boss time and boss hits for contrast")
     print("diff      zone  mlvl  lvl  gear      | grunt  elite   boss  | hits: grunt elite boss | plain boss s/hits | max boss s/hits")
     for d, z, t, level, stage in checkpoints():
         a, p, m = (row(k, d, z, t, level, stage) for k in ("invested", "plain", "max"))

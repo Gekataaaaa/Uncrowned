@@ -89,9 +89,9 @@ namespace Uncrowned.Player
 
         /// <summary>
         /// The hero's numbers with the gear he wears; or, for comparing, with `wear` put on in its slot (what was
-        /// there comes off) or with the item in slot `takeOff` removed.
+        /// there comes off).
         /// </summary>
-        public static HeroStats Compute(Item wear = null, Slot? takeOff = null)
+        public static HeroStats Compute(Item wear = null)
         {
             var s = new HeroStats { level = HeroProgress.Level };
             // Big numbers (Docs/Darkrise.md, "Balance"): x10 the old scale.
@@ -101,7 +101,7 @@ namespace Uncrowned.Player
             float pctHealth = 0, pctDamage = 0;
             var gear = new List<Item>();
             foreach (var it in Inventory.AllEquipped)
-                if ((wear == null || it.slot != wear.slot) && it.slot != takeOff) gear.Add(it);
+                if (wear == null || it.slot != wear.slot) gear.Add(it);
             if (wear != null) gear.Add(wear);
             foreach (var it in gear)
             {

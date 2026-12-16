@@ -115,6 +115,77 @@ namespace Uncrowned.Enemies
             },
         };
 
+        /// <summary>The frames of one blow, for the death screen (DodgeScene).</summary>
+        public class Reel
+        {
+            public Sprite[] idle, swing;
+            public float[] idleTimes, times;
+            public int hit;   // the first frame after the blow lands
+
+            static Sprite Run(Sprite[] s, float[] d, float t, bool loop)
+            {
+                float all = 0;
+                foreach (var x in d) all += x;
+                if (loop) t %= all;
+                for (int i = 0; i < s.Length; i++) if ((t -= d[i]) < 0) return s[i];
+                return loop ? s[^1] : null;
+            }
+
+            /// <summary>What shows `u` seconds from the blow: the wind-up comes in time for it and waits on its last frame.</summary>
+            public Sprite At(float u, float t)
+            {
+                float before = 0;
+                for (int i = 0; i < hit; i++) before += times[i];
+                float lead = Mathf.Max(before, 0.7f);
+                if (u < -lead) return Run(idle, idleTimes, t, true);
+                if (u < 0)
+                {
+                    float e = u + lead;
+                    for (int i = 0; i < hit; i++) if ((e -= times[i]) < 0) return swing[i];
+                    return swing[Mathf.Max(0, hit - 1)];
+                }
+                return Run(swing, times, u + before, false) ?? Run(idle, idleTimes, t, true);
+            }
+        }
+
+        static readonly Dictionary<string, string> KingAnims = new()
+        {
+            ["Mirror Dome"] = "reflect", ["Sceptre Smash"] = "smash", ["Royal Edict"] = "edict", ["Crimson Sweep"] = "sweep", ["Charge"] = "charge",
+        };
+
+        /// <summary>`look`'s blow called `move`; `swing` is the animation it was struck with, if known (bosses).</summary>
+        public static Reel ReelOf(string look, string move, string swing)
+        {
+            bool king = look == "king_aurelian", boss = Folders.TryGetValue(look, out var folder) || king;
+            string root = king ? "Bosses/KingAurelian" : boss ? "Bosses/" + folder : "Mobs/Anim/" + look;
+            var times = Load(root);
+            var still = new[] { ArtKit.Sprite("Mobs/" + look) };
+            if (times == null)
+            {
+                // mobs not redrawn yet: four frames of a swing (MobAttackFrames)
+                var old = new List<Sprite>();
+                for (int i = 1; i <= 4; i++) if (ArtKit.Sprite($"Mobs/Attacks/{look}/{look}_attack{i}", warnIfMissing: false) is { } s) old.Add(s);
+                return old.Count == 4 ? new Reel { idle = still, idleTimes = new[] { 1f }, swing = old.ToArray(), times = new[] { 0.4f, 0.1f, 0.2f, 0.25f }, hit = 1 }
+                    : new Reel { idle = still, idleTimes = new[] { 1f }, swing = still, times = new[] { 0.4f }, hit = 1 };
+            }
+            var holds = holdCache[root];
+            string a = swing ?? (king ? KingAnims.GetValueOrDefault(move ?? "", "smash") : MobMoves.AnimOf(look, move));
+            if (a == null || !times.ContainsKey(a)) a = times.ContainsKey("strike") ? "strike" : null;
+            if (a == null) foreach (var h in holds.Keys) if (times.ContainsKey(h)) { a = h; break; }
+            a ??= "idle";
+            int hit = holds.TryGetValue(a, out var own) ? own[0].y + 1 : king ? (a == "edict" ? 4 : 1) : boss && Holds.TryGetValue(a, out var theirs) ? theirs[0].y + 1 : 1;
+            Sprite[] All(string n)
+            {
+                var s = new Sprite[times[n].Length];
+                for (int i = 0; i < s.Length; i++) s[i] = ArtKit.Sprite($"{root}/{n}/{n}_{i}");
+                return s;
+            }
+            return new Reel { idle = All("idle"), idleTimes = times["idle"], swing = All(a), times = times[a], hit = Mathf.Min(hit, times[a].Length - 1) };
+        }
+
+        /// <summary>The swing or move it played last.</summary>
+        public string LastSwing { get; private set; }
+
         string AnimOf(BossMoves.Move m) => Anims.TryGetValue(folder, out var a) && a.TryGetValue(m, out var n) ? n : null;
 
         /// <summary>Adds the animator if the boss has frames; null otherwise.</summary>
@@ -262,6 +333,7 @@ namespace Uncrowned.Enemies
         public void Play(string a)
         {
             if (a == null || !Has(a)) { if (locked) Stop(); return; }
+            if (a != "hit") LastSwing = a;
             loop = false;
             locked = false;
             held = false;

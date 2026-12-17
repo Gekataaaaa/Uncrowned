@@ -17,6 +17,9 @@ namespace Uncrowned.Story
         public int need = 1;         // Kills / Elites
         public string requires;      // quest that must be turned in first
         public int gold, crystals, xp;
+        /// <summary>The experience it pays: `xp` grown to the level of its zone's boss (Balance.XpPower); a quest for anywhere goes by the one before it.</summary>
+        public int Xp => zone == "" ? Grown(Quests.Get(requires).zone) : Grown(zone);
+        int Grown(string z) => UnityEngine.Mathf.RoundToInt(xp * Balance.XpPower(Items.LootTable.MonsterLevel(WorldMapData.PowerTier(z, WorldMapData.LocationsPerZone))));
         public string offer;         // the giver asks
         public string accept;        // the hero's answer that takes it
         public string waiting;       // the giver while it is not done
@@ -121,8 +124,8 @@ namespace Uncrowned.Story
             PlayerPrefs.Save();
             GameState.Gold += q.gold;
             GameState.Crystals += q.crystals;
-            Player.HeroProgress.AddXp(q.xp);
-            return $"Quest complete: {q.title}   +{q.gold} {UI.UiKit.Coin}   +{q.crystals} crystals   +{q.xp} XP";
+            Player.HeroProgress.AddXp(q.Xp);
+            return $"Quest complete: {q.title}   +{q.gold} {UI.UiKit.Coin}   +{q.crystals} crystals   +{UI.UiKit.Num(q.Xp)} XP";
         }
 
         static void Bump(Quest q)

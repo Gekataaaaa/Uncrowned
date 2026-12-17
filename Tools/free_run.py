@@ -196,10 +196,7 @@ class Run:
         if boss:
             self.tome_pts += 8 if r.random() < .3 else 3
         # experience (Enemy.OnDied)
-        self.xp += bs.xp_for(z * 10 + loc, boss, d)
-        while self.level < bs.MAX_LEVEL and self.xp >= bs.xp_to_next(self.level):
-            self.xp -= bs.xp_to_next(self.level)
-            self.level += 1
+        self.level, self.xp = bs.earn(self.level, self.xp, z * 10 + loc, boss, d)
         if boss and d == 0:
             self.gold += QUEST_GOLD[z]
             self.crystals += QUEST_CRYSTALS[z]

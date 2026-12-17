@@ -80,12 +80,25 @@ namespace Uncrowned.Enemies
         float shove;               // the plain swing shoves the hero back (the Moth's Wing Gust)
         float hitClock = -1f;      // seconds since the swing's first hit, while extra hits are due
 
-        /// <summary>The one monster of each kind whose turn it is to attack from a distance (Balance.RangedFrom).</summary>
-        static readonly Dictionary<string, Enemy> casters = new();
+        /// <summary>The monsters of each kind whose turn it is to attack from a distance (Balance.RangedFrom, Casters).</summary>
+        static readonly Dictionary<string, List<Enemy>> casters = new();
 
-        /// <summary>No other living monster of this kind, still in the fight, has the turn.</summary>
-        bool MayCast => !casters.TryGetValue(look, out var c) || c == null || c == this || c.Health.IsDead
-                        || Mathf.Abs(c.transform.position.x - target.transform.position.x) > Balance.AggroRange;
+        /// <summary>It has a turn, or one is free: those of the dead and of the ones left behind are given up.</summary>
+        bool MayCast
+        {
+            get
+            {
+                if (!casters.TryGetValue(look, out var list)) return true;
+                list.RemoveAll(c => c == null || c.Health.IsDead || Mathf.Abs(c.transform.position.x - target.transform.position.x) > Balance.AggroRange);
+                return list.Contains(this) || list.Count < Balance.Casters;
+            }
+        }
+
+        void TakeTurn()
+        {
+            if (!casters.TryGetValue(look, out var list)) casters[look] = list = new List<Enemy>();
+            if (!list.Contains(this)) list.Add(this);
+        }
 
         /// <summary>A plain swing (or leap) is winding up or still landing its hits; boss moves wait for it.</summary>
         public bool Swinging => windupTimer >= 0 || airLeft >= 0 || hitClock >= 0;
@@ -476,7 +489,7 @@ namespace Uncrowned.Enemies
                 float d = to.magnitude;
                 if (d > Balance.FlyerShootFrom && d < 11f && MayCast && !FalseWall.Between(transform.position, target.transform.position))
                 {
-                    casters[look] = this;
+                    TakeTurn();
                     Face();
                     if (shotColor == Color.clear) shotColor = MobLights.ColorOf(look ?? "", bodySr != null ? bodySr.sprite : null);
                     Blow.Acting = Sign("Volley");
@@ -601,7 +614,7 @@ namespace Uncrowned.Enemies
             {
                 Face();   // a chained swing may start while the last one still holds its side
                 curMove = m;
-                if (m.max > Balance.RangedFrom) casters[look] = this;
+                if (m.max > Balance.RangedFrom) TakeTurn();
                 windupTimer = 0f;
                 anim?.Play(m.anim);
             }
@@ -889,7 +902,7 @@ namespace Uncrowned.Enemies
             bool king = Kind == EnemyKind.Boss && GameState.CurrentStageId == Items.ItemCatalog.CrownZone;
             if (king)
             {
-                Player.HeroProgress.AddXp(Mathf.RoundToInt(Balance.BossXp * (1f + Tier * Balance.XpPerTier) * (1f + Player.HeroStats.Current.xpBonus) * Balance.Reward));
+                Player.HeroProgress.AddXp(Mathf.RoundToInt(Balance.BossXp * (1f + Tier * Balance.XpPerTier) * Balance.MonsterXp(Items.LootTable.MonsterLevel(Tier), Player.HeroProgress.Level) * (1f + Player.HeroStats.Current.xpBonus) * Balance.Reward));
                 Items.ItemDrop.SpawnCrown(transform.position);
                 Story.Quests.OnKill(GameState.CurrentStageId, Elite);
                 return;
@@ -909,7 +922,7 @@ namespace Uncrowned.Enemies
             if (crystals > 0) Coin.Burst(transform.position, crystals, crystals: true);
             // Experience and loot (see LootTable for the chances).
             float xp = Kind switch { EnemyKind.Boss => Balance.BossXp, EnemyKind.Brute => Balance.BruteXp, _ => Balance.GruntXp } * (Elite ? Balance.EliteXpMult : 1f);
-            Player.HeroProgress.AddXp(Mathf.RoundToInt(xp * (1f + Tier * Balance.XpPerTier) * (1f + Player.HeroStats.Current.xpBonus) * Balance.Reward));
+            Player.HeroProgress.AddXp(Mathf.RoundToInt(xp * (1f + Tier * Balance.XpPerTier) * Balance.MonsterXp(Items.LootTable.MonsterLevel(Tier), Player.HeroProgress.Level) * (1f + Player.HeroStats.Current.xpBonus) * Balance.Reward));
             var source = Kind == EnemyKind.Boss ? Items.DropSource.Boss : Elite ? Items.DropSource.Elite
                        : Kind == EnemyKind.Brute ? Items.DropSource.Brute : Items.DropSource.Monster;
             Items.ItemDrop.Spawn(source, transform.position);

@@ -92,7 +92,7 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
 
 - Difficulty: one map of 100 locations, monster level 1..150. Normal / Hard / Hell is picked per location on the map;
   Hard and Hell multiply monster health, damage and all rewards. Hell costs 10 abyss keys per entry.
-- Of all monsters of one kind only one at a time uses its long-range attack (`Balance.RangedFrom`, `Enemy.MayCast`);
+- Of all monsters of one kind only two at a time use their long-range attack (`Balance.Casters`, `RangedFrom`, `Enemy.MayCast`);
   the others come in and hit. New mob attacks must go through `MobMoves` / `Enemy.Pick` so the rule covers them.
 - Attacks that run along the floor move by `Grounding.Along` (they follow ramps and break off where the floor ends);
   shots test walls with `Grounding.ShotMask` or `CombatUtil.Clear`, which include the wall of an undiscovered secret room.
@@ -107,6 +107,8 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
 - Inventory (I): everything can be dragged. Letting go on the empty screen around the windows (or Throw away) puts it on
   the floor by the hero: auto-collect leaves it, E takes it back, leaving the location loses it. Crown Shop relics and
   Aurelian's Crown cannot be thrown away.
+- Experience compounds per level (`Balance.XpGrowth`) for monsters, quests and the price of a level alike: weak locations give a
+  strong hero next to nothing. A monster above the hero's level pays 20% more per level, up to double (`Balance.XpAbove`). New sources of experience multiply by `Balance.XpPower(level)`.
 - Item qualities show to the player as Common / Rare / Epic / Legendary / Mythic / Unique while the enum is
   Common / Magic / Rare / Epic / Legendary / Unique. Use `Item.RarityName` in UI text, never the enum name.
 - Town services (Forge, Enchanter, Salvage, Merchant, Stash, Artisan, Armorer) all use `Items/TownWindow.cs`: service

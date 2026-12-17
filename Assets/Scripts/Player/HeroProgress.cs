@@ -19,6 +19,7 @@ namespace Uncrowned.Player
         {
             public int level = 1;
             public int xp;
+            public bool xpGrown;   // xp is on the scale with Balance.XpPower (saves before 2026-12-17 were not)
             public List<string> skillIds = new();
             public List<int> skillRanks = new();
             public List<int> abilityLevels = new();   // Sword Chain, Dash, Sweeping Arc, War Cry, Crown's Judgement
@@ -56,6 +57,11 @@ namespace Uncrowned.Player
                 if (data != null) return data;
                 var json = PlayerPrefs.GetString(Key, "");
                 data = string.IsNullOrEmpty(json) ? new Save() : JsonUtility.FromJson<Save>(json) ?? new Save();
+                if (!data.xpGrown)   // an older save keeps the share of the level it had
+                {
+                    data.xp = Mathf.RoundToInt(data.xp * Core.Balance.XpPower(data.level));
+                    data.xpGrown = true;
+                }
                 // The passive tree became a star web: points spent in nodes that no longer exist come back.
                 foreach (var id in data.skillIds)
                     if (SkillTree.Get(id) == null)
@@ -134,7 +140,7 @@ namespace Uncrowned.Player
 
         public static void Reset()
         {
-            data = new Save();
+            data = new Save { xpGrown = true };
             Commit();
         }
 

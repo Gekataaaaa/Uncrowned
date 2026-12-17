@@ -269,6 +269,17 @@ HERO_LEVEL = {}
 LAG, MAX_PASSES = 1, 4
 
 
+def earn(level, xp, loc, boss, d=0):
+    """The hero after one pass of a location: in 40 bits, since a monster above his level pays more (Balance.MonsterXp)."""
+    for _ in range(40):
+        above = min(B["XpAboveMax"], max(0, B["XpAbove"] * (map_level(loc) - level)))
+        xp += xp_for(loc, boss, d) / 40 * (1 + above)
+        while level < MAX_LEVEL and xp >= xp_to_next(level):
+            xp -= xp_to_next(level)
+            level += 1
+    return level, xp
+
+
 def walk():
     """One way over the map: (location, monster level, hero level on arrival, passes of it) for each of the 100."""
     level, xp, out = 1, 0.0, []
@@ -276,11 +287,8 @@ def walk():
         arrive, passes = level, 0
         nxt = map_level(min(99, loc + 1))
         while passes == 0 or (level < nxt - LAG and passes < MAX_PASSES):
-            xp += xp_for(loc, loc % 10 == 9)
+            level, xp = earn(level, xp, loc, loc % 10 == 9)
             passes += 1
-            while level < MAX_LEVEL and xp >= xp_to_next(level):
-                xp -= xp_to_next(level)
-                level += 1
         out.append((loc, map_level(loc), arrive, passes))
     return out, level
 
@@ -305,9 +313,13 @@ def location_of_level(l):   # Balance.LocationOfLevel
     return next((t for t in range(100) if map_level(t) >= l), 99)
 
 
+def xp_power(l):   # Balance.XpPower: monsters' experience and the price of a level alike
+    return (1 + B["XpGrowth"]) ** (l - 1)
+
+
 def xp_to_next(l):   # Balance.XpToNext
     return round(B["LevelXp"] * (1 + B["XpPerTier"] * tier_of_level(l)) * (1 + B["CrowdPerLevel"] * location_of_level(l))
-                 * min(1, B["EarlyShare"] + (1 - B["EarlyShare"]) * (l - 1) / (B["EarlyUntil"] - 1)))
+                 * min(1, B["EarlyShare"] + (1 - B["EarlyShare"]) * (l - 1) / (B["EarlyUntil"] - 1)) * xp_power(l))
 
 
 def xp_for(loc, boss, d=0):   # Enemy.OnDied, StageDirector.Start (an extra elite in 15% x difficulty of the groups)
@@ -318,7 +330,7 @@ def xp_for(loc, boss, d=0):   # Enemy.OnDied, StageDirector.Start (an extra elit
     xp += c["elites"] * B["GruntXp"] * (B["EliteXpMult"] - 1)
     if boss:
         xp += B["BossXp"]
-    return xp * k * REWARD[d]
+    return xp * k * REWARD[d] * xp_power(monster_level(t))
 
 
 def row(kind, d, z, t, level, stage):

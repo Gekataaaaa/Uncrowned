@@ -179,7 +179,7 @@ namespace Uncrowned.Items
             var st = HeroStats.Current;
             level.text = lvl.ToString();
             xp.fillAmount = HeroProgress.XpToNext > 0 ? HeroProgress.Xp / (float)HeroProgress.XpToNext : 1f;
-            Tip.On(xpStrip, $"Experience {HeroProgress.Xp:N0} / {HeroProgress.XpToNext:N0}");
+            Tip.On(xpStrip, $"Experience {UiKit.Num(HeroProgress.Xp)} / {UiKit.Num(HeroProgress.XpToNext)}");
             UiKit.SetBadge(points, HeroProgress.FreePoints);
             foreach (Transform c in statRows) Destroy(c.gameObject);
             var rows = st.Rows();

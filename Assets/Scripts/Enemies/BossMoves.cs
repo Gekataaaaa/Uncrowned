@@ -868,7 +868,7 @@ namespace Uncrowned.Enemies
             yield return new WaitForSeconds(0.4f);
         }
 
-        /// <summary>High Seer: vanishes to the wall farther from the hero and casts a ranged move from there.</summary>
+        /// <summary>High Seer: vanishes and appears Balance.BossBlink from the hero, on the side with more room, and casts a ranged move from there.</summary>
         IEnumerator Blink()
         {
             yield return Glow(0.4f);
@@ -877,7 +877,8 @@ namespace Uncrowned.Enemies
             body.enabled = false;
             hp.Invulnerable = true;
             yield return new WaitForSeconds(0.3f);
-            float x = Hx - Arena.MinX > Arena.MaxX - Hx ? Arena.MinX + 2f : Arena.MaxX - 2f;
+            float side = Hx - Arena.MinX > Arena.MaxX - Hx ? -1f : 1f;
+            float x = Arena.ClampX(Hx + side * Balance.BossBlink, 2f);
             rb.position = new Vector2(x, rb.position.y);
             transform.position = new Vector3(x, transform.position.y, transform.position.z);
             Burst(transform.position, 1f);

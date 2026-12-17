@@ -105,11 +105,12 @@ namespace Uncrowned.Core
         public const float FlyerShootFrom = 5f, FlyerSinkSpeed = 1.5f;
 
         /// <summary>
-        /// Of all the monsters of one kind only one at a time uses the attacks that reach further than this (its volley and
-        /// its MobMoves attack); the rest come in and hit. So a mixed pack of five kinds has five casters at most (2026-12-15).
+        /// Of all the monsters of one kind only Casters at a time use the attacks that reach further than this (its volley and
+        /// its MobMoves attack); the rest come in and hit. (2026-12-17: two of a kind, was one.)
         /// The turn passes on when the caster dies or is left further behind than AggroRange.
         /// </summary>
         public const float RangedFrom = 3f;
+        public const int Casters = 2;
 
         // ---- bosses: seconds between special moves (BossMoves), normal and below half health; King Aurelian's pauses
         // 2026-12-09: moves 1.3 times more often, twice (was 2.3-3.2 / 1.3-2 s, each move again after 6 s)
@@ -134,6 +135,9 @@ namespace Uncrowned.Core
         /// <summary>Distance switch (Docs/BossAttacks.md): melee moves up to BossNear, ranged from BossFar, either in between;
         /// a hero who stays far for BossKiteTime gets a ranged move at once. Each move waits BossMoveCooldown before it repeats.</summary>
         public const float BossNear = 4f, BossFar = 7f, BossKiteTime = 3f, BossMoveCooldown = 2.7f;   // 2026-12-10: was 3.5
+        /// <summary>The High Seer's Blink brings him out this far from the hero, still on the screen (2026-12-17: was the far wall,
+        /// up to two screens away).</summary>
+        public const float BossBlink = 7f;
         /// <summary>A move's hit as a share of the boss's swing: light, mid, heavy.</summary>
         public const float BossHitLight = 1.2f, BossHitMid = 1.3f, BossHitHeavy = 1.5f;
         /// <summary>What the moves do to the hero: seconds of root, stun, slow (and how slow), blind; pull speed; burning floor.</summary>
@@ -194,13 +198,25 @@ namespace Uncrowned.Core
         /// <summary>Monster experience grows by this share per power tier.</summary>
         public const float XpPerTier = 0.06f;
         /// <summary>
+        /// On top, everything in experience (monsters, quests, the price of a level) grows by this share per level, compounded.
+        /// On locations of the hero's level nothing changes; those 10 levels below give about half of it, 40 below next to
+        /// nothing, so no one levels on weak monsters (2026-12-17: a level-90 hero got a quarter of a level from 1-1 in Hell).
+        /// </summary>
+        public const float XpGrowth = 0.07f;
+        public static float XpPower(int level) => UnityEngine.Mathf.Pow(1f + XpGrowth, level - 1);
+        /// <summary>A monster above the hero's level gives this much more experience per level of difference, XpAboveMax more at
+        /// most: late in the map, where locations step two and three levels, going on pays better than repeating (2026-12-17).</summary>
+        public const float XpAbove = 0.2f, XpAboveMax = 1f;
+        /// <summary>What a monster's experience is multiplied by for its level and the hero's.</summary>
+        public static float MonsterXp(int level, int hero) => XpPower(level) * (1f + UnityEngine.Mathf.Clamp(XpAbove * (level - hero), 0f, XpAboveMax));
+        /// <summary>
         /// Experience to the next level: about what one Normal pass of the location of that monster level gives
         /// (LevelXp x the tier's growth x its crowd), so a level costs one location up to the middle of the map and two
         /// to three toward its end, where the levels come two and three a location (Tools/balance_sim.py levels).
         /// </summary>
         public const float LevelXp = 480f;
 
-        public static int XpToNext(int level) => UnityEngine.Mathf.RoundToInt(LevelXp * (1f + XpPerTier * TierOfLevel(level)) * CrowdXp(level) * EarlyXp(level));
+        public static int XpToNext(int level) => UnityEngine.Mathf.RoundToInt(LevelXp * (1f + XpPerTier * TierOfLevel(level)) * CrowdXp(level) * EarlyXp(level) * XpPower(level));
 
         /// <summary>Power tier of a monster level (WorldMapData.PowerTier): one a level up to 100, then two.</summary>
         public static int TierOfLevel(int level) => level <= 100 ? level - 1 : 100 + 2 * (level - 101);

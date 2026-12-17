@@ -24,8 +24,14 @@ namespace Uncrowned.Core
         /// <summary>Width of a screen-sized layer as placed in the world (scaled by ViewScale).</summary>
         public const float LayerW = ScreenW * ViewScale;
         public const float CameraSize = ScreenH * ViewScale / 2f;
-        public const float CameraY = Arena.GroundY - GroundBelow + CameraSize;
-        public const float ScreenTop = CameraY + CameraSize;
+        /// <summary>
+        /// How far the camera stands below the art's own framing: the road runs a quarter of the way up the screen, clear of
+        /// the skill bar, instead of 14%. The art stays where it is in the world; the ground rock (6 units deep) fills the rest.
+        /// </summary>
+        public const float CameraDrop = 24 / PPU;
+        public const float CameraY = Arena.GroundY - GroundBelow + CameraSize - CameraDrop;
+        /// <summary>Top of the backdrop's screen in the world, where ropes and cages hang from; the view's own top is CameraDrop lower.</summary>
+        public const float ScreenTop = Arena.GroundY - GroundBelow + 2f * CameraSize;
         /// <summary>
         /// The two-plane road: the top of the road is seen as a band this tall above the ground line (road_top art).
         /// Scenery (houses, townsfolk, props, gates) stands on its far edge, ground line + RoadDepth; the hero, mobs,
@@ -243,7 +249,7 @@ namespace Uncrowned.Core
         {
             var root = new GameObject("Backdrop").transform;
             var c = cam.transform.position;
-            float bottom = c.y - cam.orthographicSize;
+            float bottom = Arena.GroundY - GroundBelow;   // by the ground, not by the camera, which stands lower (CameraDrop)
             float widen = Mathf.Max(1f, cam.orthographicSize * 2f * cam.aspect / LayerW); // wider than 16:9
             float dark = CloseToBlocks.Contains(folder) ? BackDark * 1.3f : BackDark;
             Layer(root, folder + "/0_sky", c.x, bottom, -100, 1f, 1f, false, dark, widen, 0.15f);
@@ -299,18 +305,10 @@ namespace Uncrowned.Core
                 sr.sprite = sprite;
                 sr.sortingOrder = order;
                 sr.color = tint;
-                if (stands && top > 0f)
-                {
-                    // Its feet stay on the road, so its columns go on up instead: the top row of pixels, drawn out.
-                    var r = sprite.rect;
-                    var up = new GameObject("Up").AddComponent<SpriteRenderer>();
-                    up.transform.SetParent(go.transform, false);
-                    up.transform.localPosition = new Vector3(0, (r.height - sprite.pivot.y) / PPU, 0);
-                    up.transform.localScale = new Vector3(1, 100f, 1);
-                    up.sprite = UnityEngine.Sprite.Create(sprite.texture, new Rect(r.x, r.yMax - 1, r.width, 1), new Vector2(0.5f, 0f), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
-                    up.sortingOrder = order;
-                    up.color = tint;
-                }
+                // Its feet stay on the road, so its columns go on up instead: the top row of pixels, drawn out.
+                if (stands && top > 0f) DrawOut(sr, true, 100f);
+                // The view's bottom is CameraDrop under the layer's own: high on a ledge its cut edge showed over the road.
+                DrawOut(sr, false, 48f);
                 if (LayerLights.TryGetValue(path, out var lights))
                     foreach (var (px, color, radius, intensity) in lights)
                     {
@@ -321,6 +319,20 @@ namespace Uncrowned.Core
                         Ambience.FireLight(go.transform, go.transform.TransformPoint(local), color, radius, intensity).blendStyleIndex = 1;
                     }
             }
+        }
+
+        /// <summary>The layer's top (or bottom) row of pixels drawn out past its edge, so many pixels far.</summary>
+        static void DrawOut(SpriteRenderer sr, bool up, float length)
+        {
+            var sprite = sr.sprite;
+            var r = sprite.rect;
+            var more = new GameObject(up ? "Up" : "Down").AddComponent<SpriteRenderer>();
+            more.transform.SetParent(sr.transform, false);
+            more.transform.localPosition = new Vector3(0, ((up ? r.height : 0f) - sprite.pivot.y) / PPU, 0);
+            more.transform.localScale = new Vector3(1, length, 1);
+            more.sprite = UnityEngine.Sprite.Create(sprite.texture, new Rect(r.x, up ? r.yMax - 1 : r.y, r.width, 1), new Vector2(0.5f, up ? 0f : 1f), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            more.sortingOrder = sr.sortingOrder;
+            more.color = sr.color;
         }
 
         /// <summary>

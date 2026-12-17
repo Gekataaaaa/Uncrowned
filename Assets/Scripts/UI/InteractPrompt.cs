@@ -76,7 +76,11 @@ namespace Uncrowned.UI
             if (cam == null) return;
             Vector2 screen = cam.WorldToScreenPoint(anchor);
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, null, out var local))
-                plate.anchoredPosition = local;
+            {
+                // a long name by a gate at the location's end stays whole on the screen
+                float room = Mathf.Max(0f, (root.rect.width - plate.sizeDelta.x) / 2f - 16f);
+                plate.anchoredPosition = new Vector2(Mathf.Clamp(local.x, -room, room), local.y);
+            }
         }
 
         void OnDestroy() { if (instance == this) instance = null; }

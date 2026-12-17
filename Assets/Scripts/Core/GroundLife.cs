@@ -347,7 +347,7 @@ namespace Uncrowned.Core
             float halfW = cam.orthographicSize * cam.aspect;
             int dir = Random.value < 0.5f ? 1 : -1;
             int n = kind == "bat" ? Random.Range(3, 9) : Random.Range(3, 7);
-            float y = c.y + Random.Range(0.5f, cam.orthographicSize - 1f);
+            float y = c.y + Random.Range(0.5f + ArtKit.CameraDrop, cam.orthographicSize - 1f);   // over the hills, not among them
             for (int i = 0; i < n; i++)
             {
                 var go = new GameObject(kind);

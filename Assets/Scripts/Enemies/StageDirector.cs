@@ -59,6 +59,7 @@ namespace Uncrowned.Enemies
         {
             if (Layout == null) Init();
             var rng = new System.Random(Tier * 31 + 7);
+            bool calm = !FromExit && stageId.StartsWith("1-");   // Act I
             foreach (var g in Layout.spawns)
             {
                 if (FromExit && g.x1 > player.transform.position.x - 16f) continue;   // no fight on top of him as he steps out
@@ -69,7 +70,8 @@ namespace Uncrowned.Enemies
                 bool eliteDone = !(g.elite || rng.NextDouble() < 0.15 * GameState.Difficulty);
                 for (int i = 0; i < n; i++, x += step)
                 {
-                    var e = SpawnOne(i >= g.grunts, x, g.floor, rng);
+                    var e = SpawnOne(i >= g.grunts, calm ? Mathf.Max(x, Balance.CalmFrom + 0.6f * i) : x, g.floor, rng);
+                    if (calm && e.transform.position.x < Balance.CalmUntil) e.aggroRange = Balance.CalmAggro;
                     if (!eliteDone) { e.MakeElite(rng); eliteDone = true; }
                 }
             }

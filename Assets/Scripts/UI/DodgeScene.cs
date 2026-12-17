@@ -36,8 +36,8 @@ namespace Uncrowned.UI
             s.way = way;
             s.w = size.x;
             s.reel = BossAnimator.ReelOf(look, move, swing);
-            // as big as he fits, in half steps
-            s.k = Mathf.Clamp(Mathf.Floor((size.y - Ground - 14f) / still.rect.height * 2f) / 2f, 1f, 3f);
+            // as big as he fits, in half steps; under 1.5 the backdrop would not reach the top
+            s.k = Mathf.Clamp(Mathf.Floor((size.y - Ground - 6f) / still.rect.height * 2f) / 2f, 1.5f, 3f);
             s.mobUp = StageTheme.Flies(look) ? 12f * s.k : 0f;
             bool close = way is "behind" or "hold";
             s.mobX = s.w * (close ? 0.52f : 0.72f);
@@ -45,7 +45,7 @@ namespace Uncrowned.UI
             s.heroX = Mathf.Max(s.heroX, 20f * s.k);
 
             var back = UiKit.Rect(clip, "Back", mid, Vector2.zero, size);
-            LocationPreview.Backdrop(back, zone, index, new Color(0.62f, 0.62f, 0.66f), s.k, Ground);
+            LocationPreview.Backdrop(back, zone, index, new Color(0.74f, 0.74f, 0.78f), s.k, Ground);
 
             s.shadow = s.Put("fx_shadow");
             if (way == "minions" && minion != null)
@@ -59,6 +59,7 @@ namespace Uncrowned.UI
             s.mob = s.Put(null);
             s.hero = s.Put(null);
             s.danger = s.Put(way switch { "jump" => "fx_wave", "roll" => "fx_bolt", "away" => "fx_fall", "behind" => "fx_slash", "hold" => "fx_dome", "potion" => "s_burn", _ => null });
+            if (way == "hold") s.danger.rectTransform.sizeDelta *= Mathf.Max(1f, still.rect.height * 1.1f / s.danger.sprite.rect.height);   // all of him under it
             string key = way == "roll" ? "Ctrl" : way == "jump" ? "Space" : null;
             if (key != null) s.cap = KeyIcons.Place(clip, key, Vector2.zero, new Vector2(s.heroX, 22));
             s.Update();
@@ -162,7 +163,7 @@ namespace Uncrowned.UI
                 {
                     // he waits while the guard is up, then strikes
                     float s = (u - 1f) / 0.4f;
-                    if (u > -0.5f && u < 0.8f) At(danger, mobX, 22f * k, new Color(1, 1, 1, 0.75f + 0.25f * Mathf.Sin(t * 9f)));
+                    if (u > -0.5f && u < 0.8f) At(danger, mobX, danger.rectTransform.sizeDelta.y / 2f - k, new Color(1, 1, 1, 0.75f + 0.25f * Mathf.Sin(t * 9f)));
                     if (s > 0 && s < 1) Hero("atkA", Step(s, 5), heroX);
                     if (s > 0.4f && s < 0.8f) mob.color = Hurt;
                     break;

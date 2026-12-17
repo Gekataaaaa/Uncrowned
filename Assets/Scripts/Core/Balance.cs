@@ -94,6 +94,9 @@ namespace Uncrowned.Core
         /// <summary>Seconds between swings (after the wind-up).</summary>
         public const float MobCooldown = 0.9f, BossCooldown = 1.5f;   // boss 2026-12-15: was 0.65
         public const float AggroRange = 15f;
+        /// <summary>The calm start of Act I's locations (StageDirector): nobody stands nearer to the way in than CalmFrom, and those
+        /// before CalmUntil notice the hero only from CalmAggro. So he starts the first fight himself (2026-12-17; Act I only).</summary>
+        public const float CalmFrom = 16f, CalmUntil = 30f, CalmAggro = 7f;
         /// <summary>Seconds between a flyer's volleys.</summary>
         public const float FlyerShotMin = 2.08f, FlyerShotMax = 2.86f;   // 1.3 times slower (2026-12-09; was 1.6..2.2)
         /// <summary>Share of its damage each ball of a flyer's volley deals: the three balls together are one melee hit.</summary>

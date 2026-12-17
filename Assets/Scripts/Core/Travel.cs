@@ -43,19 +43,26 @@ namespace Uncrowned.Core
         /// <summary>
         /// Where the gate at the end of location `id` leads once it is cleared: the next location on its road, never a town
         /// (those are reached from the map and the pause menu). Where the road forks, one not cleared yet, the main road
-        /// first; a branch that ends leads to the first location still to clear. Null when nothing is left: the map.
+        /// first; a branch that ends leads to one still to clear: in its own zone, else further on, else anywhere.
+        /// Null when nothing is left: the map.
         /// </summary>
         public static MapLoc Ahead(string id)
         {
-            MapLoc on = null, left = null;
+            string zone = MapLayout.Get(id)?.zone;
+            MapLoc on = null, here = null, further = null, left = null;
+            bool passed = false;   // the list has come to this zone
             foreach (var n in MapLayout.Nodes)   // in the order of the climb
             {
+                passed |= n.zone == zone;
                 if (n.IsTown || n.Id == id || !Open(n)) continue;
                 bool fresh = !GameState.IsCleared(n.Id);
                 if (System.Array.IndexOf(n.parents, id) >= 0 && (on == null || (fresh && GameState.IsCleared(on.Id)))) on = n;
-                if (fresh) left ??= n;
+                if (!fresh) continue;
+                left ??= n;
+                if (n.zone == zone) here ??= n;
+                else if (passed) further ??= n;
             }
-            return on ?? left;
+            return on ?? here ?? further ?? left;
         }
 
         static bool Open(MapLoc n)

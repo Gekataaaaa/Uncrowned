@@ -84,9 +84,15 @@ namespace Uncrowned.Scenes
                 var s = ArtKit.Sprite(folder + "/" + layer, warnIfMissing: false);
                 if (s == null) continue;
                 var size = s.rect.size * k;
-                var img = UiKit.Image(frame, layer, light, Vector2.zero, new Vector2(-(size.x - w) * (size.x > w * 2f ? along : 0.5f), ground - DrawnGround * k), size, s);
-                img.rectTransform.pivot = Vector2.zero;
-                img.raycastTarget = false;
+                // repeated to the edges where one is narrower than the frame
+                float from = -(size.x - w) * (size.x > w * 2f ? along : 0.5f);
+                while (from > 0) from -= size.x;
+                for (float x = from; x < w; x += size.x)
+                {
+                    var img = UiKit.Image(frame, layer, light, Vector2.zero, new Vector2(x, ground - DrawnGround * k), size, s);
+                    img.rectTransform.pivot = Vector2.zero;
+                    img.raycastTarget = false;
+                }
             }
         }
 

@@ -124,6 +124,8 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
   is small and never glows, a passive skill is twice as big, a keystone three times and gold.
 - Nothing re-rolls an item: no stat or prefix re-roll at the Enchanter (removed 2026-12-16 at the user's word); it only
   enchants +1..+10. Crown Shop relics keep their rolls and rise with the hero by themselves (`Store.KeepUp`).
+- The camera stands 1.5 units lower than the art's own framing (`ArtKit.CameraDrop`), so the road runs a quarter of the way up the
+  screen, clear of the skill bar (2026-12-17). Backdrops are placed by the ground line, never by the camera's bottom edge.
 - Fight HUD has no quest block (quests live in the town dialogues). The map card has no "who lives here"; it shows a
   picture built from the location itself (`Scenes/LocationPreview.cs`) and a slow-scrolling grid of everything that drops
   there, rarest first (`LootTable.Drops`).
@@ -134,6 +136,11 @@ Unity 6000.5.6f1, 2D, C# in `Assets/Scripts`. Art is drawn by Python/Pillow scri
   its line there). Under it the same road strip as in the HUD (`HudRoad`: ambush skulls, chests, the gate) with the best try
   (`Core/Tries.cs`) as a ghost. No offer to make the game easier after falls: the user
   rejected it (2026-12-16).
+- The way on never goes through a town: the gate at a location's end (and Enter after a boss) leads straight to the next
+  location (`Travel.Ahead`; the map only when nothing is left to clear). The death screen offers Revive and Try again (the same
+  location from its start; in Hell it takes its keys again). Towns are reached from the map and the pause menu.
+- Act I's locations start calmly: the first monsters stand well off the way in and notice the hero only from close by
+  (`Balance.CalmFrom`, `CalmAggro`). Acts II and III do not, at the user's word (2026-12-17).
 - Goal: a higher median play time. Sessions are logged on the player's machine only, nothing is sent
   (`Core/PlayLog.cs`, `Tools/play_log.py`, `Docs/PlayLog.md`).
 - Keep only what the game uses: when art or a mechanic is replaced, delete the old files and code in the same change. A
